@@ -1,0 +1,10 @@
+{
+  "name": "zhihui-ketan-3d",
+  "version": "1.0.0",
+  "description": "智绘科探 3D · 基于 2022 新课标的小学科学 3D 实验教具智能体",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {}
+}
