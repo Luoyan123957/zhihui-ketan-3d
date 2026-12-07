@@ -1,0 +1,468 @@
+import * as THREE from 'three';
+import {
+  createRendererAndControls,
+  setupStudioLighting,
+  createWoodTexture,
+  createBatteryTexture,
+  createBoardPlaqueTexture,
+  createGlowTexture,
+  disposeSceneResources
+} from './scene_utils.js';
+
+export const CIRCUIT_MODES = {
+  closed: { label: '正常通路（闭合发光）', statusText: '通路畅通 · 电流稳定流过灯丝' },
+  open: { label: '开关断开（断路熄灭）', statusText: '开关抬起形成断路 · 电流停止' },
+  short: { label: '正负极短路（危险警报）', statusText: '⚠️ 严重短路警报！电流绕过灯泡直接回流电池，电池急剧发热！' },
+  fault: { label: '连接点故障（接触不良）', statusText: '灯座导线接点松脱 · 回路中断，灯泡不亮' }
+};
+
+export function createScene(container, callbacks = {}) {
+  const { scene, camera, renderer, controls, resetCamera, destroyResize } = createRendererAndControls(
+    container,
+    {
+      cameraPos: [0, 4.6, 5.2],
+      targetPos: [0, 0.35, 0],
+      bgColor: 0xeef5fc,
+      minDistance: 2.8,
+      maxDistance: 13
+    }
+  );
+  setupStudioLighting(scene);
+
+  const state = {
+    mode: 'closed', // closed | open | short | fault
+    batteries: 1,   // 1 | 2
+    switchClosed: true,
+    showFlow: true
+  };
+
+  // 木质实验底板
+  const board = new THREE.Mesh(
+    new THREE.BoxGeometry(6.2, 0.24, 4.2),
+    new THREE.MeshStandardMaterial({
+      map: createWoodTexture('#d8a972', '#b17b43'),
+      roughness: 0.72,
+      metalness: 0.04
+    })
+  );
+  board.position.set(0, -0.12, 0);
+  board.receiveShadow = true;
+  board.castShadow = true;
+  scene.add(board);
+
+  // 实验板铭牌
+  const plaque = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.8, 0.52),
+    new THREE.MeshBasicMaterial({ map: createBoardPlaqueTexture('小学科学 · 简易电路台', '点击 3D 开关闸刀控制通断') })
+  );
+  plaque.rotation.x = -Math.PI / 2;
+  plaque.position.set(0, 0.005, 1.68);
+  scene.add(plaque);
+
+  // 电池盒（左侧）
+  const holderGroup = new THREE.Group();
+  holderGroup.position.set(-1.75, 0, -0.15);
+  scene.add(holderGroup);
+
+  const holderBase = new THREE.Mesh(
+    new THREE.BoxGeometry(1.55, 0.22, 1.35),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 })
+  );
+  holderBase.position.y = 0.11;
+  holderBase.castShadow = true;
+  holderGroup.add(holderBase);
+
+  const batteryTex = createBatteryTexture('1.5V 教学干电池');
+  function createBatteryCell(zOffset) {
+    const g = new THREE.Group();
+    g.position.set(0, 0.38, zOffset);
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.22, 1.08, 24),
+      new THREE.MeshStandardMaterial({ map: batteryTex, roughness: 0.38, metalness: 0.25 })
+    );
+    body.rotation.z = Math.PI / 2;
+    body.castShadow = true;
+    g.add(body);
+
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 0.08, 16),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25 })
+    );
+    cap.rotation.z = Math.PI / 2;
+    cap.position.x = 0.56;
+    g.add(cap);
+    return g;
+  }
+
+  const cell1 = createBatteryCell(-0.28);
+  const cell2 = createBatteryCell(0.28);
+  holderGroup.add(cell1, cell2);
+
+  // 短路红光警示灯与地面脉冲环
+  const shortLight = new THREE.PointLight(0xef4444, 0, 4.5);
+  shortLight.position.set(-1.75, 0.85, -0.15);
+  scene.add(shortLight);
+
+  const shortRingMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0, side: THREE.DoubleSide });
+  const shortRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.15, 48), shortRingMat);
+  shortRing.rotation.x = -Math.PI / 2;
+  shortRing.position.set(-1.75, 0.02, -0.15);
+  scene.add(shortRing);
+
+  // 3D 单刀开关（前景中间，支持鼠标直接点击切换）
+  const switchGroup = new THREE.Group();
+  switchGroup.position.set(0.15, 0, 0.92);
+  scene.add(switchGroup);
+
+  const switchBase = new THREE.Mesh(
+    new THREE.BoxGeometry(1.25, 0.14, 0.68),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+  );
+  switchBase.position.y = 0.07;
+  switchBase.castShadow = true;
+  switchGroup.add(switchBase);
+
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.25 });
+  const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 16), brassMat);
+  postL.position.set(-0.42, 0.2, 0);
+  const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 16), brassMat);
+  postR.position.set(0.42, 0.2, 0);
+  switchGroup.add(postL, postR);
+
+  const bladePivot = new THREE.Group();
+  bladePivot.position.set(-0.42, 0.26, 0);
+  switchGroup.add(bladePivot);
+
+  const bladeBar = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.04, 0.09), brassMat);
+  bladeBar.position.set(0.43, 0, 0);
+  bladeBar.castShadow = true;
+  const handleKnob = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.07, 0.22, 16),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+  );
+  handleKnob.rotation.z = Math.PI / 2;
+  handleKnob.position.set(0.92, 0.03, 0);
+  bladePivot.add(bladeBar, handleKnob);
+
+  // 开关点击热区（不可见包围盒便于 Raycaster 命中）
+  const switchHitbox = new THREE.Mesh(
+    new THREE.BoxGeometry(1.45, 0.9, 0.95),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  switchHitbox.position.set(0, 0.45, 0);
+  switchGroup.add(switchHitbox);
+
+  // 灯座与透明玻璃罩 + 钨丝灯泡（右侧）
+  const bulbGroup = new THREE.Group();
+  bulbGroup.position.set(1.78, 0, -0.15);
+  scene.add(bulbGroup);
+
+  const socketBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.56, 0.62, 0.18, 28),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 })
+  );
+  socketBase.position.y = 0.09;
+  socketBase.castShadow = true;
+  bulbGroup.add(socketBase);
+
+  const screwCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.24, 0.26, 20),
+    new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.85, roughness: 0.28 })
+  );
+  screwCollar.position.y = 0.28;
+  bulbGroup.add(screwCollar);
+
+  const filamentMat = new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    emissive: 0xffb703,
+    emissiveIntensity: 0,
+    roughness: 0.3
+  });
+  const filamentCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.07, 0.42, 0),
+    new THREE.Vector3(-0.07, 0.66, 0),
+    new THREE.Vector3(0, 0.74, 0.03),
+    new THREE.Vector3(0.07, 0.66, 0),
+    new THREE.Vector3(0.07, 0.42, 0)
+  ]);
+  const filament = new THREE.Mesh(new THREE.TubeGeometry(filamentCurve, 24, 0.016, 8, false), filamentMat);
+  bulbGroup.add(filament);
+
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.32,
+    roughness: 0.08,
+    metalness: 0.05,
+    transmission: 0.5,
+    depthWrite: false
+  });
+  const glassDome = new THREE.Mesh(new THREE.SphereGeometry(0.38, 32, 24), glassMat);
+  glassDome.position.y = 0.66;
+  bulbGroup.add(glassDome);
+
+  const bulbLight = new THREE.PointLight(0xffdd75, 0, 7.5);
+  bulbLight.position.set(1.78, 0.72, -0.15);
+  scene.add(bulbLight);
+
+  const glowSpriteMat = new THREE.SpriteMaterial({
+    map: createGlowTexture(),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const glowSprite = new THREE.Sprite(glowSpriteMat);
+  glowSprite.position.set(1.78, 0.68, -0.15);
+  glowSprite.scale.set(1.8, 1.8, 1);
+  scene.add(glowSprite);
+
+  // 主回路导线（CatmullRomCurve3）
+  const wireRedPoints = [
+    new THREE.Vector3(-1.05, 0.16, 0.15),
+    new THREE.Vector3(-0.85, 0.16, 0.85),
+    new THREE.Vector3(-0.27, 0.2, 0.92)
+  ];
+  const wireBluePoints = [
+    new THREE.Vector3(0.57, 0.2, 0.92),
+    new THREE.Vector3(1.25, 0.16, 0.85),
+    new THREE.Vector3(1.42, 0.18, 0.12)
+  ];
+  const wireGreenPoints = [
+    new THREE.Vector3(1.78, 0.18, -0.72),
+    new THREE.Vector3(0.2, 0.14, -1.25),
+    new THREE.Vector3(-1.75, 0.18, -0.82)
+  ];
+
+  function makeWire(points, colorHex) {
+    const curve = new THREE.CatmullRomCurve3(points);
+    const mesh = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 36, 0.036, 12, false),
+      new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45 })
+    );
+    mesh.castShadow = true;
+    scene.add(mesh);
+    return { curve, mesh };
+  }
+
+  const wireRed = makeWire(wireRedPoints, 0xef4444);
+  const wireBlue = makeWire(wireBluePoints, 0x3b82f6);
+  const wireGreen = makeWire(wireGreenPoints, 0x10b981);
+
+  // 短路专用直连导线（仅 short 模式显现）
+  const shortCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1.05, 0.22, 0.15),
+    new THREE.Vector3(-0.78, 0.55, -0.15),
+    new THREE.Vector3(-1.75, 0.24, -0.82)
+  ]);
+  const shortWire = new THREE.Mesh(
+    new THREE.TubeGeometry(shortCurve, 28, 0.04, 12, false),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xef4444, emissiveIntensity: 0.6, roughness: 0.35 })
+  );
+  shortWire.visible = false;
+  scene.add(shortWire);
+
+  // 接点故障松脱指示（仅 fault 模式显现）
+  const faultMarkerMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+  const faultMarker = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 32), faultMarkerMat);
+  faultMarker.rotation.x = -Math.PI / 2;
+  faultMarker.position.set(1.42, 0.03, 0.12);
+  faultMarker.visible = false;
+  scene.add(faultMarker);
+
+  // 完整闭合回路轨迹（用于流动电子粒子）
+  const loopCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1.05, 0.22, 0.15),
+    new THREE.Vector3(-0.85, 0.2, 0.85),
+    new THREE.Vector3(0.15, 0.26, 0.92),
+    new THREE.Vector3(1.25, 0.2, 0.85),
+    new THREE.Vector3(1.78, 0.35, -0.15),
+    new THREE.Vector3(1.78, 0.2, -0.72),
+    new THREE.Vector3(0.2, 0.18, -1.25),
+    new THREE.Vector3(-1.75, 0.24, -0.82),
+    new THREE.Vector3(-1.75, 0.38, -0.15)
+  ], true);
+
+  const particleCount = 26;
+  const electronGroup = new THREE.Group();
+  scene.add(electronGroup);
+  const electronMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const electronGeo = new THREE.SphereGeometry(0.055, 12, 10);
+  const electrons = [];
+  for (let i = 0; i < particleCount; i++) {
+    const p = new THREE.Mesh(electronGeo, electronMat);
+    electronGroup.add(p);
+    electrons.push({ mesh: p, t: i / particleCount });
+  }
+
+  function syncCircuitState() {
+    cell2.visible = state.batteries === 2;
+    shortWire.visible = state.mode === 'short';
+    faultMarker.visible = state.mode === 'fault';
+    wireBlue.mesh.position.y = state.mode === 'fault' ? 0.14 : 0;
+
+    if (state.mode === 'open') {
+      state.switchClosed = false;
+    } else if (state.mode === 'closed') {
+      state.switchClosed = true;
+    }
+
+    const isLit = state.mode === 'closed' && state.switchClosed;
+    const brightness = isLit ? (state.batteries === 2 ? 1.0 : 0.56) : 0;
+
+    filamentMat.emissiveIntensity = brightness * 4.5;
+    filamentMat.color.setHex(isLit ? 0xfef08a : 0x64748b);
+    bulbLight.intensity = brightness * 4.6;
+    glowSpriteMat.opacity = brightness * 0.85;
+    glowSprite.scale.setScalar(1.3 + brightness * 1.1);
+
+    if (typeof callbacks.onStateChange === 'function') {
+      callbacks.onStateChange(getState());
+    }
+  }
+
+  function recordCurrent(tag = '记录电路实验') {
+    const modeInfo = CIRCUIT_MODES[state.mode] || CIRCUIT_MODES.closed;
+    const isLit = state.mode === 'closed' && state.switchClosed;
+    const lightDesc = isLit
+      ? (state.batteries === 2 ? '小灯泡强烈明亮（3.0V）' : '小灯泡正常发亮（1.5V）')
+      : '小灯泡熄灭';
+    if (typeof callbacks.onRecordExperiment === 'function') {
+      callbacks.onRecordExperiment({
+        condition: `${state.batteries} 节电池 · ${modeInfo.label}`,
+        observation: `${lightDesc}；${modeInfo.statusText}`,
+        conclusion: state.mode === 'short'
+          ? '短路会瞬间产生大电流危害电池，严禁连接正负极！'
+          : (isLit ? '闭合回路且电源充足时电流通过灯丝发光' : '电路断开或接触不良时无法形成闭合通路')
+      });
+    }
+    return tag;
+  }
+
+  function applyControl(cmd = {}) {
+    if (cmd.mode && CIRCUIT_MODES[cmd.mode]) {
+      state.mode = cmd.mode;
+      if (cmd.mode === 'open') state.switchClosed = false;
+      if (cmd.mode === 'closed') state.switchClosed = true;
+    }
+    if (typeof cmd.switchClosed === 'boolean') {
+      state.switchClosed = cmd.switchClosed;
+      if (state.mode === 'closed' || state.mode === 'open') {
+        state.mode = cmd.switchClosed ? 'closed' : 'open';
+      }
+    }
+    if (typeof cmd.batteries === 'number') {
+      state.batteries = cmd.batteries >= 2 ? 2 : 1;
+    }
+    if (typeof cmd.showFlow === 'boolean') {
+      state.showFlow = cmd.showFlow;
+    }
+    syncCircuitState();
+    if (cmd.record) {
+      recordCurrent('AI记录');
+    }
+    if (cmd.reset) {
+      resetCamera();
+    }
+    return getState();
+  }
+
+  function getState() {
+    const modeInfo = CIRCUIT_MODES[state.mode] || CIRCUIT_MODES.closed;
+    return {
+      engine: 'circuit',
+      ...state,
+      modeLabel: modeInfo.label,
+      statusText: modeInfo.statusText,
+      isLit: state.mode === 'closed' && state.switchClosed,
+      isShortAlarm: state.mode === 'short'
+    };
+  }
+
+  // 点击 3D 单刀开关交互
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const onPointerDown = (event) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObject(switchHitbox, false);
+    if (hits.length > 0) {
+      const nextClosed = !state.switchClosed;
+      applyControl({
+        switchClosed: nextClosed,
+        mode: state.mode === 'short' || state.mode === 'fault' ? state.mode : (nextClosed ? 'closed' : 'open')
+      });
+    }
+  };
+  renderer.domElement.addEventListener('pointerdown', onPointerDown);
+
+  syncCircuitState();
+
+  let rafId = 0;
+  let lastNow = performance.now();
+  let disposed = false;
+
+  function animate(now) {
+    if (disposed) return;
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+    lastNow = now;
+
+    // 开关闸刀平滑旋转（闭合 0 rad，抬起 0.58 rad）
+    const targetBladeRot = state.switchClosed ? 0 : 0.58;
+    bladePivot.rotation.z += (targetBladeRot - bladePivot.rotation.z) * Math.min(1, dt * 14);
+
+    const activeLoop = state.mode === 'closed' && state.switchClosed;
+    const isShort = state.mode === 'short';
+
+    if (state.showFlow && (activeLoop || isShort)) {
+      electronGroup.visible = true;
+      const curve = isShort ? shortCurve : loopCurve;
+      const speed = isShort ? 0.85 : (state.batteries === 2 ? 0.42 : 0.24);
+      electronMat.color.setHex(isShort ? 0xef4444 : (state.batteries === 2 ? 0xfacc15 : 0x38bdf8));
+      for (const e of electrons) {
+        e.t = (e.t + dt * speed) % 1;
+        curve.getPointAt(e.t, e.mesh.position);
+      }
+    } else {
+      electronGroup.visible = false;
+    }
+
+    // 短路红光脉冲闪烁与安全警报效果
+    if (isShort) {
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.012);
+      shortLight.intensity = 1.6 + pulse * 3.8;
+      shortRingMat.opacity = 0.35 + pulse * 0.6;
+      shortRing.scale.setScalar(1 + pulse * 0.16);
+    } else {
+      shortLight.intensity = 0;
+      shortRingMat.opacity = 0;
+    }
+
+    if (state.mode === 'fault') {
+      faultMarkerMat.opacity = 0.45 + 0.5 * Math.abs(Math.sin(now * 0.006));
+    }
+
+    controls.update();
+    renderer.render(scene, camera);
+  }
+
+  rafId = requestAnimationFrame(animate);
+
+  return {
+    getState,
+    applyControl,
+    recordCurrent,
+    resetCamera,
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      destroyResize();
+      disposeSceneResources(scene, renderer);
+      container.innerHTML = '';
+    }
+  };
+}

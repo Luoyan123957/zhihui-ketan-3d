@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智绘科探 3D · 基于 2022 新课标的小学科学 3D 实验教具智能体</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- 顶部向导与全局工具栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">3D</div>
+        <div class="brand-text">
+          <h1>智绘科探 3D</h1>
+          <p>2022 新课标 · 小学科学 3D 实验教具多智能体</p>
+        </div>
+      </div>
+
+      <nav class="wizard-nav" aria-label="三步构建向导">
+        <button type="button" class="step-pill active" data-step-btn="1">
+          <span class="step-num">①</span>
+          <span>课标教材选课</span>
+        </button>
+        <span class="step-arrow" aria-hidden="true">→</span>
+        <button type="button" class="step-pill" data-step-btn="2">
+          <span class="step-num">②</span>
+          <span>挑选 3D 构建方向</span>
+        </button>
+        <span class="step-arrow" aria-hidden="true">→</span>
+        <button type="button" class="step-pill" data-step-btn="3">
+          <span class="step-num">③</span>
+          <span>进入 3D 实验台与 AI 互动</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" id="modeToggleBtn" class="tool-btn mode-pill demo" title="切换演示兜底模式或实时大模型模式">
+          <span class="mode-dot"></span>
+          <span id="modeToggleText">演示兜底模式</span>
+        </button>
+        <button type="button" id="openSettingsBtn" class="tool-btn">⚙️ API 设置</button>
+        <button type="button" id="whiteboardBtn" class="tool-btn">🖥️ 教室白板全屏</button>
+        <button type="button" id="exportMdBtn" class="tool-btn primary-outline">📥 导出教案与实验记录 (.md)</button>
+      </div>
+    </header>
+
+    <!-- 主体视图区 -->
+    <main class="main-stage">
+      <!-- ================= 步骤一：电子教材级联选课页 ================= -->
+      <section id="stepView1" class="step-view active">
+        <div class="step1-layout">
+          <div class="cascade-panel card">
+            <div class="panel-head">
+              <div>
+                <h2>电子教材级联选课（零打字 · 1–6 年级全覆盖）</h2>
+                <p class="sub-desc">四级级联快速定位课堂主题，支持 2022 版新课标 13 个学科核心概念透视</p>
+              </div>
+              <div class="quick-demo-chips">
+                <span class="chip-label">精雕与示范速达：</span>
+                <button type="button" class="quick-chip" data-quick-lesson="5a-u3-l3">⏱️ 五上·摆的快慢</button>
+                <button type="button" class="quick-chip" data-quick-lesson="4b-u2-l2">💡 四下·简易电路</button>
+                <button type="button" class="quick-chip" data-quick-lesson="5a-u2-l2">🌍 五上·地球的结构</button>
+                <button type="button" class="quick-chip" data-quick-lesson="6b-u3-l1">🪐 六下·太阳系大家庭</button>
+              </div>
+            </div>
+
+            <!-- 1. 教材版本 + 核心概念过滤 -->
+            <div class="cascade-row-top">
+              <div class="field-group">
+                <label for="editionSelect">1. 教材版本</label>
+                <select id="editionSelect"></select>
+              </div>
+              <div class="field-group">
+                <label for="conceptFilterSelect">学科核心概念快捷筛选（1–13）</label>
+                <select id="conceptFilterSelect">
+                  <option value="all">全部 13 个学科核心概念（按年级册次浏览）</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- 2. 年级与册次（12册胶囊） -->
+            <div class="cascade-block">
+              <div class="block-label">2. 年级与册次（一年级上 至 六年级下，共 12 册）</div>
+              <div id="volumePills" class="volume-pills"></div>
+            </div>
+
+            <!-- 3. 单元（第几章） -->
+            <div class="cascade-block">
+              <div class="block-label">3. 单元目录</div>
+              <div id="unitTabs" class="unit-tabs"></div>
+            </div>
+
+            <!-- 4. 具体课文卡片 -->
+            <div class="cascade-block">
+              <div class="block-label">4. 具体课文（点击选中作为本节实验课题）</div>
+              <div id="lessonGrid" class="lesson-grid"></div>
+            </div>
+
+            <!-- 底部紧凑折叠自定义课题 -->
+            <details id="customTopicDetails" class="custom-topic-box">
+              <summary>➕ 教材外主题？展开输入「自定义科学课题」</summary>
+              <div class="custom-topic-form">
+                <input id="customTopicInput" type="text" placeholder="例如：探究降落伞下降快慢与伞面面积的关系" />
+                <select id="customConceptSelect" aria-label="选择所属学科核心概念"></select>
+                <select id="customBandSelect" aria-label="选择学段">
+                  <option value="1-2">1–2 年级</option>
+                  <option value="3-4" selected>3–4 年级</option>
+                  <option value="5-6">5–6 年级</option>
+                </select>
+                <button type="button" id="applyCustomTopicBtn" class="btn secondary">选定该课题</button>
+              </div>
+            </details>
+          </div>
+
+          <!-- 右侧：2022 版新课标锚点透视卡 -->
+          <aside class="curriculum-inspector card">
+            <div class="inspector-badge">2022 版新课标锚点透视</div>
+            <h3 id="inspectorLessonTitle">摆的快慢</h3>
+            <div id="inspectorLessonMeta" class="inspector-meta">教科版 · 五年级上 · 第三单元 计量时间</div>
+
+            <div class="anchor-box">
+              <div class="anchor-item">
+                <span class="anchor-tag core">学科核心概念</span>
+                <strong id="inspectorCoreConcept">3. 物质的运动与相互作用</strong>
+                <p id="inspectorCoreFocus"></p>
+              </div>
+              <div class="anchor-item">
+                <span class="anchor-tag cross">跨学科概念</span>
+                <strong id="inspectorCrossConcept">稳定与变化</strong>
+                <p id="inspectorCrossDesc"></p>
+              </div>
+              <div class="anchor-item">
+                <span class="anchor-tag band">学段进阶目标</span>
+                <strong id="inspectorGradeBand">5–6 年级 · 制定完整探究方案与系统建模</strong>
+                <p id="inspectorGradeDetail"></p>
+              </div>
+              <div id="inspectorPedagogyBox" class="pedagogy-tip">
+                <div class="tip-title">🎓 课型适配与师范教学提示（<span id="inspectorLessonType">器材实验类</span>）</div>
+                <p id="inspectorPedagogyTip"></p>
+              </div>
+            </div>
+
+            <div class="inspector-engine-preview">
+              <span>预计匹配引擎：</span>
+              <strong id="inspectorEngineBadge">精雕 3D 物理母版</strong>
+            </div>
+
+            <button type="button" id="generateDirectionsBtn" class="btn primary large full-width">
+              🧠 依据 2022 课标生成 3 个 3D 构建方向
+            </button>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================= 步骤二：AI 构建方向规划与选择页 ================= -->
+      <section id="stepView2" class="step-view">
+        <div class="step2-container">
+          <div class="step2-header card">
+            <div class="step2-summary">
+              <span class="pill-badge" id="step2LessonBadge">五年级上 · 摆的快慢</span>
+              <h2>先谋后动：请为本节课挑选最合适的 3D 教具构建方向</h2>
+              <p id="step2SubDesc">智能体已结合 2022 新课标核心概念与学段进阶要求，规划出 3 套差异化实验教学形态。</p>
+            </div>
+            <button type="button" id="regenDirectionsBtn" class="btn secondary">🔄 重新规划 3 个方向</button>
+          </div>
+
+          <div id="directionCardsGrid" class="direction-cards-grid"></div>
+
+          <div class="step2-footer card">
+            <div class="custom-req-wrap">
+              <label for="directionCustomReq">个性化微调要求（可选）：</label>
+              <input id="directionCustomReq" type="text" placeholder="例如：加上月球重力对比 / 增加短路危险警告 / 把地球剖开并重点讲解地幔" />
+            </div>
+            <div class="step2-actions">
+              <button type="button" id="backToStep1Btn" class="btn secondary">← 返回重选课文</button>
+              <button type="button" id="buildLabBtn" class="btn primary large">🚀 按选定方向构建 3D 实验台</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 步骤三：3D 交互实验台 + AI 课堂协同（两栏大屏） ================= -->
+      <section id="stepView3" class="step-view">
+        <div class="lab-workspace">
+          <!-- 左侧主舞台（66% 宽度） -->
+          <div class="lab-stage-col card">
+            <div class="stage-topbar">
+              <div class="stage-title-wrap">
+                <span id="stageEngineTag" class="engine-badge">精雕 3D 物理母版</span>
+                <h2 id="stageLessonTitle">摆的快慢</h2>
+                <span id="stageDirectionTitle" class="stage-dir-name">方向 A：单摆等时性与摆长控制变量实测台</span>
+              </div>
+              <div class="stage-top-btns">
+                <button type="button" id="resetCameraBtn" class="btn small secondary">🎯 重置视角</button>
+                <button type="button" id="backToStep2Btn" class="btn small secondary">🧭 换方向</button>
+              </div>
+            </div>
+
+            <!-- 3D 画布与沙箱容器 -->
+            <div class="stage-viewport">
+              <div id="threeContainer" class="three-container"></div>
+              <iframe
+                id="sandboxFrame"
+                class="sandbox-frame hidden"
+                sandbox="allow-scripts"
+                title="AI 实时 3D 实验沙箱"
+              ></iframe>
+
+              <!-- 动态 HUD 浮层 -->
+              <div id="stageHud" class="stage-hud"></div>
+              <!-- 沙箱构建/修复加载遮罩 -->
+              <div id="sandboxStatusOverlay" class="sandbox-overlay hidden">
+                <div class="spinner"></div>
+                <p id="sandboxStatusText">正在依据选定方向构建 3D 实验台…</p>
+              </div>
+            </div>
+
+            <!-- 底部实体感操作面板（随当前 3D 引擎动态切换） -->
+            <div id="controlDeck" class="control-deck"></div>
+          </div>
+
+          <!-- 右侧智能协同栏（34% 宽度） -->
+          <aside class="lab-copilot-col">
+            <!-- 上块：AI 课堂实验助教 + Agent 执行轨迹日志条 -->
+            <div class="copilot-card card">
+              <div class="copilot-head">
+                <div>
+                  <h3>🤖 AI 课堂实验助教</h3>
+                  <p class="mini-sub">自然语言直控 3D 参数 · 支持课堂师生实时对话</p>
+                </div>
+                <span id="copilotModeBadge" class="mini-badge">工具联动就绪</span>
+              </div>
+
+              <!-- 紧凑型 Agent 执行轨迹日志条 -->
+              <div class="trace-bar" aria-label="Agent 执行轨迹">
+                <div class="trace-bar-head">
+                  <span>⚡ Agent 执行轨迹</span>
+                  <span id="traceLatestTag" class="trace-latest">待命</span>
+                </div>
+                <div id="agentTraceList" class="trace-list"></div>
+              </div>
+
+              <div id="chatHistory" class="chat-history"></div>
+
+              <div id="quickPromptsBar" class="quick-prompts"></div>
+
+              <form id="chatForm" class="chat-input-row">
+                <input id="chatInput" type="text" placeholder="输入指令操控实验台，如：把摆长调到 20cm 并开始 15 秒实验" />
+                <button type="submit" id="sendChatBtn" class="btn primary">发送</button>
+              </form>
+            </div>
+
+            <!-- 下块：《小学科学实验记录表》与规律归纳 -->
+            <div class="records-card card">
+              <div class="records-head">
+                <div>
+                  <h3>📋 《小学科学实验记录表》</h3>
+                  <p class="mini-sub">自动/手动收集实测数据行，支撑实证探究结论</p>
+                </div>
+                <div class="records-head-actions">
+                  <button type="button" id="clearRecordsBtn" class="btn tiny secondary">清空</button>
+                  <button type="button" id="summarizeBtn" class="btn tiny accent">✨ AI 引导全班总结规律</button>
+                </div>
+              </div>
+
+              <div class="records-table-wrap">
+                <table class="records-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 34px;">#</th>
+                      <th>实验条件 / 变量</th>
+                      <th>现象 / 数据</th>
+                      <th>初步记录</th>
+                    </tr>
+                  </thead>
+                  <tbody id="recordsTbody">
+                    <tr class="empty-row">
+                      <td colspan="4">暂无实验记录，请调整参数开始实验或点击「记入实验表」。</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div id="summaryPanel" class="summary-panel hidden">
+                <div class="summary-title">💡 2022 课标实证结论与启发式追问</div>
+                <div id="summaryContent" class="summary-content"></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ================= API 设置模态弹窗 ================= -->
+  <div id="apiModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="apiModalTitle">⚙️ 大模型 API 连接设置</h3>
+        <button type="button" id="closeApiModalBtn" class="icon-close" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="envKeyNotice" class="env-notice">正在检测服务端环境变量 GEMINI_API_KEY 状态…</div>
+
+        <div class="form-row">
+          <label for="providerSelect">接口协议类型</label>
+          <select id="providerSelect">
+            <option value="gemini">Google Gemini（默认 gemini-2.5-flash）</option>
+            <option value="openai_compat">OpenAI 兼容接口（DeepSeek / 通义千问 / 豆包火山方舟）</option>
+          </select>
+        </div>
+
+        <div id="compatPresetsRow" class="compat-presets hidden">
+          <span>快捷填入预设：</span>
+          <button type="button" class="preset-chip" data-preset="deepseek">DeepSeek</button>
+          <button type="button" class="preset-chip" data-preset="qwen">通义千问</button>
+          <button type="button" class="preset-chip" data-preset="doubao">豆包火山方舟</button>
+        </div>
+
+        <div id="baseUrlRow" class="form-row hidden">
+          <label for="baseUrlInput">Base URL</label>
+          <input id="baseUrlInput" type="url" placeholder="https://api.deepseek.com/v1" />
+        </div>
+
+        <div class="form-row">
+          <label for="modelInput">模型名称（Model）</label>
+          <input id="modelInput" type="text" value="gemini-2.5-flash" />
+        </div>
+
+        <div class="form-row">
+          <label for="apiKeyInput">API Key（仅保存在当前浏览器 localStorage，留空且服务端已配 Gemini 环境变量时自动透传）</label>
+          <input id="apiKeyInput" type="password" placeholder="粘贴 API Key 或留空使用服务端 GEMINI_API_KEY" autocomplete="off" />
+        </div>
+
+        <div id="testConnStatus" class="test-status hidden"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="testConnBtn" class="btn secondary">🔌 测试连接</button>
+        <button type="button" id="saveApiBtn" class="btn primary">保存配置并启用实时 AI</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
