@@ -12,6 +12,7 @@
     }
   }
   </script>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -29,17 +30,17 @@
       <nav class="wizard-nav" aria-label="三步构建向导">
         <button type="button" class="step-pill active" data-step-btn="1">
           <span class="step-num">①</span>
-          <span>课标教材选课</span>
+          <span>教材选课</span>
         </button>
         <span class="step-arrow" aria-hidden="true">→</span>
         <button type="button" class="step-pill" data-step-btn="2">
           <span class="step-num">②</span>
-          <span>挑选 3D 构建方向</span>
+          <span>构建方向</span>
         </button>
         <span class="step-arrow" aria-hidden="true">→</span>
         <button type="button" class="step-pill" data-step-btn="3">
           <span class="step-num">③</span>
-          <span>进入 3D 实验台与 AI 互动</span>
+          <span>3D 实验台</span>
         </button>
       </nav>
 
@@ -49,8 +50,8 @@
           <span id="modeToggleText">演示兜底模式</span>
         </button>
         <button type="button" id="openSettingsBtn" class="tool-btn">⚙️ API 设置</button>
-        <button type="button" id="whiteboardBtn" class="tool-btn">🖥️ 教室白板全屏</button>
-        <button type="button" id="exportMdBtn" class="tool-btn primary-outline">📥 导出教案与实验记录 (.md)</button>
+        <button type="button" id="whiteboardBtn" class="tool-btn" title="教室白板全屏">🖥️ 白板全屏</button>
+        <button type="button" id="exportMdBtn" class="tool-btn primary-outline" title="导出教案与实验记录 (.md)">📥 导出教案</button>
       </div>
     </header>
 
@@ -62,14 +63,16 @@
           <div class="cascade-panel card">
             <div class="panel-head">
               <div>
-                <h2>电子教材级联选课（零打字 · 1–6 年级全覆盖）</h2>
-                <p class="sub-desc">四级级联快速定位课堂主题，支持 2022 版新课标 13 个学科核心概念透视</p>
+                <h2>小学科学实验选课</h2>
+                <p class="sub-desc">按年级、单元或 2022 新课标核心概念浏览实验课</p>
               </div>
               <div class="quick-demo-chips">
                 <span class="chip-label">精雕与示范速达：</span>
                 <button type="button" class="quick-chip" data-quick-lesson="5a-u3-l3">⏱️ 五上·摆的快慢</button>
                 <button type="button" class="quick-chip" data-quick-lesson="4b-u2-l2">💡 四下·简易电路</button>
                 <button type="button" class="quick-chip" data-quick-lesson="5a-u2-l2">🌍 五上·地球的结构</button>
+                <button type="button" class="quick-chip" data-quick-lesson="5a-u1-l3">🔦 五上·光的反射</button>
+                <button type="button" class="quick-chip" data-quick-lesson="6a-u3-l2">⚖️ 六上·斜面</button>
                 <button type="button" class="quick-chip" data-quick-lesson="6b-u3-l1">🪐 六下·太阳系大家庭</button>
               </div>
             </div>
@@ -77,8 +80,8 @@
             <!-- 1. 教材版本 + 核心概念过滤 -->
             <div class="cascade-row-top">
               <div class="field-group">
-                <label for="editionSelect">1. 教材版本</label>
-                <select id="editionSelect"></select>
+                <span class="edition-label">教科版 · 2022 新课标实验课精选</span>
+                <label class="built-in-filter"><input id="builtInOnly" type="checkbox" /> ⚡ 仅看内置精雕 3D 实验课</label>
               </div>
               <div class="field-group">
                 <label for="conceptFilterSelect">学科核心概念快捷筛选（1–13）</label>
@@ -90,19 +93,19 @@
 
             <!-- 2. 年级与册次（12册胶囊） -->
             <div class="cascade-block">
-              <div class="block-label">2. 年级与册次（一年级上 至 六年级下，共 12 册）</div>
+              <div class="block-label">年级与册次</div>
               <div id="volumePills" class="volume-pills"></div>
             </div>
 
             <!-- 3. 单元（第几章） -->
             <div class="cascade-block">
-              <div class="block-label">3. 单元目录</div>
+              <div class="block-label">单元目录</div>
               <div id="unitTabs" class="unit-tabs"></div>
             </div>
 
             <!-- 4. 具体课文卡片 -->
             <div class="cascade-block">
-              <div class="block-label">4. 具体课文（点击选中作为本节实验课题）</div>
+              <div class="block-label">实验课文</div>
               <div id="lessonGrid" class="lesson-grid"></div>
             </div>
 
@@ -216,6 +219,8 @@
                 title="AI 实时 3D 实验沙箱"
               ></iframe>
 
+              <section id="blueprintCard" class="blueprint-card hidden"></section>
+
               <!-- 动态 HUD 浮层 -->
               <div id="stageHud" class="stage-hud"></div>
               <!-- 沙箱构建/修复加载遮罩 -->
@@ -291,6 +296,7 @@
                 </table>
               </div>
 
+              <p id="summaryHint" class="summary-hint" role="status"></p>
               <div id="summaryPanel" class="summary-panel hidden">
                 <div class="summary-title">💡 2022 课标实证结论与启发式追问</div>
                 <div id="summaryContent" class="summary-content"></div>

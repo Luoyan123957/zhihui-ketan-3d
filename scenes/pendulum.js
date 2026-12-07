@@ -4,6 +4,7 @@ import {
   setupStudioLighting,
   createWoodTexture,
   createRulerTexture,
+  bindScenePicking,
   disposeSceneResources
 } from './scene_utils.js';
 
@@ -24,7 +25,7 @@ export const MASS_MAP = {
 export function computePendulumPeriod(lengthCm, gravityKey = 'earth') {
   const safeCm = Math.max(5, Number(lengthCm) || 30);
   const lengthM = safeCm / 100;
-  const g = (GRAVITY_MAP[gravityKey] || GRAVITY_MAP.earth).g;
+  const g = (Object.hasOwn(GRAVITY_MAP, gravityKey) ? GRAVITY_MAP[gravityKey] : GRAVITY_MAP.earth).g;
   return 2 * Math.PI * Math.sqrt(lengthM / g);
 }
 
@@ -50,6 +51,7 @@ export function createScene(container, callbacks = {}) {
     timerElapsed: 0,
     timerDuration: 15,
     swingCount: 0,
+    canRecord: false,
     periodSec: computePendulumPeriod(30, 'earth')
   };
 
@@ -172,6 +174,7 @@ export function createScene(container, callbacks = {}) {
   syncGeometry();
 
   let animTime = 0;
+  let nextTurnTime = 0;
   let lastNow = performance.now();
   let rafId = 0;
   let disposed = false;
@@ -187,50 +190,56 @@ export function createScene(container, callbacks = {}) {
   }
 
   function start15sTimer() {
+    lastNow = performance.now();
     state.timerRunning = true;
     state.timerElapsed = 0;
     state.swingCount = 0;
+    state.canRecord = false;
+    nextTurnTime = state.periodSec / 2;
     animTime = 0; // 从最大振幅端释放，便于计数一个完整来回
     emitHud();
   }
 
-  function recordCurrent(autoTag = '手动记表') {
-    const t = computePendulumPeriod(state.lengthCm, state.gravity);
-    const swings15s = Math.round((15 / t) * 10) / 10;
-    const gLabel = state.gravity === 'moon' ? '月球(1.62)' : '地球(9.8)';
-    const mLabel = (MASS_MAP[state.mass] || MASS_MAP.medium).label.split(' ')[0];
-    if (typeof callbacks.onRecordExperiment === 'function') {
-      callbacks.onRecordExperiment({
-        condition: `摆长 ${state.lengthCm}cm · ${mLabel} · ${gLabel}`,
-        observation: `15s 实测约 ${swings15s.toFixed(1)} 次（周期 T=${t.toFixed(2)}s）`,
-        conclusion: autoTag === '15s计时完成'
-          ? (state.gravity === 'moon' ? '重力越小摆动越慢（周期变长）' : '摆长越短摆动越快，与摆重无关')
-          : '已录入当前单摆参数对照数据'
-      });
-    }
+  function recordCurrent() {
+    if (!state.canRecord) return false;
+    const gLabel = state.gravity === 'moon' ? '月球 (1.62 m/s²)' : '地球 (9.8 m/s²)';
+    const massLabel = MASS_MAP[state.mass].label;
+    callbacks.onRecordExperiment?.({
+      condition: `摆长 ${state.lengthCm} cm · ${massLabel} · ${gLabel}`,
+      observation: `15 秒实测 ${state.swingCount} 次`,
+      conclusion: '待多组对照后归纳'
+    });
+    return true;
   }
 
   function applyControl(cmd = {}) {
+    const { lengthCm, mass, gravity } = state;
     if (typeof cmd.lengthCm === 'number' && !Number.isNaN(cmd.lengthCm)) {
       state.lengthCm = Math.max(15, Math.min(60, Math.round(cmd.lengthCm)));
     }
-    if (cmd.mass && MASS_MAP[cmd.mass]) {
+    if (Object.hasOwn(MASS_MAP, cmd.mass)) {
       state.mass = cmd.mass;
     }
-    if (cmd.gravity && GRAVITY_MAP[cmd.gravity]) {
+    if (Object.hasOwn(GRAVITY_MAP, cmd.gravity)) {
       state.gravity = cmd.gravity;
     }
     if (typeof cmd.speed === 'number' && !Number.isNaN(cmd.speed)) {
       state.speed = cmd.speed >= 2 ? 2 : 1;
     }
     syncGeometry();
+    if (state.lengthCm !== lengthCm || state.mass !== mass || state.gravity !== gravity) {
+      state.timerRunning = false;
+      state.timerElapsed = 0;
+      state.swingCount = 0;
+      state.canRecord = false;
+    }
     if (cmd.startTimer) {
       start15sTimer();
     } else if (cmd.stopTimer) {
       state.timerRunning = false;
     }
     if (cmd.record) {
-      recordCurrent('AI记录');
+      recordCurrent();
     }
     if (cmd.reset) {
       resetCamera();
@@ -251,35 +260,34 @@ export function createScene(container, callbacks = {}) {
   function animate(now) {
     if (disposed) return;
     rafId = requestAnimationFrame(animate);
-    const rawDt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+    const simDt = Math.max(0, (now - lastNow) / 1000) * state.speed;
     lastNow = now;
-    const simDt = rawDt * state.speed;
-
     animTime += simDt;
-    const T = state.periodSec;
-    const theta0 = 0.42; // 约 24 度小角度摆动
-    const angle = theta0 * Math.cos((2 * Math.PI * animTime) / T);
-    pendulumPivot.rotation.z = angle;
-
     if (state.timerRunning) {
       state.timerElapsed = Math.min(state.timerDuration, state.timerElapsed + simDt);
-      state.swingCount = state.timerElapsed / T;
-      emitHud();
-      if (state.timerElapsed >= state.timerDuration) {
-        state.timerRunning = false;
-        state.timerElapsed = state.timerDuration;
-        emitHud();
-        recordCurrent('15s计时完成');
-        if (typeof callbacks.onTimerComplete === 'function') {
-          callbacks.onTimerComplete(getState());
-        }
+      // A turn at the opposite end counts as half a swing.
+      while (nextTurnTime <= state.timerElapsed) {
+        state.swingCount += 0.5;
+        nextTurnTime += state.periodSec / 2;
       }
+      if (state.timerElapsed === state.timerDuration) {
+        animTime = state.timerElapsed;
+        state.timerRunning = false;
+        state.canRecord = true;
+        recordCurrent();
+        callbacks.onTimerComplete?.(getState());
+      }
+      emitHud();
     }
+
+    const phase = animTime * 2 * Math.PI / state.periodSec;
+    pendulumPivot.rotation.z = 0.22 * Math.cos(phase);
 
     controls.update();
     renderer.render(scene, camera);
   }
 
+  const unbindPicking = bindScenePicking(renderer.domElement, camera, () => [bobMesh], start15sTimer);
   emitHud();
   rafId = requestAnimationFrame(animate);
 
@@ -292,6 +300,8 @@ export function createScene(container, callbacks = {}) {
     dispose() {
       disposed = true;
       cancelAnimationFrame(rafId);
+      unbindPicking();
+      controls.dispose();
       destroyResize();
       disposeSceneResources(scene, renderer);
       container.innerHTML = '';

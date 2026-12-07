@@ -6,6 +6,7 @@ import {
   createBatteryTexture,
   createBoardPlaqueTexture,
   createGlowTexture,
+  bindScenePicking,
   disposeSceneResources
 } from './scene_utils.js';
 
@@ -13,7 +14,16 @@ export const CIRCUIT_MODES = {
   closed: { label: '正常通路（闭合发光）', statusText: '通路畅通 · 电流稳定流过灯丝' },
   open: { label: '开关断开（断路熄灭）', statusText: '开关抬起形成断路 · 电流停止' },
   short: { label: '正负极短路（危险警报）', statusText: '⚠️ 严重短路警报！电流绕过灯泡直接回流电池，电池急剧发热！' },
+  test: { label: '导体与绝缘体测试', statusText: '闭合开关后更换测试夹中的样品' },
   fault: { label: '连接点故障（接触不良）', statusText: '灯座导线接点松脱 · 回路中断，灯泡不亮' }
+};
+
+export const TEST_MATERIALS = {
+  copper: { name: '铜钥匙', conducts: true, color: 0xbf7c42 },
+  iron: { name: '铁钉', conducts: true, color: 0xb6c3cd },
+  eraser: { name: '橡皮', conducts: false, color: 0xef99a7 },
+  plastic: { name: '塑料尺', conducts: false, color: 0x2ec5ec },
+  graphite: { name: '铅笔芯', conducts: true, color: 0x36363e }
 };
 
 export function createScene(container, callbacks = {}) {
@@ -33,7 +43,8 @@ export function createScene(container, callbacks = {}) {
     mode: 'closed', // closed | open | short | fault
     batteries: 1,   // 1 | 2
     switchClosed: true,
-    showFlow: true
+    showFlow: true,
+    material: "none"
   };
 
   // 木质实验底板
@@ -249,6 +260,38 @@ export function createScene(container, callbacks = {}) {
   const wireBlue = makeWire(wireBluePoints, 0x3b82f6);
   const wireGreen = makeWire(wireGreenPoints, 0x10b981);
 
+  const testSlot = new THREE.Group();
+  testSlot.position.set(0.15, 0.14, -1.23);
+  scene.add(testSlot);
+  const slotBase = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.18, 0.62), holderBase.material);
+  testSlot.add(slotBase);
+  const clipL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.18, 0.27), brassMat);
+  const clipR = clipL.clone();
+  clipL.position.set(-0.57, 0.15, 0);
+  clipR.position.set(0.57, 0.15, 0);
+  testSlot.add(clipL, clipR);
+  const specimens = {};
+  for (const [key, spec] of Object.entries(TEST_MATERIALS)) {
+    const rod = key === 'iron' || key === 'graphite';
+    const geometry = rod ? new THREE.CylinderGeometry(0.045, 0.045, 1.1, 14)
+      : new THREE.BoxGeometry(1.12, 0.1, key === 'eraser' ? 0.31 : 0.17);
+    const material = new THREE.MeshStandardMaterial({ color: spec.color, metalness: spec.conducts ? 0.48 : 0, roughness: 0.45 });
+    const sample = new THREE.Mesh(geometry, material);
+    if (rod) sample.rotation.z = Math.PI / 2;
+    sample.position.y = 0.15;
+    if (key === 'copper') {
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.045, 10, 24), material);
+      handle.rotation.x = Math.PI / 2;
+      handle.position.x = -0.42;
+      sample.add(handle);
+    }
+    sample.castShadow = true;
+    specimens[key] = sample;
+    testSlot.add(sample);
+  }
+  const testReturnRight = makeWire([wireGreenPoints[0], new THREE.Vector3(0.82, 0.24, -1.18), new THREE.Vector3(0.72, 0.29, -1.23)], 0x10b981);
+  const testReturnLeft = makeWire([new THREE.Vector3(-0.42, 0.29, -1.23), new THREE.Vector3(-1.11, 0.19, -1.14), wireGreenPoints[2]], 0x10b981);
+
   // 短路专用直连导线（仅 short 模式显现）
   const shortCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-1.05, 0.22, 0.15),
@@ -278,7 +321,8 @@ export function createScene(container, callbacks = {}) {
     new THREE.Vector3(1.25, 0.2, 0.85),
     new THREE.Vector3(1.78, 0.35, -0.15),
     new THREE.Vector3(1.78, 0.2, -0.72),
-    new THREE.Vector3(0.2, 0.18, -1.25),
+    new THREE.Vector3(0.72, 0.29, -1.23),
+    new THREE.Vector3(-0.42, 0.29, -1.23),
     new THREE.Vector3(-1.75, 0.24, -0.82),
     new THREE.Vector3(-1.75, 0.38, -0.15)
   ], true);
@@ -295,7 +339,15 @@ export function createScene(container, callbacks = {}) {
     electrons.push({ mesh: p, t: i / particleCount });
   }
 
+  function isLampLit() {
+    return state.switchClosed && (state.mode === 'closed' || (state.mode === 'test' && Boolean(TEST_MATERIALS[state.material]?.conducts)));
+  }
+
   function syncCircuitState() {
+    const testing = state.mode === 'test';
+    testSlot.visible = testReturnLeft.mesh.visible = testReturnRight.mesh.visible = testing;
+    wireGreen.mesh.visible = !testing;
+    for (const [name, sample] of Object.entries(specimens)) sample.visible = name === state.material;
     cell2.visible = state.batteries === 2;
     shortWire.visible = state.mode === 'short';
     faultMarker.visible = state.mode === 'fault';
@@ -307,7 +359,7 @@ export function createScene(container, callbacks = {}) {
       state.switchClosed = true;
     }
 
-    const isLit = state.mode === 'closed' && state.switchClosed;
+    const isLit = isLampLit();
     const brightness = isLit ? (state.batteries === 2 ? 1.0 : 0.56) : 0;
 
     filamentMat.emissiveIntensity = brightness * 4.5;
@@ -323,15 +375,16 @@ export function createScene(container, callbacks = {}) {
 
   function recordCurrent(tag = '记录电路实验') {
     const modeInfo = CIRCUIT_MODES[state.mode] || CIRCUIT_MODES.closed;
-    const isLit = state.mode === 'closed' && state.switchClosed;
+    const isLit = isLampLit();
+    if (state.mode === 'test' && (!TEST_MATERIALS[state.material] || !state.switchClosed)) return false;
     const lightDesc = isLit
       ? (state.batteries === 2 ? '小灯泡强烈明亮（3.0V）' : '小灯泡正常发亮（1.5V）')
       : '小灯泡熄灭';
     if (typeof callbacks.onRecordExperiment === 'function') {
       callbacks.onRecordExperiment({
-        condition: `${state.batteries} 节电池 · ${modeInfo.label}`,
-        observation: `${lightDesc}；${modeInfo.statusText}`,
-        conclusion: state.mode === 'short'
+        condition: `${state.batteries} 节电池 · ${modeInfo.label}${state.mode === 'test' ? ' · ' + TEST_MATERIALS[state.material].name : ''}`,
+        observation: state.mode === 'test' ? `${lightDesc}；${isLit ? '有电子流' : '无电子流'}` : `${lightDesc}；${modeInfo.statusText}`,
+        conclusion: state.mode === 'test' ? '待多组对照后归纳' : state.mode === 'short'
           ? '短路会瞬间产生大电流危害电池，严禁连接正负极！'
           : (isLit ? '闭合回路且电源充足时电流通过灯丝发光' : '电路断开或接触不良时无法形成闭合通路')
       });
@@ -340,10 +393,10 @@ export function createScene(container, callbacks = {}) {
   }
 
   function applyControl(cmd = {}) {
-    if (cmd.mode && CIRCUIT_MODES[cmd.mode]) {
+    if (Object.hasOwn(CIRCUIT_MODES, cmd.mode)) {
       state.mode = cmd.mode;
       if (cmd.mode === 'open') state.switchClosed = false;
-      if (cmd.mode === 'closed') state.switchClosed = true;
+      if (cmd.mode === 'closed' || cmd.mode === 'test') state.switchClosed = true;
     }
     if (typeof cmd.switchClosed === 'boolean') {
       state.switchClosed = cmd.switchClosed;
@@ -353,6 +406,10 @@ export function createScene(container, callbacks = {}) {
     }
     if (typeof cmd.batteries === 'number') {
       state.batteries = cmd.batteries >= 2 ? 2 : 1;
+    }
+    if (cmd.material === 'none' || Object.hasOwn(TEST_MATERIALS, cmd.material)) {
+      state.material = cmd.material;
+      state.mode = 'test';
     }
     if (typeof cmd.showFlow === 'boolean') {
       state.showFlow = cmd.showFlow;
@@ -374,29 +431,23 @@ export function createScene(container, callbacks = {}) {
       ...state,
       modeLabel: modeInfo.label,
       statusText: modeInfo.statusText,
-      isLit: state.mode === 'closed' && state.switchClosed,
+      isLit: isLampLit(),
       isShortAlarm: state.mode === 'short'
     };
   }
 
-  // 点击 3D 单刀开关交互
-  const raycaster = new THREE.Raycaster();
-  const pointer = new THREE.Vector2();
-  const onPointerDown = (event) => {
-    const rect = renderer.domElement.getBoundingClientRect();
-    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObject(switchHitbox, false);
-    if (hits.length > 0) {
-      const nextClosed = !state.switchClosed;
-      applyControl({
-        switchClosed: nextClosed,
-        mode: state.mode === 'short' || state.mode === 'fault' ? state.mode : (nextClosed ? 'closed' : 'open')
-      });
+  const unbindPicking = bindScenePicking(renderer.domElement, camera,
+    () => [switchHitbox, holderGroup, socketBase, testSlot],
+    (object) => {
+      if (object === switchHitbox) applyControl({ switchClosed: !state.switchClosed });
+      else if (object === socketBase) applyControl({ mode: state.mode === 'fault' ? 'closed' : 'fault' });
+      else if (holderGroup.getObjectById(object.id)) applyControl({ batteries: state.batteries === 1 ? 2 : 1 });
+      else {
+        const choices = ['none', ...Object.keys(TEST_MATERIALS)];
+        applyControl({ material: choices[(choices.indexOf(state.material) + 1) % choices.length] });
+      }
     }
-  };
-  renderer.domElement.addEventListener('pointerdown', onPointerDown);
+  );
 
   syncCircuitState();
 
@@ -414,7 +465,7 @@ export function createScene(container, callbacks = {}) {
     const targetBladeRot = state.switchClosed ? 0 : 0.58;
     bladePivot.rotation.z += (targetBladeRot - bladePivot.rotation.z) * Math.min(1, dt * 14);
 
-    const activeLoop = state.mode === 'closed' && state.switchClosed;
+    const activeLoop = isLampLit();
     const isShort = state.mode === 'short';
 
     if (state.showFlow && (activeLoop || isShort)) {
@@ -423,7 +474,7 @@ export function createScene(container, callbacks = {}) {
       const speed = isShort ? 0.85 : (state.batteries === 2 ? 0.42 : 0.24);
       electronMat.color.setHex(isShort ? 0xef4444 : (state.batteries === 2 ? 0xfacc15 : 0x38bdf8));
       for (const e of electrons) {
-        e.t = (e.t + dt * speed) % 1;
+        e.t = (e.t - dt * speed + 1) % 1;
         curve.getPointAt(e.t, e.mesh.position);
       }
     } else {
@@ -459,7 +510,8 @@ export function createScene(container, callbacks = {}) {
     dispose() {
       disposed = true;
       cancelAnimationFrame(rafId);
-      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      unbindPicking();
+      controls.dispose();
       destroyResize();
       disposeSceneResources(scene, renderer);
       container.innerHTML = '';

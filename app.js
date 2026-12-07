@@ -1,19 +1,17 @@
 import {
   CORE_CONCEPTS,
   GRADE_BANDS,
-  TEXTBOOK_EDITIONS,
+  TEXTBOOK_EDITION,
   TEXTBOOK_VOLUMES,
   getCoreConceptById,
   getCrossConceptByName,
-  getEditionById,
   getVolumeById,
   getLessonLocationById,
-  getEditionUnitDisplay,
   createCustomLesson,
   getFallbackDirections
 } from './data/textbook_2022.js';
 import {
-  SOLAR_SYSTEM_SANDBOX_HTML,
+  getSolarSandboxHtml,
   injectSandboxErrorBridge,
   extractHtmlFromResponse,
   SANDBOX_SYSTEM_PROMPT,
@@ -23,6 +21,16 @@ import {
 import { buildLessonMarkdown } from './data/export_md.js';
 import { computePendulumPeriod } from './scenes/pendulum.js';
 import { EARTH_LAYERS_INFO } from './scenes/earth.js';
+import { TEST_MATERIALS } from './scenes/circuit.js';
+import { SURFACES } from './scenes/mechanics.js';
+
+const SCENE_LOADERS = {
+  pendulum: () => import('./scenes/pendulum.js'),
+  circuit: () => import('./scenes/circuit.js'),
+  earth: () => import('./scenes/earth.js'),
+  optics: () => import('./scenes/optics.js'),
+  mechanics: () => import('./scenes/mechanics.js')
+};
 
 const STORAGE_KEY = 'zhihui_ketan_3d_api_v1';
 
@@ -38,7 +46,11 @@ const appState = {
   backendApiAvailable: true,
   hasEnvGeminiKey: false,
   apiConfig: loadApiConfig(),
-  editionId: 'jk',
+  builtInOnly: false,
+  directionLesson: null,
+  labLesson: null,
+  labDirection: null,
+  labRun: 0,
   conceptFilter: 'all',
   volumeId: '5a',
   unitId: '5a-u3',
@@ -47,10 +59,11 @@ const appState = {
   directions: [],
   selectedDirectionId: 'A',
   customRequirement: '',
-  activeEngine: null, // pendulum | circuit | earth | solar_sandbox | ai_sandbox
+  activeEngine: null,
   activeScene: null,
   sandboxHtml: '',
   sandboxBuildId: '',
+  sandboxBuildSequence: 0,
   sandboxRepairAttempts: 0,
   isGeneratingSandbox: false,
   records: [],
@@ -93,7 +106,7 @@ const els = {
   whiteboardBtn: document.getElementById('whiteboardBtn'),
   exportMdBtn: document.getElementById('exportMdBtn'),
   // Step 1
-  editionSelect: document.getElementById('editionSelect'),
+  builtInOnly: document.getElementById('builtInOnly'),
   conceptFilterSelect: document.getElementById('conceptFilterSelect'),
   volumePills: document.getElementById('volumePills'),
   unitTabs: document.getElementById('unitTabs'),
@@ -131,6 +144,7 @@ const els = {
   backToStep2Btn: document.getElementById('backToStep2Btn'),
   threeContainer: document.getElementById('threeContainer'),
   sandboxFrame: document.getElementById('sandboxFrame'),
+  blueprintCard: document.getElementById('blueprintCard'),
   stageHud: document.getElementById('stageHud'),
   sandboxStatusOverlay: document.getElementById('sandboxStatusOverlay'),
   sandboxStatusText: document.getElementById('sandboxStatusText'),
@@ -147,6 +161,7 @@ const els = {
   summarizeBtn: document.getElementById('summarizeBtn'),
   recordsTbody: document.getElementById('recordsTbody'),
   summaryPanel: document.getElementById('summaryPanel'),
+  summaryHint: document.getElementById('summaryHint'),
   summaryContent: document.getElementById('summaryContent'),
   // Modal
   apiModal: document.getElementById('apiModal'),
@@ -194,7 +209,7 @@ function escapeHtml(text) {
 }
 
 function getCurrentContext() {
-  const edition = getEditionById(appState.editionId);
+  const edition = TEXTBOOK_EDITION;
   const loc = appState.customLessonEntry || getLessonLocationById(appState.lessonId);
   const { volume, unit, lesson } = loc;
   const coreConcept = getCoreConceptById(lesson.coreConceptId);
@@ -208,13 +223,17 @@ function getSelectedDirection() {
 }
 
 function goToStep(stepNum) {
-  if (stepNum === 2 && appState.directions.length === 0) {
+  if (stepNum !== 1) {
     const ctx = getCurrentContext();
-    appState.directions = getFallbackDirections(ctx.lesson, ctx.coreConcept, ctx.gradeBand);
-  }
-  if (stepNum === 3 && !appState.activeEngine) {
-    buildAndEnterLab();
-    return;
+    if (appState.directionLesson !== ctx.lesson) {
+      appState.directions = getFallbackDirections(ctx.lesson, ctx.coreConcept, ctx.gradeBand);
+      appState.directionLesson = ctx.lesson;
+      appState.selectedDirectionId = (appState.directions.find((d) => d.recommended) || appState.directions[0]).id;
+    }
+    if (stepNum === 3 && (appState.labLesson !== ctx.lesson || appState.labDirection !== getSelectedDirection())) {
+      buildAndEnterLab();
+      return;
+    }
   }
 
   appState.step = stepNum;
@@ -237,6 +256,11 @@ function updateModeUI() {
 }
 
 async function fetchConfigStatus() {
+  if (location.protocol === 'file:' || /(^|\.)(github\.io|vercel\.app|netlify\.app)$/i.test(location.hostname)) {
+    appState.backendApiAvailable = false;
+    renderEnvNotice();
+    return;
+  }
   try {
     const resp = await fetch('/api/config-status', { cache: 'no-store' });
     const contentType = String(resp.headers.get('content-type') || '').toLowerCase();
@@ -263,7 +287,7 @@ async function fetchConfigStatus() {
 function renderEnvNotice() {
   if (!appState.backendApiAvailable) {
     els.envKeyNotice.className = 'env-notice';
-    els.envKeyNotice.textContent = 'ℹ️ 当前为纯静态托管模式（如 GitHub Pages），默认「演示兜底模式」全部 3D 实验完整可用；开启「实时 AI 模式」将由浏览器直接请求模型接口（支持 Gemini / DeepSeek / 通义千问等允许 CORS 跨域的服务，密钥仅存本地浏览器）；如需服务端代理与环境变量密钥，可导入 Vercel 或本地运行 node server.mjs。';
+    els.envKeyNotice.textContent = 'ℹ️ 当前为纯静态托管模式（如 GitHub Pages），默认「演示兜底模式」可使用六个内置 3D 引擎；开启「实时 AI 模式」将由浏览器直接请求模型接口（支持 Gemini / DeepSeek / 通义千问等允许 CORS 跨域的服务，密钥仅存本地浏览器）；如需使用服务端环境变量密钥，可本地运行 node server.mjs。';
   } else if (appState.hasEnvGeminiKey) {
     els.envKeyNotice.className = 'env-notice ok';
     els.envKeyNotice.textContent = '✅ 检测到服务端已配置 GEMINI_API_KEY 环境变量，选择 Gemini 时无需在前端重复填写密钥。';
@@ -412,11 +436,6 @@ async function callChatApi({ systemPrompt, messages, responseFormat, temperature
 
 // ==================== 步骤一：选课级联渲染 ====================
 function initStep1Selectors() {
-  els.editionSelect.innerHTML = TEXTBOOK_EDITIONS
-    .map((ed) => `<option value="${ed.id}">${escapeHtml(ed.name)}</option>`)
-    .join('');
-  els.editionSelect.value = appState.editionId;
-
   const conceptOptions = CORE_CONCEPTS
     .map((c) => `<option value="${c.id}">${c.id}. ${escapeHtml(c.name)}</option>`)
     .join('');
@@ -426,22 +445,17 @@ function initStep1Selectors() {
 }
 
 function renderVolumePills() {
-  els.volumePills.innerHTML = TEXTBOOK_VOLUMES.map((v) => {
+  els.volumePills.innerHTML = TEXTBOOK_VOLUMES.filter((v) => getFilteredUnitsForVolume(v).length).map((v) => {
     const active = !appState.customLessonEntry && v.id === appState.volumeId ? 'active' : '';
     return `<button type="button" class="vol-pill ${active}" data-vol-id="${v.id}">${escapeHtml(v.label)}</button>`;
   }).join('');
 }
 
 function getFilteredUnitsForVolume(volume) {
-  if (appState.conceptFilter === 'all') return volume.units;
-  const cid = Number(appState.conceptFilter);
-  const matching = volume.units
-    .map((u) => ({
-      ...u,
-      lessons: u.lessons.filter((l) => l.coreConceptId === cid)
-    }))
-    .filter((u) => u.lessons.length > 0);
-  return matching;
+  return volume.units.map((unit) => ({
+    ...unit,
+    lessons: unit.lessons.filter((lesson) => !appState.builtInOnly || lesson.presetEngine !== 'ai_sandbox')
+  })).filter((unit) => unit.lessons.length > 0);
 }
 
 function renderUnitsAndLessons() {
@@ -449,7 +463,7 @@ function renderUnitsAndLessons() {
     const cid = Number(appState.conceptFilter);
     const matchingLessons = [];
     for (const v of TEXTBOOK_VOLUMES) {
-      for (const u of v.units) {
+      for (const u of getFilteredUnitsForVolume(v)) {
         for (const l of u.lessons) {
           if (l.coreConceptId === cid) {
             matchingLessons.push({ volume: v, unit: u, lesson: l });
@@ -457,22 +471,34 @@ function renderUnitsAndLessons() {
         }
       }
     }
+    if (matchingLessons.length && !matchingLessons.some(({ lesson }) => lesson.id === appState.lessonId)) {
+      const [{ volume, unit, lesson }] = matchingLessons;
+      Object.assign(appState, { volumeId: volume.id, unitId: unit.id, lessonId: lesson.id, customLessonEntry: null });
+    }
+    els.generateDirectionsBtn.disabled = !matchingLessons.length;
+    renderVolumePills();
     const concept = getCoreConceptById(cid);
     els.unitTabs.innerHTML = `<div class="unit-tab active">核心概念 ${cid}. ${escapeHtml(concept.name)}（跨年级共 ${matchingLessons.length} 课）</div>`;
-    els.lessonGrid.innerHTML = matchingLessons.map(({ volume, lesson }) => renderLessonCardHtml(lesson, volume.label)).join('');
+    els.lessonGrid.innerHTML = matchingLessons.map(({ volume, lesson }) => renderLessonCardHtml(lesson, volume.label)).join('') || '<p class="sub-desc">该筛选条件下暂无匹配课文。</p>';
     renderCurriculumInspector();
     return;
   }
 
-  const volume = getVolumeById(appState.volumeId);
+  let volume = getVolumeById(appState.volumeId);
+  if (!getFilteredUnitsForVolume(volume).length) {
+    volume = TEXTBOOK_VOLUMES.find((item) => getFilteredUnitsForVolume(item).length);
+    appState.volumeId = volume.id;
+  }
   const units = getFilteredUnitsForVolume(volume);
+  els.generateDirectionsBtn.disabled = false;
+  renderVolumePills();
   if (!units.some((u) => u.id === appState.unitId) && units[0]) {
     appState.unitId = units[0].id;
   }
 
   els.unitTabs.innerHTML = units.map((u) => {
     const active = !appState.customLessonEntry && u.id === appState.unitId ? 'active' : '';
-    const title = getEditionUnitDisplay(u, appState.editionId);
+    const title = u.title;
     return `<button type="button" class="unit-tab ${active}" data-unit-id="${u.id}">${escapeHtml(title)}</button>`;
   }).join('');
 
@@ -489,28 +515,15 @@ function renderUnitsAndLessons() {
   renderCurriculumInspector();
 }
 
-function getEngineLabel(engineType) {
-  if (engineType === 'pendulum' || engineType === 'circuit' || engineType === 'earth') {
-    return '精雕 3D 物理母版';
-  }
-  if (engineType === 'solar_sandbox') {
-    return '内置 3D 太阳系引擎';
-  }
-  return 'AI 实时 3D 沙箱';
+function getEngineLabel(engine) {
+  return engine === 'ai_sandbox' ? '✨ 实时 AI 3D 沙箱' : '⚡ 内置精雕 3D（免 Key 即玩）';
 }
 
 function renderLessonCardHtml(lesson, extraVolLabel = '') {
   const active = !appState.customLessonEntry && lesson.id === appState.lessonId ? 'active' : '';
   const concept = getCoreConceptById(lesson.coreConceptId);
-  let tagCls = '';
-  let tagText = lesson.lessonType;
-  if (lesson.presetEngine === 'pendulum' || lesson.presetEngine === 'circuit' || lesson.presetEngine === 'earth') {
-    tagCls = 'sculpted';
-    tagText = '精雕 3D 母版';
-  } else if (lesson.presetEngine === 'solar_sandbox') {
-    tagCls = 'solar';
-    tagText = '3D 太阳系示范';
-  }
+  const tagCls = lesson.presetEngine === 'ai_sandbox' ? 'ai' : 'sculpted';
+  const tagText = getEngineLabel(lesson.presetEngine);
 
   return `<button type="button" class="lesson-card ${active}" data-lesson-id="${lesson.id}">
     <div class="lesson-card-top">
@@ -525,7 +538,7 @@ function renderLessonCardHtml(lesson, extraVolLabel = '') {
 function renderCurriculumInspector() {
   const { edition, volume, unit, lesson, coreConcept, crossConcept, gradeBand } = getCurrentContext();
   els.inspectorLessonTitle.textContent = lesson.title;
-  els.inspectorLessonMeta.textContent = `${edition.shortName} · ${volume.label} · ${getEditionUnitDisplay(unit, edition.id)}`;
+  els.inspectorLessonMeta.textContent = `${edition.shortName} · ${volume.label} · ${unit.title}`;
   els.inspectorCoreConcept.textContent = `${coreConcept.id}. ${coreConcept.name}`;
   els.inspectorCoreFocus.textContent = coreConcept.focus;
   els.inspectorCrossConcept.textContent = crossConcept.name;
@@ -550,7 +563,7 @@ async function generateDirectionsAndGoStep2() {
 
   let directions = getFallbackDirections(ctx.lesson, ctx.coreConcept, ctx.gradeBand);
 
-  if (appState.liveMode) {
+  if (appState.liveMode && ctx.lesson.presetEngine === 'ai_sandbox') {
     try {
       const sys = `你是小学科学课程与 3D 教具设计专家，严格依据《2022版义务教育科学课程标准》。
 请根据输入课文输出 JSON（仅返回合法 JSON，不要额外文本），格式：
@@ -570,6 +583,8 @@ async function generateDirectionsAndGoStep2() {
 }`;
       const userMsg = `课文：${ctx.lesson.title}（${ctx.volume.label}，${ctx.lesson.lessonType}）
 简介：${ctx.lesson.summary}
+器材：${ctx.lesson.equipmentList.join('、')}
+必须遵守的交互蓝图：${ctx.lesson.interactionBlueprint}
 学科核心概念：${ctx.coreConcept.id}. ${ctx.coreConcept.name}
 跨学科概念：${ctx.lesson.crossConcept}
 学段进阶目标：${ctx.gradeBand.label} - ${ctx.gradeBand.goal}
@@ -603,12 +618,14 @@ async function generateDirectionsAndGoStep2() {
     addAgentTrace('方向规划', '演示模式已生成 A/B/C 三套课标差异化构建方向', 'ok');
   }
 
+  btn.disabled = false;
+  btn.textContent = origText;
+  if (getCurrentContext().lesson !== ctx.lesson) return;
+  appState.directionLesson = ctx.lesson;
   appState.directions = directions;
   const rec = directions.find((d) => d.recommended) || directions[0];
   appState.selectedDirectionId = rec.id;
 
-  btn.disabled = false;
-  btn.textContent = origText;
   goToStep(2);
 }
 
@@ -624,6 +641,12 @@ function extractJsonBlock(text) {
   return raw;
 }
 
+function lessonBlueprintHtml(lesson) {
+  const equipment = lesson.equipmentList.join('、') || '根据自定义课题配置';
+  return `<p><strong>3D 实验器材</strong> ${escapeHtml(equipment)}</p>
+    <p><strong>交互蓝图</strong> ${escapeHtml(lesson.interactionBlueprint)}</p>`;
+}
+
 function renderStep2() {
   const ctx = getCurrentContext();
   els.step2LessonBadge.textContent = `${ctx.volume.label} · ${ctx.lesson.title} · ${ctx.coreConcept.id}. ${ctx.coreConcept.name}`;
@@ -632,7 +655,7 @@ function renderStep2() {
   els.directionCardsGrid.innerHTML = appState.directions.map((dir) => {
     const selected = dir.id === appState.selectedDirectionId ? 'selected' : '';
     const varsHtml = (dir.variables || []).map((v) => `<span class="dir-var-chip">${escapeHtml(v)}</span>`).join('');
-    return `<div class="dir-card ${selected}" data-dir-id="${dir.id}" tabindex="0" role="button">
+    return `<div class="dir-card ${selected}" data-dir-id="${dir.id}" tabindex="0" role="button" aria-pressed="${Boolean(selected)}">
       <div class="dir-card-head">
         <span class="dir-letter">方向 ${dir.id}${dir.recommended ? ' · 推荐' : ''}</span>
         <span class="dir-engine-tag">${escapeHtml(dir.engineLabel)}</span>
@@ -640,6 +663,7 @@ function renderStep2() {
       <div class="dir-category">${escapeHtml(dir.category)}</div>
       <h3>${escapeHtml(dir.title)}</h3>
       <p class="dir-desc">${escapeHtml(dir.description)}</p>
+      <div class="dir-blueprint">${lessonBlueprintHtml(ctx.lesson)}</div>
       <div class="dir-vars">${varsHtml}</div>
       <div class="dir-align">📌 ${escapeHtml(dir.standardAlignment)}</div>
     </div>`;
@@ -658,6 +682,15 @@ async function buildAndEnterLab() {
   const ctx = getCurrentContext();
   const dir = getSelectedDirection() || getFallbackDirections(ctx.lesson, ctx.coreConcept, ctx.gradeBand)[0];
   appState.customRequirement = els.directionCustomReq.value.trim();
+  const run = ++appState.labRun;
+  appState.labLesson = ctx.lesson;
+  appState.labDirection = dir;
+  appState.sandboxBuildId = '';
+  appState.sandboxHtml = '';
+  appState.isGeneratingSandbox = false;
+  els.sandboxFrame.removeAttribute('srcdoc');
+  els.blueprintCard.classList.add('hidden');
+  els.controlDeck.replaceChildren();
 
   // 先切到 Step 3 视图，确保容器有真实宽高
   appState.step = 3;
@@ -675,17 +708,18 @@ async function buildAndEnterLab() {
   appState.records = [];
   appState.summaryText = '';
   els.summaryPanel.classList.add('hidden');
+  els.summaryHint.textContent = '';
   renderRecordsTable();
 
   const engine = dir.engineType || ctx.lesson.presetEngine || 'ai_sandbox';
   appState.activeEngine = engine;
   addAgentTrace('3D 构建', `加载引擎 [${dir.engineLabel}] · ${ctx.lesson.title}`, 'ok');
 
-  if (engine === 'pendulum' || engine === 'circuit' || engine === 'earth') {
+  if (SCENE_LOADERS[engine]) {
     els.sandboxFrame.classList.add('hidden');
     els.sandboxFrame.removeAttribute('srcdoc');
     els.threeContainer.classList.remove('hidden');
-    await mountSculptedScene(engine, dir, ctx);
+    await mountSculptedScene(engine, dir, ctx, run);
   } else {
     els.threeContainer.classList.add('hidden');
     els.threeContainer.innerHTML = '';
@@ -693,70 +727,57 @@ async function buildAndEnterLab() {
     await mountSandboxScene(engine, dir, ctx);
   }
 
-  initCopilotGreeting(ctx, dir, engine);
+  if (run === appState.labRun) initCopilotGreeting(ctx, dir, engine);
 }
 
-async function mountSculptedScene(engine, dir, ctx) {
-  const preset = { ...(dir.initialPreset || {}) };
+async function mountSculptedScene(engine, dir, ctx, run) {
+  const preset = { ...dir.initialPreset };
   const reqText = appState.customRequirement;
   if (engine === 'pendulum' && /月球/.test(reqText)) preset.gravity = 'moon';
-  if (engine === 'circuit' && /短路/.test(reqText)) preset.mode = 'short';
+  if (engine === 'circuit' && preset.mode !== 'test' && /短路/.test(reqText)) preset.mode = 'short';
   if (engine === 'circuit' && /2节|两节/.test(reqText)) preset.batteries = 2;
   if (engine === 'earth' && /地幔/.test(reqText)) preset.highlightLayer = 'mantle';
+  const { createScene } = await SCENE_LOADERS[engine]();
+  if (run !== appState.labRun) return;
 
-  if (engine === 'pendulum') {
-    const mod = await import('./scenes/pendulum.js');
-    appState.activeScene = mod.createScene(els.threeContainer, {
-      onHudUpdate: (s) => renderPendulumHud(s),
-      onRecordExperiment: (row) => appendExperimentRecord(row),
-      onTimerComplete: (s) => {
-        addAgentTrace('计时完成', `15s 测量完毕，约 ${s.swingCount.toFixed(1)} 次已记入表格`, 'ok');
+  appState.activeScene = createScene(els.threeContainer, {
+    onRecordExperiment: appendExperimentRecord,
+    onHudUpdate: renderPendulumHud,
+    onTimerComplete: (state) => addAgentTrace('计时完成', '15 秒实测 ' + state.swingCount + ' 次，已记表', 'ok'),
+    onStateChange: (state) => {
+      if (engine === 'circuit') {
+        renderCircuitHud(state);
+        syncCircuitDeckButtons(state);
+      } else if (engine === 'earth') {
+        renderEarthHud(state);
+        syncEarthDeckControls(state);
+      } else {
+        syncNewSceneControls(state);
       }
-    });
-    appState.activeScene.applyControl(preset);
-    renderPendulumDeck();
-    renderPendulumHud(appState.activeScene.getState());
-  } else if (engine === 'circuit') {
-    const mod = await import('./scenes/circuit.js');
-    appState.activeScene = mod.createScene(els.threeContainer, {
-      onStateChange: (s) => {
-        renderCircuitHud(s);
-        syncCircuitDeckButtons(s);
-      },
-      onRecordExperiment: (row) => appendExperimentRecord(row)
-    });
-    appState.activeScene.applyControl(preset);
-    renderCircuitDeck();
-    renderCircuitHud(appState.activeScene.getState());
-  } else if (engine === 'earth') {
-    const mod = await import('./scenes/earth.js');
-    appState.activeScene = mod.createScene(els.threeContainer, {
-      onStateChange: (s) => {
-        renderEarthHud(s);
-        syncEarthDeckControls(s);
-      },
-      onRecordExperiment: (row) => appendExperimentRecord(row)
-    });
-    appState.activeScene.applyControl(preset);
-    renderEarthDeck();
-    renderEarthHud(appState.activeScene.getState());
-  }
-
-  addAgentTrace('构建就绪', `${ctx.lesson.title} 精雕 3D 实验台已启动`, 'ok');
+    }
+  });
+  if (engine === 'pendulum') renderPendulumDeck();
+  else if (engine === 'circuit') renderCircuitDeck();
+  else if (engine === 'earth') renderEarthDeck();
+  else renderNewSceneDeck(engine);
+  appState.activeScene.applyControl(preset);
+  addAgentTrace('构建就绪', ctx.lesson.title + ' 3D 实验台已就绪', 'ok');
 }
 
-// ---------- 三大精雕 HUD 与操作面板 ----------
 function renderPendulumHud(s) {
   const pct = Math.min(100, Math.round((s.timerElapsed / s.timerDuration) * 100));
+  const recordBtn = document.getElementById('pendRecordBtn');
+  if (recordBtn) recordBtn.disabled = !s.canRecord;
   els.stageHud.innerHTML = `
     <div class="hud-box">
       <div><strong>单摆实时参数</strong>（T = 2π√(L/g)）</div>
-      <div class="hud-metric">周期 T = ${s.periodSec.toFixed(2)} s · 约 ${(15 / s.periodSec).toFixed(1)} 次/15s</div>
+      <div class="hud-metric">模型周期 T = ${s.periodSec.toFixed(2)} s</div>
       <div>摆长 <b>${s.lengthCm} cm</b> · ${escapeHtml(s.massLabel)} · ${escapeHtml(s.gravityLabel)}</div>
     </div>
     <div class="hud-box">
       <div><strong>15 秒标准计时器</strong>（${s.speed}x 速度）</div>
-      <div class="hud-metric">${s.timerElapsed.toFixed(1)}s / 15.0s · 已摆 ${s.swingCount.toFixed(1)} 次</div>
+      <div>点击 3D 摆锤开始或重计</div>
+      <div class="hud-metric">${s.timerElapsed.toFixed(1)}s / 15.0s · 已摆 ${s.swingCount} 次</div>
       <div style="height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:4px;">
         <div style="width:${pct}%;height:100%;background:#1d4ed8;transition:width 0.08s;"></div>
       </div>
@@ -768,7 +789,7 @@ function renderPendulumDeck() {
   els.controlDeck.innerHTML = `
     <div class="deck-group">
       <span class="deck-label">摆长:</span>
-      <input id="pendLenSlider" class="deck-slider" type="range" min="15" max="60" step="1" value="${s.lengthCm}" />
+      <input id="pendLenSlider" aria-label="摆长" class="deck-slider" type="range" min="15" max="60" step="1" value="${s.lengthCm}" />
       <span id="pendLenVal" class="deck-val">${s.lengthCm} cm</span>
     </div>
     <div class="deck-group">
@@ -785,7 +806,7 @@ function renderPendulumDeck() {
     <div class="deck-group">
       <button type="button" id="pendSpeedBtn" class="seg-btn ${s.speed === 2 ? 'active' : ''}">${s.speed}x 速度</button>
       <button type="button" id="pendTimerBtn" class="btn small primary">▶ 开始 15 秒标准计时</button>
-      <button type="button" id="pendRecordBtn" class="btn small secondary">📝 记入实验表</button>
+      <button type="button" id="pendRecordBtn" ${s.canRecord ? '' : 'disabled'} class="btn small secondary">📝 记入实验表</button>
     </div>`;
 
   const slider = document.getElementById('pendLenSlider');
@@ -835,10 +856,11 @@ function renderCircuitHud(s) {
         ${s.isShortAlarm ? '🚨 正负极短路警报！' : (s.isLit ? `💡 灯泡已点亮 (${s.batteries * 1.5}V)` : '⚫ 灯泡未亮')}
       </div>
       <div>${escapeHtml(s.statusText)}</div>
+      ${s.mode === 'test' ? '<div>测试样品：' + (TEST_MATERIALS[s.material]?.name || '未放入') + ' · 开关' + (s.switchClosed ? '闭合' : '断开') + '</div>' : ''}
     </div>
     <div class="hud-box">
       <div><strong>3D 直接交互提示</strong></div>
-      <div>可直接点击场景中的 <b>红色手柄 3D 单刀开关</b> 切换闭合/断开！</div>
+      <div>点击开关切换通断，点击电池盒切换节数，点击灯座切换接点故障。</div>
     </div>`;
 }
 
@@ -851,11 +873,19 @@ function renderCircuitDeck() {
       <button type="button" class="seg-btn ${s.mode === 'open' ? 'active' : ''}" data-cmode="open">开关断开</button>
       <button type="button" class="seg-btn danger ${s.mode === 'short' ? 'active' : ''}" data-cmode="short">⚠️ 正负极短路</button>
       <button type="button" class="seg-btn ${s.mode === 'fault' ? 'active' : ''}" data-cmode="fault">连接点故障</button>
+      <button type="button" class="seg-btn" data-cmode="test">导体与绝缘体测试</button>
     </div>
     <div class="deck-group">
       <span class="deck-label">电源:</span>
       <button type="button" class="seg-btn ${s.batteries === 1 ? 'active' : ''}" data-cbat="1">1 节 (1.5V)</button>
       <button type="button" class="seg-btn ${s.batteries === 2 ? 'active' : ''}" data-cbat="2">2 节 (3.0V)</button>
+    </div>
+    <div id="circuitSampleGroup" class="deck-group hidden">
+      <label>测试夹 <select id="circuitSample"><option value="none">未放入样品</option>
+        ${Object.entries(TEST_MATERIALS).map(([id, spec]) => '<option value="' + id + '">' + spec.name + '</option>').join('')}
+      </select></label>
+      <button type="button" id="circuitSwitchBtn" class="seg-btn">断开开关</button>
+      <span>也可点击 3D 测试夹换样品</span>
     </div>
     <div class="deck-group">
       <button type="button" id="circuitFlowBtn" class="seg-btn ${s.showFlow ? 'active' : ''}">电子流粒子</button>
@@ -876,6 +906,14 @@ function renderCircuitDeck() {
     });
   });
 
+  document.getElementById('circuitSample').addEventListener('change', (event) => {
+    appState.activeScene.applyControl({ material: event.target.value });
+  });
+  document.getElementById('circuitSwitchBtn').addEventListener('click', () => {
+    appState.activeScene.applyControl({ switchClosed: !appState.activeScene.getState().switchClosed });
+  });
+  syncCircuitDeckButtons(s);
+
   document.getElementById('circuitFlowBtn').addEventListener('click', () => {
     const cur = appState.activeScene.getState().showFlow;
     appState.activeScene.applyControl({ showFlow: !cur });
@@ -888,6 +926,13 @@ function renderCircuitDeck() {
 }
 
 function syncCircuitDeckButtons(s) {
+  const group = document.getElementById('circuitSampleGroup');
+  if (group) {
+    group.classList.toggle('hidden', s.mode !== 'test');
+    document.getElementById('circuitSample').value = s.material;
+    document.getElementById('circuitSwitchBtn').textContent = s.switchClosed ? '断开开关' : '闭合开关';
+    document.getElementById('circuitRecordBtn').disabled = s.mode === 'test' && (s.material === 'none' || !s.switchClosed);
+  }
   els.controlDeck.querySelectorAll('[data-cmode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.cmode === s.mode);
   });
@@ -966,29 +1011,164 @@ function syncEarthDeckControls(s) {
   });
 }
 
-// ---------- AI 实时 3D 沙箱与报错自愈闭环 ----------
-async function mountSandboxScene(engine, dir, ctx) {
-  appState.sandboxRepairAttempts = 0;
-  appState.sandboxBuildId = `build-${Date.now()}`;
-  renderSandboxDeck(engine);
+const OPTICS_CONTROLS = {
+  straight: [['offset', '2 号挡板偏移', -8, 8, 0.1, ' cm', 10], ['laserAngle', '激光方向', -12, 12, 1, '°']],
+  reflect: [['mirrorAngle', '镜面旋转', -60, 60, 1, '°'], ['laserAngle', '激光方向', -12, 12, 1, '°']],
+  shadow: [['sunAltitude', '太阳高度', 30, 80, 1, '°'], ['sunAzimuth', '太阳方位', 0, 359, 1, '°']]
+};
+const MECHANICS_CONTROLS = {
+  inclined_plane: [['angle', '倾角', 15, 60, 1, '°']],
+  lever: [['pivot', '支点位置', -1.4, 1.4, 0.1, ' 格'], ['leftWeights', '左钩码', 0, 5, 1, ' 个'], ['rightWeights', '右钩码', 0, 5, 1, ' 个']],
+  cart: [['pullForce', '牵引力', 0.2, 3, 0.1, ' N']]
+};
 
-  if (engine === 'solar_sandbox' || !appState.liveMode) {
-    loadHtmlIntoSandbox(SOLAR_SYSTEM_SANDBOX_HTML);
-    if (engine !== 'solar_sandbox' && !appState.liveMode) {
-      addAgentTrace('沙箱兜底', '演示模式加载内置《3D 太阳系公转演示仪》示范沙箱（切实时 AI 可生成任意课题）', 'info');
-    } else {
-      addAgentTrace('太阳系沙箱', '已加载《太阳系大家庭 3D 公转演示仪》', 'ok');
-    }
-    return;
+function renderNewSceneDeck(engine) {
+  const optics = engine === 'optics';
+  const modes = optics
+    ? { straight: '直线传播', reflect: '光的反射', shadow: '阳光下的影子' }
+    : { inclined_plane: '斜面测力', lever: '杠杆平衡', cart: '小车运动' };
+  const controls = optics ? OPTICS_CONTROLS : MECHANICS_CONTROLS;
+  const groupHtml = Object.entries(controls).map(([mode, entries]) => `<div class="deck-group hidden" data-scene-group="${mode}">
+    ${entries.map(([key, name, min, max, step, unit, scale = 1]) => `<label class="scene-range">${name}
+      <input type="range" class="deck-slider" data-scene-field="${key}" data-scale="${scale}" min="${min}" max="${max}" step="${step}">
+      <output data-for-field="${key}" data-unit="${unit}"></output></label>`).join('')}
+    </div>`).join('');
+  els.controlDeck.innerHTML = `<div class="deck-group">
+    ${Object.entries(modes).map(([mode, label]) => `<button type="button" class="seg-btn" data-scene-mode="${mode}">${label}</button>`).join('')}
+    </div>${groupHtml}
+    ${optics ? '' : `<div class="deck-group" id="mechanicsRun">
+      <label>表面 <select id="mechanicsSurface">${Object.entries(SURFACES).map(([key, spec]) => `<option value="${key}">${spec.label}</option>`).join('')}</select></label>
+      <button type="button" id="mechanicsStart" class="btn small primary">▶ 拉动测力</button></div>`}
+    <div class="deck-group"><button type="button" id="newSceneRecord" class="btn small secondary">📝 记入实验表</button></div>`;
+  els.controlDeck.querySelectorAll('[data-scene-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => appState.activeScene.applyControl({ mode: btn.dataset.sceneMode }));
+  });
+  els.controlDeck.querySelectorAll('[data-scene-field]').forEach((input) => {
+    input.addEventListener('input', () => appState.activeScene.applyControl({
+      [input.dataset.sceneField]: Number(input.value) / Number(input.dataset.scale)
+    }));
+  });
+  document.getElementById('newSceneRecord').addEventListener('click', () => appState.activeScene.recordCurrent());
+  if (!optics) {
+    document.getElementById('mechanicsSurface').addEventListener('change', (event) =>
+      appState.activeScene.applyControl({ surface: event.target.value }));
+    document.getElementById('mechanicsStart').addEventListener('click', () => appState.activeScene.applyControl({ start: true }));
+  }
+}
+
+function syncNewSceneControls(s) {
+  els.controlDeck.querySelectorAll('[data-scene-mode]').forEach((btn) => {
+    const active = btn.dataset.sceneMode === s.mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  els.controlDeck.querySelectorAll('[data-scene-group]').forEach((group) => {
+    group.classList.toggle('hidden', group.dataset.sceneGroup !== s.mode);
+  });
+  for (const input of els.controlDeck.querySelectorAll('[data-scene-field]')) {
+    const field = input.dataset.sceneField;
+    const val = Math.round(s[field] * Number(input.dataset.scale) * 10) / 10;
+    if (Number(input.value) !== val) input.value = String(val);
+    const output = input.nextElementSibling;
+    output.textContent = val + output.dataset.unit;
   }
 
-  await generateLiveSandboxHtml(dir, ctx);
+  let title, metric, hint;
+  if (s.engine === 'optics') {
+    if (s.mode === 'straight') {
+      title = '直线传播';
+      metric = s.hit ? '标靶已亮绿灯' : s.blockedCard ? '光斑停在 ' + s.blockedCard + ' 号挡板' : '未命中标靶';
+      hint = '点击或拖动 2 号挡板，观察红光和标靶。';
+    } else if (s.mode === 'reflect') {
+      title = s.hit ? '🎯 反射命中！' : '平面镜反射';
+      metric = s.incidence === null ? '光束未照到镜面' : '入射角 ' + s.incidence.toFixed(1) + '° · 反射角 ' + s.reflection.toFixed(1) + '°';
+      hint = '拖动镜面滑块，或点击 3D 镜面旋转。角度都相对于法线。';
+    } else {
+      title = '阳光下的影子';
+      metric = '影长 ' + s.shadowLength.toFixed(2) + ' m · 影子方位 ' + s.shadowAzimuth + '°';
+      hint = '改变太阳的位置，比较立杆影子的方向和长度。';
+    }
+  } else {
+    const lever = s.mode === 'lever';
+    const cart = s.mode === 'cart';
+    const startBtn = document.getElementById('mechanicsStart');
+    document.getElementById('mechanicsRun').classList.toggle('hidden', lever);
+    document.getElementById('mechanicsSurface').value = s.surface;
+    startBtn.textContent = s.running ? '测量中…' : cart ? '▶ 发车计时' : '▶ 拉动测力';
+    startBtn.disabled = s.running;
+    document.getElementById('newSceneRecord').disabled = !lever && !s.canRecord;
+    if (lever) {
+      title = Math.abs(s.leftMoment - s.rightMoment) < 1e-7 ? '杠杆平衡' : '杠杆倾斜';
+      metric = '左 ' + s.leftMoment.toFixed(2) + ' · 右 ' + s.rightMoment.toFixed(2) + ' kg·m';
+      hint = '力矩指标为质量 × 力臂。点击 3D 槽增加钩码，按住 Shift 点击减少。';
+    } else if (cart) {
+      title = '小车等距计时 · 2 m';
+      metric = s.running || s.canRecord ? '秒表 ' + s.elapsed.toFixed(2) + ' s' : '等待发车';
+      hint = '保持距离不变，改变牵引力或表面后再发车。';
+    } else {
+      title = '斜面匀速测力';
+      metric = s.running || s.canRecord ? '直接提力 ' + s.directForce.toFixed(2) + ' N · 斜面拉力 ' + s.inclinedForce.toFixed(2) + ' N' : '等待拉动木块';
+      hint = '点击木块或「拉动测力」，结束后自动记表。';
+    }
+  }
+  els.stageHud.innerHTML = `<div class="hud-box"><strong>${title}</strong><div class="hud-metric">${metric}</div><div>${hint}</div></div>`;
+}
+
+function showSandboxBlueprint(lesson, message = '') {
+  appState.sandboxHtml = '';
+  appState.sandboxBuildId = '';
+  els.sandboxFrame.classList.add('hidden');
+  els.sandboxFrame.removeAttribute('srcdoc');
+  els.blueprintCard.classList.remove('hidden');
+  els.blueprintCard.innerHTML = `<div>
+    <h3>《${escapeHtml(lesson.title)}》3D 实验器材与交互蓝图卡</h3>
+    ${lessonBlueprintHtml(lesson)}
+    ${message ? '<p role="status">' + escapeHtml(message) + '</p>' : ''}
+    <div class="blueprint-actions">
+      <button type="button" class="btn primary" id="blueprintApiBtn">⚙️ 配置 API 实时生成该 3D 实验</button>
+      <button type="button" class="btn secondary" id="blueprintBuiltInBtn">⚡ 一键跳转体验 6 大内置精雕 3D 实景</button>
+    </div></div>`;
+  els.controlDeck.replaceChildren();
+  document.getElementById('blueprintApiBtn').addEventListener('click', openApiModal);
+  document.getElementById('blueprintBuiltInBtn').addEventListener('click', () => {
+    appState.builtInOnly = els.builtInOnly.checked = true;
+    appState.conceptFilter = els.conceptFilterSelect.value = 'all';
+    appState.customLessonEntry = null;
+    Object.assign(appState, { volumeId: '5a', unitId: '5a-u3', lessonId: '5a-u3-l3' });
+    renderUnitsAndLessons();
+    goToStep(1);
+    els.builtInOnly.focus();
+  });
+}
+
+function refreshActiveAiSandbox() {
+  if (appState.step === 3 && appState.activeEngine === 'ai_sandbox') {
+    mountSandboxScene('ai_sandbox', appState.labDirection, getCurrentContext());
+    initCopilotGreeting(getCurrentContext(), appState.labDirection, 'ai_sandbox');
+  }
+}
+
+async function mountSandboxScene(engine, dir, ctx) {
+  appState.sandboxRepairAttempts = 0;
+  if (engine === 'solar_sandbox') {
+    appState.sandboxBuildId = String(++appState.sandboxBuildSequence);
+    appState.activeScene = { applyControl: applySandboxControl };
+    loadHtmlIntoSandbox(getSolarSandboxHtml(ctx.lesson.id));
+    renderSandboxDeck(engine);
+  } else if (appState.liveMode) {
+    await generateLiveSandboxHtml(dir, ctx);
+  } else {
+    appState.isGeneratingSandbox = false;
+    els.sandboxStatusOverlay.classList.add('hidden');
+    showSandboxBlueprint(ctx.lesson);
+  }
 }
 
 async function generateLiveSandboxHtml(dir, ctx) {
   appState.isGeneratingSandbox = true;
   appState.sandboxRepairAttempts = 0;
-  appState.sandboxBuildId = `build-${Date.now()}`;
+  const buildId = String(++appState.sandboxBuildSequence);
+  appState.sandboxBuildId = buildId;
   els.sandboxStatusOverlay.classList.remove('hidden');
   els.sandboxStatusText.textContent = `AI 正在按「方向 ${dir.id}」构建《${ctx.lesson.title}》3D 交互代码…`;
   addAgentTrace('沙箱生成', `调用云端模型编写《${ctx.lesson.title}》Three.js 代码…`, 'info');
@@ -1008,130 +1188,98 @@ async function generateLiveSandboxHtml(dir, ctx) {
       temperature: 0.35
     });
 
+    if (buildId !== appState.sandboxBuildId) return;
     const html = extractHtmlFromResponse(res.content);
     if (!html.includes('<script')) {
       throw new Error('模型未返回有效 HTML 脚本结构');
     }
     loadHtmlIntoSandbox(html);
+    renderSandboxDeck('ai_sandbox');
     addAgentTrace('沙箱渲染', '3D 沙箱代码已注入错误监听并开始渲染', 'ok');
   } catch (err) {
-    addAgentTrace('沙箱异常', `实时生成失败(${err.message})，回退至太阳系 3D 兜底沙箱`, 'error');
-    loadHtmlIntoSandbox(SOLAR_SYSTEM_SANDBOX_HTML);
+    if (buildId !== appState.sandboxBuildId) return;
+    addAgentTrace('沙箱异常', '实时生成失败：' + err.message, 'error');
+    showSandboxBlueprint(ctx.lesson, '生成失败，可检查 API 设置后重试。');
   } finally {
-    appState.isGeneratingSandbox = false;
-    els.sandboxStatusOverlay.classList.add('hidden');
+    if (!appState.sandboxBuildId || buildId === appState.sandboxBuildId) {
+      appState.isGeneratingSandbox = false;
+      els.sandboxStatusOverlay.classList.add('hidden');
+    }
   }
 }
 
 function loadHtmlIntoSandbox(rawHtml) {
+  els.blueprintCard.classList.add('hidden');
+  els.sandboxFrame.classList.remove('hidden');
   appState.sandboxHtml = rawHtml;
   const instrumented = injectSandboxErrorBridge(rawHtml, appState.sandboxBuildId);
   els.sandboxFrame.srcdoc = instrumented;
 }
 
 function renderSandboxDeck(engine) {
-  const isSolar = engine === 'solar_sandbox' || !appState.liveMode;
-  els.controlDeck.innerHTML = `
-    <div class="deck-group">
-      <span class="deck-label">${isSolar ? '3D 沙箱控制台:' : 'AI 实时沙箱控制台:'}</span>
-      <button type="button" id="sbResetBtn" class="btn small secondary">🔄 重置沙箱视角</button>
-      ${appState.liveMode ? '<button type="button" id="sbRegenBtn" class="btn small primary">✨ 重新生成 3D 沙箱</button>' : ''}
-      <button type="button" id="sbTestRepairBtn" class="btn small secondary" title="测试沙箱异常捕获与自动修复闭环">🛠️ 测试报错自愈</button>
-    </div>
-    <div class="deck-group">
-      <span class="deck-label">自愈状态:</span>
-      <span id="sbRepairBadge" class="mini-badge">已挂载异常捕获桥（最多自动修复 2 次）</span>
-    </div>`;
-
-  document.getElementById('sbResetBtn').addEventListener('click', () => {
-    sendSandboxControl({ reset: true });
-  });
-
-  const regenBtn = document.getElementById('sbRegenBtn');
-  if (regenBtn) {
-    regenBtn.addEventListener('click', () => {
-      const ctx = getCurrentContext();
-      const dir = getSelectedDirection();
-      if (dir) generateLiveSandboxHtml(dir, ctx);
-    });
+  if (engine === 'solar_sandbox') {
+    els.controlDeck.innerHTML = '<div class="deck-group">使用画布下方的控件切换视角、调节模型并记入实验表。</div>';
+    return;
   }
-
-  document.getElementById('sbTestRepairBtn').addEventListener('click', () => {
-    const brokenHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"/></head><body><script>throw new ReferenceError("模拟测试异常: undefinedMesh is not defined");</script></body></html>`;
-    appState.sandboxRepairAttempts = 0;
-    appState.sandboxBuildId = `repair-test-${Date.now()}`;
-    addAgentTrace('故障注入', '已向沙箱注入模拟脚本错误，等待 postMessage 回传…', 'error');
-    loadHtmlIntoSandbox(brokenHtml);
-  });
+  els.controlDeck.innerHTML = `<div class="deck-group">
+    <button type="button" id="sbRegenBtn" class="btn small primary">✨ 重新生成 3D 沙箱</button>
+    <span id="sbRepairBadge" class="mini-badge">已开启异常检测与自动修复</span>
+  </div>`;
+  document.getElementById('sbRegenBtn').addEventListener('click', () =>
+    generateLiveSandboxHtml(appState.labDirection, getCurrentContext()));
 }
 
-function sendSandboxControl(command) {
-  if (els.sandboxFrame && els.sandboxFrame.contentWindow) {
+function applySandboxControl(command) {
+  if (appState.sandboxHtml) {
     els.sandboxFrame.contentWindow.postMessage({ type: 'SANDBOX_CONTROL', command }, '*');
   }
 }
 
 window.addEventListener('message', async (event) => {
   const msg = event.data;
-  if (!msg || typeof msg !== 'object') return;
-
-  if (msg.type === 'SANDBOX_READY') {
-    if (msg.buildId === appState.sandboxBuildId) {
-      addAgentTrace('沙箱校验', '检测到 WebGL <canvas> 渲染正常，无运行错误', 'ok');
-    }
-    return;
-  }
-
-  if (msg.type === 'SANDBOX_TELEMETRY' && msg.record) {
+  if (event.source !== els.sandboxFrame.contentWindow || !appState.sandboxHtml || !msg || typeof msg !== 'object') return;
+  if (msg.type === 'SANDBOX_TELEMETRY' && msg.record && typeof msg.record.condition === 'string' && typeof msg.record.observation === 'string') {
     appendExperimentRecord(msg.record);
     return;
   }
-
-  if (msg.type === 'SANDBOX_ERROR') {
-    if (msg.buildId && msg.buildId !== appState.sandboxBuildId) return;
-    const errDesc = msg.message || '未知沙箱运行时错误';
-    addAgentTrace('沙箱捕获报错', errDesc, 'error');
-
-    if (appState.sandboxRepairAttempts >= 2) {
-      addAgentTrace('自愈终止', '已达到最大自动修复次数(2次)，请切换到演示兜底或重新生成', 'error');
-      const badge = document.getElementById('sbRepairBadge');
-      if (badge) badge.textContent = '⚠️ 已达到 2 次修复上限';
-      return;
-    }
-
-    appState.sandboxRepairAttempts += 1;
-    const attemptNo = appState.sandboxRepairAttempts;
-    const badge = document.getElementById('sbRepairBadge');
-    if (badge) badge.textContent = `🔧 正在执行第 ${attemptNo}/2 次自动修复…`;
-
-    if (appState.liveMode) {
-      els.sandboxStatusOverlay.classList.remove('hidden');
-      els.sandboxStatusText.textContent = `捕获到沙箱报错，Agent 正在执行第 ${attemptNo}/2 次自动修复重写…`;
-      try {
-        const res = await callChatApi({
-          systemPrompt: SANDBOX_SYSTEM_PROMPT,
-          messages: [{ role: 'user', content: buildRepairPrompt(appState.sandboxHtml, msg) }],
-          temperature: 0.25
-        });
-        const fixedHtml = extractHtmlFromResponse(res.content);
-        if (fixedHtml.includes('<script')) {
-          appState.sandboxBuildId = `build-fixed-${Date.now()}`;
-          loadHtmlIntoSandbox(fixedHtml);
-          addAgentTrace('自愈成功', `第 ${attemptNo} 次自动修复重写完成并重新渲染`, 'ok');
-          if (badge) badge.textContent = `✅ 第 ${attemptNo} 次自动修复完成`;
-        }
-      } catch (err) {
-        addAgentTrace('修复失败', `第 ${attemptNo} 次修复请求失败: ${err.message}，回退太阳系演示仪`, 'error');
-        appState.sandboxBuildId = `fallback-${Date.now()}`;
-        loadHtmlIntoSandbox(SOLAR_SYSTEM_SANDBOX_HTML);
-      } finally {
-        els.sandboxStatusOverlay.classList.add('hidden');
-      }
-    } else {
-      addAgentTrace('自愈兜底', `演示模式下捕获报错，自动修复恢复为可用 3D 示范沙箱（第 ${attemptNo} 次）`, 'ok');
-      appState.sandboxBuildId = `demo-fixed-${Date.now()}`;
-      loadHtmlIntoSandbox(SOLAR_SYSTEM_SANDBOX_HTML);
-      if (badge) badge.textContent = `✅ 已捕获报错并自愈恢复（第 ${attemptNo}/2 次）`;
+  const buildId = appState.sandboxBuildId;
+  let repairedId;
+  if (msg.buildId !== buildId) return;
+  if (msg.type === 'SANDBOX_READY') {
+    addAgentTrace('沙箱校验', '已检测到 3D 画布', 'ok');
+    return;
+  }
+  if (msg.type !== 'SANDBOX_ERROR' || appState.activeEngine !== 'ai_sandbox' || !appState.liveMode || appState.isGeneratingSandbox) return;
+  const lesson = appState.labLesson;
+  addAgentTrace('沙箱捕获报错', String(msg.message || '未知错误'), 'error');
+  if (appState.sandboxRepairAttempts >= 2) {
+    showSandboxBlueprint(lesson, '已用完两次自动修复机会，可重新生成本课实验。');
+    return;
+  }
+  const attemptNo = ++appState.sandboxRepairAttempts;
+  appState.isGeneratingSandbox = true;
+  els.sandboxStatusOverlay.classList.remove('hidden');
+  els.sandboxStatusText.textContent = '正在自动修复第 ' + attemptNo + '/2 次…';
+  try {
+    const res = await callChatApi({
+      systemPrompt: SANDBOX_SYSTEM_PROMPT,
+      messages: [{ role: 'user', content: buildRepairPrompt(appState.sandboxHtml, msg) }],
+      temperature: 0.25
+    });
+    if (buildId !== appState.sandboxBuildId) return;
+    const html = extractHtmlFromResponse(res.content);
+    if (!html.includes('<script')) throw new Error('修复结果缺少脚本');
+    repairedId = appState.sandboxBuildId = String(++appState.sandboxBuildSequence);
+    loadHtmlIntoSandbox(html);
+    document.getElementById('sbRepairBadge').textContent = '已应用第 ' + attemptNo + ' 次自动修复';
+  } catch (err) {
+    if (buildId !== appState.sandboxBuildId) return;
+    addAgentTrace('修复失败', err.message, 'error');
+    showSandboxBlueprint(lesson, '自动修复请求失败，可重新配置或生成本课实验。');
+  } finally {
+    if (!appState.sandboxBuildId || buildId === appState.sandboxBuildId || repairedId === appState.sandboxBuildId) {
+      appState.isGeneratingSandbox = false;
+      els.sandboxStatusOverlay.classList.add('hidden');
     }
   }
 });
@@ -1154,6 +1302,8 @@ function initCopilotGreeting(ctx, dir, engine) {
       '断开开关并记录当前现象',
       '模拟连接点接触不良故障'
     ],
+    optics: ['切换到光的反射并把镜面调到 45 度', '挡板偏移 5 厘米', '把太阳高度调到 60 度', '记录当前光路'],
+    mechanics: ['把斜面调到 30 度并拉动测力', '换成粗糙毛巾', '切换杠杆并在左侧放 3 个钩码', '记录当前力矩'],
     earth: [
       '把地球剖开 90 度并讲解地幔',
       '高亮最中心的内核并记入表格',
@@ -1172,11 +1322,19 @@ function initCopilotGreeting(ctx, dir, engine) {
     ]
   };
 
+  if (engine === 'solar_sandbox' && ['6b-u3-l3', '3b-u3-l2'].includes(ctx.lesson.id)) {
+    quickByEngine.solar_sandbox = ['把月球转到 0 度', '把月球转到 90 度并记表', '把月球转到 180 度'];
+  }
+  if (ctx.lesson.id === '4b-u2-l4') quickByEngine.circuit = ['放入铜钥匙', '放入橡皮并记表', '换成铅笔芯'];
   const prompts = quickByEngine[engine] || quickByEngine.ai_sandbox;
   els.quickPromptsBar.innerHTML = prompts
     .map((p) => `<button type="button" class="prompt-pill">${escapeHtml(p)}</button>`)
     .join('');
 
+  if (engine === 'ai_sandbox' && !appState.liveMode) {
+    appendChatMessage('assistant', '可先查看本课器材与交互蓝图。配置 API 后即可生成该课的 3D 实验台。');
+    return;
+  }
   appendChatMessage('assistant',
     `你好！已为《${ctx.lesson.title}》挂载「${dir.engineLabel}」。你可以直接用自然语言指挥 3D 实验台（例如点击下方快捷指令），我会同步驱动参数变化并协助记录实验表。`
   );
@@ -1193,23 +1351,21 @@ function appendChatMessage(role, content, toolBadge = '') {
 
 function executeControl3dScene(control) {
   if (!control || typeof control !== 'object') return '';
-  const engine = appState.activeEngine;
-
-  if ((engine === 'pendulum' || engine === 'circuit' || engine === 'earth') && appState.activeScene) {
+  if (appState.activeScene) {
     appState.activeScene.applyControl(control);
-    if (engine === 'pendulum') renderPendulumDeck();
-    if (engine === 'circuit') renderCircuitDeck();
-    if (engine === 'earth') renderEarthDeck();
+    if (appState.activeEngine === 'pendulum') renderPendulumDeck();
     return `control_3d_scene(${JSON.stringify(control)})`;
   }
 
-  sendSandboxControl(control);
+  if (!appState.sandboxHtml) return '';
+  applySandboxControl(control);
   return `control_3d_scene -> sandbox(${JSON.stringify(control)})`;
 }
 
 function parseDemoCopilotCommand(text) {
   const t = String(text || '').trim();
   const engine = appState.activeEngine;
+  if (SCENE_LOADERS[engine] && !appState.activeScene) return { reply: '实验台正在加载，请稍后再试。', control: null };
 
   if (engine === 'pendulum') {
     const cmd = {};
@@ -1243,7 +1399,12 @@ function parseDemoCopilotCommand(text) {
 
   if (engine === 'circuit') {
     const cmd = {};
-    if (/短路/.test(t)) cmd.mode = 'short';
+    const sample = Object.entries(TEST_MATERIALS).find(([, spec]) => t.includes(spec.name));
+    const testing = appState.activeScene.getState().mode === 'test';
+    if (sample) cmd.material = sample[0];
+    if (/导体|绝缘体|测试夹/.test(t)) cmd.mode = 'test';
+    else if (testing && /断开|闭合/.test(t)) cmd.switchClosed = /闭合/.test(t);
+    else if (/短路/.test(t)) cmd.mode = 'short';
     else if (/断开|切断|打开开关/.test(t)) cmd.mode = 'open';
     else if (/故障|接触不良|松/.test(t)) cmd.mode = 'fault';
     else if (/正常|通路|点亮|闭合/.test(t)) cmd.mode = 'closed';
@@ -1281,8 +1442,54 @@ function parseDemoCopilotCommand(text) {
     return { reply: '你可以让我“把地球剖开 90 度并讲解地幔”或“高亮最中心的内核”。', control: null };
   }
 
+  if (engine === 'optics' || engine === 'mechanics') {
+    const cmd = {};
+    const degrees = /([+-]?\d{1,3})\s*(?:度|°)/.exec(t);
+    if (engine === 'optics') {
+      if (/镜|反射/.test(t)) { cmd.mode = 'reflect'; if (degrees) cmd.mirrorAngle = Number(degrees[1]); }
+      if (/挡板|直线|对齐/.test(t)) cmd.mode = 'straight';
+      if (/对齐/.test(t)) cmd.offset = 0;
+      const offset = /([+-]?\d+(?:\.\d+)?)\s*(?:厘米|cm)/i.exec(t);
+      if (offset && /挡板|偏移/.test(t)) cmd.offset = Number(offset[1]) / 10 * (/左移/.test(t) ? -1 : 1);
+      if (degrees && /激光/.test(t)) cmd.laserAngle = Number(degrees[1]);
+      if (/影子|太阳/.test(t)) {
+        cmd.mode = 'shadow';
+        if (degrees) cmd[/方位/.test(t) ? 'sunAzimuth' : 'sunAltitude'] = Number(degrees[1]);
+      }
+    } else {
+      if (/斜面/.test(t)) cmd.mode = 'inclined_plane';
+      if (/杠杆|钩码|支点/.test(t)) cmd.mode = 'lever';
+      if (/小车|发车|牵引/.test(t)) cmd.mode = 'cart';
+      if (degrees && /倾角|斜面/.test(t)) cmd.angle = Number(degrees[1]);
+      if (/毛巾|粗糙/.test(t)) cmd.surface = 'towel';
+      else if (/木板|光滑/.test(t)) cmd.surface = 'wood';
+      for (const [side, field] of [['左', 'leftWeights'], ['右', 'rightWeights']]) {
+        const match = new RegExp(side + '[^0-9]{0,8}([0-5])\\s*个?').exec(t);
+        if (match) cmd[field] = Number(match[1]);
+      }
+      const pivot = /支点[^0-9+-]*([+-]?\d+(?:\.\d+)?)/.exec(t);
+      if (pivot) cmd.pivot = Number(pivot[1]);
+      const pull = /([\d.]+)\s*(?:牛顿|N)/i.exec(t);
+      if (pull) cmd.pullForce = Number(pull[1]);
+      if (/拉动|测力|发车|开始/.test(t)) cmd.start = true;
+    }
+    if (/记录|记表|保存/.test(t)) cmd.record = true;
+    if (/重置/.test(t)) cmd.reset = true;
+    if (Object.keys(cmd).length) return { reply: '已更新实验台。请观察读数，改变一个变量后再做一组对照。', control: cmd };
+    return { reply: '可以用下方快捷指令，也可以直接点击器材或操作滑块。', control: null };
+  }
+
+  if (engine === 'ai_sandbox') {
+    return { reply: '请根据本课器材和交互蓝图，先猜想哪一个变量会改变观察结果。', control: null };
+  }
+
   // 沙箱模式
   const cmd = {};
+  if (['6b-u3-l3', '3b-u3-l2'].includes(appState.labLesson.id)) {
+    const angle = /([+-]?\d{1,3})\s*(?:度|°)/.exec(t);
+    if (angle) cmd.moonAngle = Number(angle[1]);
+    if (/记表|记录/.test(t)) cmd.record = true;
+  }
   const planetMap = [
     ['太阳', 'sun'], ['水星', 'mercury'], ['金星', 'venus'], ['地球', 'earth'],
     ['火星', 'mars'], ['木星', 'jupiter'], ['土星', 'saturn'], ['天王星', 'uranus'], ['海王星', 'neptune']
@@ -1311,19 +1518,20 @@ async function handleCopilotSend(userText) {
   els.sendChatBtn.disabled = true;
 
   const ctx = getCurrentContext();
-  const curState = appState.activeScene ? appState.activeScene.getState() : { engine: appState.activeEngine };
+  const curState = appState.activeScene?.getState ? appState.activeScene.getState() : { engine: appState.activeEngine };
 
   if (!appState.liveMode) {
-    const parsed = parseDemoCopilotCommand(text);
-    let badge = '';
-    if (parsed.control) {
-      badge = executeControl3dScene(parsed.control);
-      addAgentTrace('工具操控', badge, 'ok');
-    } else {
-      addAgentTrace('助教答疑', '演示助教已回复课堂教学引导', 'info');
+    try {
+      const parsed = parseDemoCopilotCommand(text);
+      const badge = parsed.control ? executeControl3dScene(parsed.control) : '';
+      addAgentTrace(badge ? '工具操控' : '助教答疑', badge || '演示助教已回复课堂教学引导', badge ? 'ok' : 'info');
+      appendChatMessage('assistant', parsed.reply, badge);
+    } catch (err) {
+      addAgentTrace('工具操控', err.message, 'error');
+      appendChatMessage('assistant', '实验台还未就绪，请稍后再试。');
+    } finally {
+      els.sendChatBtn.disabled = false;
     }
-    appendChatMessage('assistant', parsed.reply, badge);
-    els.sendChatBtn.disabled = false;
     return;
   }
 
@@ -1340,9 +1548,11 @@ async function handleCopilotSend(userText) {
 }
 其中不同引擎可用的 control 参数 schema：
 - pendulum: { lengthCm?: 15..60, mass?: "light"|"medium"|"heavy", gravity?: "earth"|"moon", speed?: 1|2, startTimer?: boolean, record?: boolean, reset?: boolean }
-- circuit: { mode?: "closed"|"open"|"short"|"fault", batteries?: 1|2, showFlow?: boolean, record?: boolean, reset?: boolean }
+- circuit: { mode?: "closed"|"open"|"short"|"fault"|"test", material?: "copper"|"iron"|"eraser"|"plastic"|"graphite", switchClosed?: boolean, batteries?: 1|2, showFlow?: boolean, record?: boolean, reset?: boolean }
 - earth: { cutAngle?: 0..180, highlightLayer?: "none"|"crust"|"mantle"|"outer_core"|"inner_core", autoRotate?: boolean, record?: boolean, reset?: boolean }
-- solar_sandbox / ai_sandbox: { speed?: 0..4, paused?: boolean, focusPlanet?: "sun"|"mercury"|"venus"|"earth"|"mars"|"jupiter"|"saturn"|"uranus"|"neptune", reset?: boolean }`;
+- optics: { mode?: "straight"|"reflect"|"shadow", offset?: -0.8..0.8（0.1 对应 1 厘米）, mirrorAngle?: -60..60, laserAngle?: -12..12, sunAltitude?: 30..80, sunAzimuth?: 0..359, record?: boolean, reset?: boolean }
+- mechanics: { mode?: "inclined_plane"|"lever"|"cart", angle?: 15..60, surface?: "wood"|"towel", pivot?: -1.4..1.4, leftWeights?: 0..5, rightWeights?: 0..5, pullForce?: 0.2..3, start?: boolean, record?: boolean, reset?: boolean }
+- solar_sandbox / ai_sandbox: { speed?: 0..4, paused?: boolean, moonAngle?: 0..360, record?: boolean, focusPlanet?: "sun"|"mercury"|"venus"|"earth"|"mars"|"jupiter"|"saturn"|"uranus"|"neptune", reset?: boolean }`;
 
     const res = await callChatApi({
       systemPrompt: sys,
@@ -1370,10 +1580,14 @@ async function handleCopilotSend(userText) {
 
 // ==================== 实验记录表与规律归纳 ====================
 function appendExperimentRecord(row) {
+  els.summaryHint.textContent = '';
+  const mode = appState.activeScene?.getState?.().mode;
+  const series = ['optics', 'mechanics'].includes(appState.activeEngine) ? mode : mode === 'test' ? 'test' : appState.activeEngine;
   appState.records.push({
+    series,
     condition: row.condition || '-',
     observation: row.observation || '-',
-    conclusion: row.conclusion || '-'
+    conclusion: row.conclusion ?? '-'
   });
   renderRecordsTable();
   addAgentTrace('数据记录', `实验表新增第 ${appState.records.length} 条实测记录`, 'ok');
@@ -1395,29 +1609,24 @@ function renderRecordsTable() {
 
 async function summarizeExperimentRecords() {
   const ctx = getCurrentContext();
-  if (appState.records.length === 0) {
-    if (appState.activeScene && typeof appState.activeScene.recordCurrent === 'function') {
-      appState.activeScene.recordCurrent('自动补录');
-    } else {
-      appendExperimentRecord({
-        condition: `《${ctx.lesson.title}》基础观测状态`,
-        observation: '已完成 3D 教具多角度空间观察',
-        conclusion: ctx.lesson.summary
-      });
-    }
+  const comparisons = appState.records.filter((row, _, rows) =>
+    rows.some((other) => other.series === row.series && other.condition !== row.condition));
+  if (comparisons.length < 2) {
+    els.summaryHint.textContent = '请先改变一个变量再测 1 组对照实验，再引导全班归纳规律';
+    return;
   }
-
+  els.summaryHint.textContent = '';
   els.summarizeBtn.disabled = true;
   els.summarizeBtn.textContent = '⏳ 正在归纳…';
   els.summaryPanel.classList.remove('hidden');
 
   if (appState.liveMode) {
     try {
-      const tableText = appState.records
+      const tableText = comparisons
         .map((r, idx) => `${idx + 1}. 条件：${r.condition} | 现象：${r.observation} | 结论：${r.conclusion}`)
         .join('\n');
       const res = await callChatApi({
-        systemPrompt: '你是小学科学特级教师教研顾问，请根据真实实验记录表生成简洁的实证结论与 2 个适合全班讨论的启发式提问（共不超过 180 字）。',
+        systemPrompt: '你是小学科学特级教师教研顾问，只依据表中有可比条件的实测数据生成简洁的实证结论与 2 个课堂追问；无法从数据得出结论时说明还需怎样补测。总长不超过 180 字。',
         messages: [{
           role: 'user',
           content: `课题：《${ctx.lesson.title}》\n课标核心概念：${ctx.coreConcept.id}. ${ctx.coreConcept.name}\n学段目标：${ctx.gradeBand.goal}\n实验记录表：\n${tableText}`
@@ -1435,22 +1644,13 @@ async function summarizeExperimentRecords() {
     }
   }
 
-  // 本地高精准实证归纳
-  const count = appState.records.length;
-  let localSummary = '';
-  if (appState.activeEngine === 'pendulum') {
-    localSummary = `📊 基于已采集的 ${count} 组单摆数据：\n1. 实证规律：同一单摆在相同条件下具有等时性；摆绳越短，摆动周期越小（15 秒内摆动次数越多）；改变摆锤轻重几乎不改变摆动快慢。\n2. 启发追问：① 对比“轻/中/重”三组数据，如果只看结论你发现了什么反直觉现象？② 为什么把单摆带到月球上会明显变慢？`;
-  } else if (appState.activeEngine === 'circuit') {
-    localSummary = `📊 基于已采集的 ${count} 组电路状态数据：\n1. 实证规律：只有电流从电源正极出发、经开关与用电器回到负极形成完整闭合回路时，小灯泡才会发光；串联 2 节电池电压翻倍，灯泡更亮；正负极直接相连会造成危险短路。\n2. 启发追问：① 遇到灯泡不亮时，我们应该按什么顺序排查故障？② 为什么实验课绝对禁止用真导线直接短接电池？`;
-  } else if (appState.activeEngine === 'earth') {
-    localSummary = `📊 基于已采集的 ${count} 组地球剖切观察记录：\n1. 实证规律：地球内部自外向内分为地壳、地幔、外核、内核四个同心圈层；地壳最薄，地幔体积最大且是岩浆主要源头，越往地心温度与压强越高。\n2. 启发追问：① 如果把地球比作煮鸡蛋，这个比喻哪里准确、哪里又不够准确？`;
-  } else {
-    localSummary = `📊 基于已采集的 ${count} 组《${ctx.lesson.title}》观察记录：\n1. 课标实证结论：紧扣「${ctx.coreConcept.name}」与「${ctx.lesson.crossConcept}」，通过对比条件变化确认了关键科学因果关系。\n2. 启发追问：① 在实验中我们只改变了哪个条件、保持了哪些条件不变？② 这一规律在日常生活中还有哪些应用？`;
-  }
-
-  appState.summaryText = localSummary;
-  els.summaryContent.innerHTML = escapeHtml(localSummary).replace(/\n/g, '<br>');
-  addAgentTrace('规律归纳', `已依据 ${count} 组实验记录生成课标实证结论`, 'ok');
+  const count = comparisons.length;
+  appState.summaryText = [
+    ...comparisons.map((row, i) => (i + 1) + '. ' + row.condition + ' — ' + row.observation),
+    '请用上面的实测结果说明：哪两组只改变了一个变量？现象或读数怎样改变？再测哪一组可以检验你的解释？'
+  ].join('\n');
+  els.summaryContent.textContent = appState.summaryText;
+  addAgentTrace('规律归纳', '已整理 ' + count + ' 组实测记录与课堂追问', 'ok');
   els.summarizeBtn.disabled = false;
   els.summarizeBtn.textContent = '✨ AI 引导全班总结规律';
 }
@@ -1501,12 +1701,13 @@ function bindEvents() {
     }
     appState.liveMode = !appState.liveMode;
     updateModeUI();
+    refreshActiveAiSandbox();
     addAgentTrace('模式切换', appState.liveMode ? '已切换至实时大模型模式' : '已切换至演示兜底模式', 'info');
   });
 
   els.whiteboardBtn.addEventListener('click', async () => {
     const active = els.appShell.classList.toggle('whiteboard-mode');
-    els.whiteboardBtn.textContent = active ? '🖥️ 退出白板全屏' : '🖥️ 教室白板全屏';
+    els.whiteboardBtn.textContent = active ? '🖥️ 退出白板' : '🖥️ 白板全屏';
     try {
       if (active && !document.fullscreenElement && document.documentElement.requestFullscreen) {
         await document.documentElement.requestFullscreen();
@@ -1521,8 +1722,9 @@ function bindEvents() {
   els.exportMdBtn.addEventListener('click', downloadLessonMarkdown);
 
   // 步骤一交互
-  els.editionSelect.addEventListener('change', () => {
-    appState.editionId = els.editionSelect.value;
+  els.builtInOnly.addEventListener('change', () => {
+    appState.builtInOnly = els.builtInOnly.checked;
+    appState.customLessonEntry = null;
     renderUnitsAndLessons();
   });
 
@@ -1593,6 +1795,7 @@ function bindEvents() {
     );
     renderVolumePills();
     renderCurriculumInspector();
+    els.generateDirectionsBtn.disabled = false;
     addAgentTrace('自定义课题', `已设定自主课题：${topic}`, 'info');
   });
 
@@ -1600,6 +1803,13 @@ function bindEvents() {
 
   // 步骤二交互
   els.regenDirectionsBtn.addEventListener('click', generateDirectionsAndGoStep2);
+  els.directionCardsGrid.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.target.click();
+      els.directionCardsGrid.querySelector('.selected')?.focus();
+    }
+  });
   els.directionCardsGrid.addEventListener('click', (e) => {
     const card = e.target.closest('[data-dir-id]');
     if (!card) return;
@@ -1614,7 +1824,7 @@ function bindEvents() {
     if (appState.activeScene && typeof appState.activeScene.resetCamera === 'function') {
       appState.activeScene.resetCamera();
     } else {
-      sendSandboxControl({ reset: true });
+      applySandboxControl({ reset: true });
     }
   });
   els.backToStep2Btn.addEventListener('click', () => goToStep(2));
@@ -1633,6 +1843,7 @@ function bindEvents() {
     appState.records = [];
     appState.summaryText = '';
     els.summaryPanel.classList.add('hidden');
+    els.summaryHint.textContent = '';
     renderRecordsTable();
   });
   els.summarizeBtn.addEventListener('click', summarizeExperimentRecords);
@@ -1658,9 +1869,10 @@ function bindEvents() {
   els.saveApiBtn.addEventListener('click', () => {
     const nextCfg = readModalApiConfig();
     saveApiConfig(nextCfg);
-    appState.liveMode = true;
+    appState.liveMode = Boolean(nextCfg.apiKey || (nextCfg.provider === 'gemini' && appState.hasEnvGeminiKey));
     updateModeUI();
     closeApiModal();
+    refreshActiveAiSandbox();
     addAgentTrace('API 配置', `已保存 ${nextCfg.provider} (${nextCfg.model}) 并启用实时 AI 模式`, 'ok');
   });
 }

@@ -43,6 +43,9 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       background: rgba(15, 23, 42, 0.84); border: 1px solid rgba(148, 163, 184, 0.28);
       backdrop-filter: blur(10px); padding: 10px 16px; border-radius: 14px;
     }
+    .controls-bar { width: max-content; max-width: calc(100% - 24px); justify-content: center; }
+    [hidden] { display: none !important; }
+    #phaseDisk { display: block; margin: 8px auto; width: 76px; height: 76px; }
     .controls-bar label { font-size: 12px; color: #e2e8f0; display: flex; align-items: center; gap: 8px; }
     input[type="range"] { width: 130px; accent-color: #38bdf8; cursor: pointer; }
     button {
@@ -53,22 +56,24 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
     button.secondary { border-color: rgba(148, 163, 184, 0.4); background: rgba(30, 41, 59, 0.85); }
   </style>
 </head>
-<body>
+<body data-model="planets">
   <div id="stage"></div>
   <div class="hud-top">
     <div class="badge-title">
-      <h2>太阳系大家庭 3D 公转演示仪（教科版六下·宇宙）</h2>
-      <p>左键旋转视角 · 滚轮缩放 · 点击太阳或任意行星查看科普卡</p>
+      <h2 id="modelTitle">太阳系大家庭 3D 公转演示仪（教科版六下·宇宙）</h2>
+      <p id="modelHint">左键旋转视角 · 滚轮缩放 · 点击太阳或任意行星查看科普卡</p>
     </div>
     <div class="planet-card" id="planetCard">
       <span class="tag" id="cardTag">太阳系中心恒星</span>
       <h3 id="cardName">太阳 (Sun)</h3>
       <p id="cardDesc">太阳是太阳系唯一发光发热的恒星，质量占太阳系总质量的 99.86%，引力牵引着八颗行星沿椭圆轨道公转。</p>
+      <canvas id="phaseDisk" width="96" height="96" aria-label="从地球看月球的受光面" hidden></canvas>
       <div class="meta" id="cardMeta">直径约 139 万千米 · 表面温度约 5500°C</div>
     </div>
   </div>
   <div class="controls-bar">
-    <label>公转速度 <input id="speedSlider" type="range" min="0" max="4" step="0.1" value="1" /> <span id="speedVal">1.0x</span></label>
+    <label id="moonControl" hidden>月球轨道位置 <input id="moonAngle" type="range" min="0" max="360" value="40" /> <span id="moonVal">40°</span></label>
+    <label id="orbitSpeed">公转速度 <input id="speedSlider" type="range" min="0" max="4" step="0.1" value="1" /> <span id="speedVal">1.0x</span></label>
     <button id="togglePauseBtn">⏸ 暂停公转</button>
     <button id="resetViewBtn" class="secondary">🔄 重置全景</button>
     <button id="recordPlanetBtn">📝 记入实验表</button>
@@ -153,11 +158,13 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       { key: 'neptune', name: '海王星 (Neptune)', tag: '第 8 颗 · 冰巨星', radius: 0.96, distance: 32.0, speed: 0.18, base: '#3b82f6', stripe: '#1d4ed8', desc: '距离太阳最远的行星，呈深邃海蓝色，拥有太阳系最强烈的超音速风暴。', meta: '距日约 30.1 AU · 公转周期 165 年' }
     ];
 
+    const model = document.body.dataset.model;
+    const lunar = model !== 'planets';
     const bodies = [];
     const pickables = [];
     let selectedBody = null;
 
-    PLANET_SPECS.forEach((spec, idx) => {
+    if (!lunar) PLANET_SPECS.forEach((spec, idx) => {
       if (spec.distance > 0) {
         const orbitGeo = new THREE.RingGeometry(spec.distance - 0.04, spec.distance + 0.04, 128);
         orbitGeo.rotateX(-Math.PI / 2);
@@ -190,7 +197,7 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       bodies.push({ spec, pivot, mesh, angle });
     });
 
-    selectedBody = bodies[3]; // 默认高亮地球数据
+    if (!lunar) selectPlanet("sun");
 
     function selectPlanet(specOrKey) {
       const targetKey = typeof specOrKey === 'string' ? specOrKey : specOrKey?.key;
@@ -203,6 +210,96 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       document.getElementById('cardDesc').textContent = s.desc;
       document.getElementById('cardMeta').textContent = s.meta;
     }
+
+    const moonSlider = document.getElementById('moonAngle');
+    const phaseDisk = document.getElementById('phaseDisk');
+    const moonInfo = { angle: 40, phase: '', eclipse: '' };
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(0.33, 36, 24), new THREE.MeshStandardMaterial({ color: 0xc6c6ce, roughness: 0.94 }));
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.2, 36, 24), new THREE.MeshBasicMaterial({ color: 0xffc65f }));
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.83, 36, 24), new THREE.MeshStandardMaterial({
+      map: makePlanetTexture('#2563eb', '#40a879', true), roughness: 0.76
+    }));
+    const umbra = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshBasicMaterial({ color: 0x25253c }));
+    const orbit = new THREE.Mesh(new THREE.RingGeometry(2.23, 2.25, 80), new THREE.MeshBasicMaterial({ color: 0x5591b7, side: THREE.DoubleSide }));
+    orbit.rotation.x = -Math.PI / 2;
+    lamp.position.x = -8.7;
+    const resetPosition = lunar ? [-2.2, 5.6, 13.8] : [0, 26, 42];
+    const resetTarget = lunar ? [-2.55, 0, 0] : [0, 0, 0];
+
+    function updateMoon(angle) {
+      if (!lunar) return;
+      moonInfo.angle = Math.max(0, Math.min(360, angle));
+      moonSlider.value = moonInfo.angle;
+      document.getElementById('moonVal').textContent = moonInfo.angle + '°';
+      const theta = moonInfo.angle * Math.PI / 180;
+      moon.position.set(-2.24 * Math.cos(theta), 0.195 * Math.sin(theta), 2.24 * Math.sin(theta));
+      const sunDir = lamp.position.clone().sub(globe.position).normalize();
+      const viewDir = moon.position.clone().sub(globe.position).normalize();
+      const separation = sunDir.angleTo(viewDir);
+      const fromMoon = lamp.position.clone().sub(moon.position).normalize();
+      const earthDir = viewDir.clone().negate();
+      const illuminated = (1 + earthDir.dot(fromMoon)) / 2;
+      const phases = ['新月', '蛾眉月', '上弦月', '盈凸月', '满月', '亏凸月', '下弦月', '残月'];
+      const apparentAngle = Math.acos(THREE.MathUtils.clamp(1 - 2 * illuminated, -1, 1));
+      const phaseIndex = Math.round(apparentAngle / (Math.PI / 4));
+      moonInfo.phase = phases[theta <= Math.PI ? phaseIndex : (8 - phaseIndex) % 8];
+      const moonSize = Math.asin(0.33 / moon.position.length());
+      const sunSize = Math.asin(1.2 / lamp.position.length());
+      moonInfo.eclipse = separation < moonSize - sunSize ? '模型中心观测点可见日全食'
+        : separation < moonSize + sunSize ? '模型中心观测点可见日偏食' : '模型中心观测点未见日食';
+      const ray = new THREE.Ray(moon.position, moon.position.clone().sub(lamp.position).normalize());
+      const spot = ray.intersectSphere(new THREE.Sphere(globe.position, 0.833), new THREE.Vector3());
+      umbra.visible = model === 'eclipse' && spot !== null && separation < moonSize + sunSize;
+      if (umbra.visible) umbra.position.copy(spot).multiplyScalar(0.95);
+      document.getElementById('cardName').textContent = model === 'eclipse' ? moonInfo.eclipse : moonInfo.phase;
+      document.getElementById('cardMeta').textContent = model === 'eclipse'
+        ? '日月视方向夹角：' + THREE.MathUtils.radToDeg(separation).toFixed(1) + '°'
+        : '从地球看月面受光比例：' + Math.round(100 * illuminated) + '%';
+      if (model === 'phase') {
+        const ctx = phaseDisk.getContext('2d');
+        const disk = ctx.createImageData(96, 96);
+        const right = new THREE.Vector3(0, 1, 0).cross(earthDir).normalize();
+        const up = earthDir.clone().cross(right);
+        const xLight = right.dot(fromMoon);
+        const yLight = up.dot(fromMoon);
+        const zLight = earthDir.dot(fromMoon);
+        for (let y = 0; y < 96; y++) {
+          for (let x = 0; x < 96; x++) {
+            const nx = (x - 47.5) / 46;
+            const ny = (47.5 - y) / 46;
+            const r2 = nx * nx + ny * ny;
+            if (r2 > 1) continue;
+            const lit = xLight * nx + yLight * ny + zLight * Math.sqrt(1 - r2) > 0;
+            const shade = lit ? 221 + ((x * 5 + y * 3) % 18) : 39;
+            const px = (96 * y + x) * 4;
+            disk.data.set([shade, shade, shade + 7, 255], px);
+          }
+        }
+        ctx.putImageData(disk, 0, 0);
+      }
+    }
+
+    if (lunar) {
+      scene.add(lamp, globe, moon, orbit, umbra);
+      sunLight.position.copy(lamp.position);
+      sunLight.intensity = 7;
+      document.getElementById('moonControl').hidden = false;
+      document.getElementById('orbitSpeed').hidden = true;
+      document.getElementById('togglePauseBtn').hidden = true;
+      document.getElementById('modelTitle').textContent = model === 'eclipse' ? '日食 · 日地月 3D 模型' : '月相变化 · 日地月 3D 模型';
+      document.getElementById('modelHint').textContent = '转动视角，拖滑块改变月球位置 · 模型尺寸和距离经过简化';
+      document.getElementById('cardTag').textContent = '从地球观察';
+      document.getElementById('cardDesc').textContent = model === 'eclipse' ? '比较不同位置时，月球会不会遮住太阳。' : '对照月球位置和地球视角下的受光面。';
+      phaseDisk.hidden = model !== 'phase';
+      moonSlider.addEventListener('input', () => updateMoon(Number(moonSlider.value)));
+      updateMoon(Number(moonSlider.value));
+    }
+    function resetView() {
+      camera.position.set(...resetPosition);
+      controls.target.set(...resetTarget);
+      controls.update();
+    }
+    resetView();
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -233,29 +330,25 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       togglePauseBtn.textContent = paused ? '▶ 继续公转' : '⏸ 暂停公转';
     });
 
-    document.getElementById('resetViewBtn').addEventListener('click', () => {
-      camera.position.set(0, 26, 42);
-      controls.target.set(0, 0, 0);
-      controls.update();
-    });
+    document.getElementById('resetViewBtn').addEventListener('click', resetView);
 
-    document.getElementById('recordPlanetBtn').addEventListener('click', () => {
-      const s = (selectedBody || bodies[3]).spec;
-      window.parent.postMessage({
-        type: 'SANDBOX_TELEMETRY',
-        record: {
-          condition: s.name + ' (' + s.tag + ')',
-          observation: s.meta,
-          conclusion: s.desc.slice(0, 38) + '…'
-        }
-      }, '*');
-    });
+    function recordCurrent() {
+      const spec = selectedBody?.spec;
+      const record = lunar ? {
+        condition: '月球轨道位置 ' + moonInfo.angle + '°',
+        observation: document.getElementById('cardName').textContent + ' · ' + document.getElementById('cardMeta').textContent,
+        conclusion: '待多组对照后归纳'
+      } : {
+        condition: spec.name + ' (' + spec.tag + ')',
+        observation: spec.meta,
+        conclusion: '待多组对照后归纳'
+      };
+      window.parent.postMessage({ type: 'SANDBOX_TELEMETRY', record }, '*');
+    }
+    document.getElementById('recordPlanetBtn').addEventListener('click', recordCurrent);
 
-    window.addEventListener('message', (event) => {
-      const msg = event.data;
-      if (!msg || msg.type !== 'SANDBOX_CONTROL') return;
-      const cmd = msg.command || {};
-      if (typeof cmd.speed === 'number') {
+    function applyControl(cmd) {
+      if (Number.isFinite(cmd.speed)) {
         speedMultiplier = Math.max(0, Math.min(4, cmd.speed));
         speedSlider.value = String(speedMultiplier);
         speedVal.textContent = speedMultiplier.toFixed(1) + 'x';
@@ -264,12 +357,14 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
         paused = cmd.paused;
         togglePauseBtn.textContent = paused ? '▶ 继续公转' : '⏸ 暂停公转';
       }
-      if (cmd.focusPlanet) {
-        selectPlanet(cmd.focusPlanet);
-      }
-      if (cmd.reset) {
-        camera.position.set(0, 26, 42);
-        controls.target.set(0, 0, 0);
+      if (!lunar && cmd.focusPlanet) selectPlanet(cmd.focusPlanet);
+      if (Number.isFinite(cmd.moonAngle)) updateMoon(cmd.moonAngle);
+      if (cmd.reset) resetView();
+      if (cmd.record) recordCurrent();
+    }
+    window.addEventListener('message', (event) => {
+      if (event.source === window.parent && event.data?.type === 'SANDBOX_CONTROL') {
+        applyControl(event.data.command || {});
       }
     });
 
@@ -298,6 +393,11 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
   </script>
 </body>
 </html>`;
+
+export function getSolarSandboxHtml(lessonId) {
+  const model = lessonId === '6b-u3-l3' ? 'eclipse' : lessonId === '3b-u3-l2' ? 'phase' : 'planets';
+  return SOLAR_SYSTEM_SANDBOX_HTML.replace('data-model="planets"', 'data-model="' + model + '"');
+}
 
 export function injectSandboxErrorBridge(rawHtml, buildId = 'build-1') {
   let html = String(rawHtml || '').trim();
@@ -408,6 +508,8 @@ export function buildSandboxUserPrompt({ lesson, coreConcept, gradeBand, directi
     `跨学科概念：${lesson.crossConcept}`,
     `学段进阶要求：${gradeBand.label} — ${gradeBand.goal}`,
     `选定构建方向（${direction.id} · ${direction.category}）：${direction.title}`,
+    lesson.equipmentList?.length ? `必须建模并可操作的 3D 实验器材：${lesson.equipmentList.join('、')}` : '',
+    lesson.interactionBlueprint ? `必须实现的交互蓝图（优先于方向和补充要求）：${lesson.interactionBlueprint}` : '',
     `场景设计要求：${direction.description}`,
     `需包含的可调变量控件：${(direction.variables || []).join('、')}`,
     customNote ? `教师补充个性化要求：${customNote}` : '',
