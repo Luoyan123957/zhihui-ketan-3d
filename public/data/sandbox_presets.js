@@ -498,8 +498,9 @@ export const SANDBOX_SYSTEM_PROMPT = `你是一位精通小学科学教育与 Th
 ${THREE_IMPORTMAP_HTML}
 3. 使用 <script type="module"> 并从 'three' 与 'three/addons/controls/OrbitControls.js' 导入，绝不引入任何本地文件、第三方 CDN 图片或不存在的外部资源；纹理请使用 CanvasTexture 程序化绘制。
 4. 场景必须配置柔和三点照明（AmbientLight + HemisphereLight + DirectionalLight）和阻尼 OrbitControls，画布填满 100vw × 100vh。
-5. 页面底部提供清晰简洁的中文操作控件（滑块/开关/重置视角），与所选方向的互动变量严格一致。
-6. 在模块脚本中监听 window.addEventListener('message', ...) 响应 { type: 'SANDBOX_CONTROL', command }，并在点击“记录当前现象”按钮时通过 window.parent.postMessage({ type: 'SANDBOX_TELEMETRY', record: { condition, observation, conclusion } }, '*') 回传数据。`;
+5. 必须以 (0, 0.8, 0) 为模型构建中心，将器材放在浅色实验台面上。相机默认置于 (4, 3.2, 5.5)，对准 (0, 0.8, 0)，并将 OrbitControls.target 设为同一坐标。
+6. 页面底部必须提供至少 2 个清晰简洁的中文交互控件，与实验变量一致，每个都必须直接改变 3D 物体的运动或形态。重置视角、记录和只改变文字的控件不计入；严禁输出静止不动的纯展示模型。
+7. 在模块脚本中监听 window.addEventListener('message', ...) 响应 { type: 'SANDBOX_CONTROL', command }，并在点击“记录当前现象”按钮时通过 window.parent.postMessage({ type: 'SANDBOX_TELEMETRY', record: { condition, observation, conclusion } }, '*') 回传数据。`;
 
 export function buildSandboxUserPrompt({ lesson, coreConcept, gradeBand, direction, customNote }) {
   return [

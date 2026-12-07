@@ -16,6 +16,7 @@ import {
   getFallbackDirections
 } from './public/data/textbook_2022.js';
 import {
+  SANDBOX_SYSTEM_PROMPT,
   SOLAR_SYSTEM_SANDBOX_HTML,
   getSolarSandboxHtml,
   buildSandboxUserPrompt,
@@ -123,6 +124,20 @@ async function testThreeScenesContract() {
   assert.match(pendulum, /while \(nextTurnTime <= state\.timerElapsed\)\s*\{\s*state\.swingCount \+= 0\.5/);
   assert.ok(pendulum.includes("conclusion: '待多组对照后归纳'"));
   assert.doesNotMatch(pendulum, /15\s*\/\s*(?:t|state\.periodSec)\b/);
+  const mechanics = await read('scenes/mechanics.js');
+  assert.match(mechanics, /cartRig\.add\(axle, pulley, towRope, dropRope, bendRope, hangingPan\)/);
+  assert.match(mechanics, /panTop - displacement/);
+  assert.match(mechanics, /weightCount = Math\.round\(state\.pullForce \/ cartWeightForce\);\s*cartWeights\.forEach\(\(item, i\) => \{ item\.visible = i < weightCount;/);
+  assert.match(mechanics, /斜面拉力[^}]*conclusion: '待多组对照后归纳'/);
+  assert.match(mechanics, /左 \$\{s\.leftWeights\} 个钩码 × \$\{leftTicks\} 格 · 右 \$\{s\.rightWeights\} 个钩码 × \$\{rightTicks\} 格/);
+  assert.doesNotMatch(mechanics, /kg·m/);
+  assert.match(mechanics, /deck\.material = wood;\s*cloth\.dispose\(\);\s*towel\.dispose\(\);\s*disposeSceneResources\(scene, renderer\);/);
+  const optics = await read('scenes/optics.js');
+  assert.match(optics, /function labelMaterial\(label\)[\s\S]+?new THREE\.CanvasTexture\(canvas\)/);
+  assert.match(optics, /\['东', [\d.]+, 0\], \['南', 0, [\d.]+\], \['西', -[\d.]+, 0\], \['北', 0, -[\d.]+\]/);
+  assert.match(optics, /labelMaterial\(label\), x,[^;]+;[\s\S]+?shadow\.add\(marker\)/);
+  assert.match(optics, /shadowLine\.position\.set\(-east \* length \/ 2, [\d.]+, north \* length \/ 2\)/);
+  console.log('✔ 小车滑轮与砝码、斜面和杠杆记录、毛巾资源清理及影子方位标校验通过');
   assert.match(app, /other\.series === row\.series && other\.condition !== row\.condition/);
   assert.match(app, /comparisons\.length < 2/);
   assert.equal(app.match(/loadHtmlIntoSandbox\(getSolarSandboxHtml\(/g)?.length, 1);
@@ -135,6 +150,9 @@ async function testThreeScenesContract() {
 }
 
 function testSandboxAndMarkdown() {
+  assert.match(SANDBOX_SYSTEM_PROMPT, /\(0, 0\.8, 0\) 为模型构建中心[^\n]*浅色实验台面/);
+  assert.match(SANDBOX_SYSTEM_PROMPT, /相机默认置于 \(4, 3\.2, 5\.5\)，对准 \(0, 0\.8, 0\)/);
+  assert.match(SANDBOX_SYSTEM_PROMPT, /至少 2 个[^\n]+中文交互控件[^\n]+直接改变 3D 物体的运动或形态[^\n]+严禁输出静止不动的纯展示模型/);
   assert.ok(SOLAR_SYSTEM_SANDBOX_HTML.includes('three@0.160.0'), '太阳系兜底代码需包含 Three.js 0.160.0');
   assert.ok(SOLAR_SYSTEM_SANDBOX_HTML.includes('土星') && SOLAR_SYSTEM_SANDBOX_HTML.includes('SANDBOX_CONTROL'));
 
@@ -160,7 +178,7 @@ function testSandboxAndMarkdown() {
     summaryText: '摆长越短摆动越快。'
   });
   assert.ok(md.includes('# 智绘科探 3D') && md.includes('摆长 30cm') && md.includes('摆长越短摆动越快'));
-  console.log('✔ 沙箱报错捕获注入器、太阳系预设及 Markdown 导出校验通过');
+  console.log('✔ 沙箱生成规范、报错捕获注入器、太阳系预设及 Markdown 导出校验通过');
 }
 
 function waitForServerReady(proc, port) {
