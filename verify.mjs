@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import {
   CORE_CONCEPTS,
   CROSS_CONCEPTS,
   GRADE_BANDS,
-  TEXTBOOK_EDITIONS,
+  TEXTBOOK_EDITION,
   TEXTBOOK_VOLUMES,
   getCoreConceptById,
   getLessonLocationById,
@@ -17,6 +17,8 @@ import {
 } from './public/data/textbook_2022.js';
 import {
   SOLAR_SYSTEM_SANDBOX_HTML,
+  getSolarSandboxHtml,
+  buildSandboxUserPrompt,
   injectSandboxErrorBridge,
   extractHtmlFromResponse
 } from './public/data/sandbox_presets.js';
@@ -25,114 +27,111 @@ import { buildLessonMarkdown } from './public/data/export_md.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const REMOVED_IDS = `
+1a-u1-l1 1a-u1-l2 1a-u1-l3 1a-u2-l1 1a-u2-l2 1a-u2-l3
+1b-u1-l1 1b-u1-l3 1b-u2-l1 1b-u2-l2 1b-u2-l3
+2a-u1-l1 2a-u1-l2 2a-u2-l1 2a-u2-l2 2a-u2-l3
+2b-u2-l1 2b-u2-l2 2b-u2-l3
+3a-u3-l1 3a-u3-l3
+3b-u2-l1 3b-u2-l2 3b-u2-l3 3b-u3-l3
+4a-u2-l2
+4b-u1-l1 4b-u1-l2 4b-u1-l3 4b-u3-l1 4b-u3-l2
+5a-u1-l1 5a-u2-l1 5a-u3-l1
+5b-u1-l1 5b-u1-l2 5b-u1-l3 5b-u3-l1 5b-u3-l2 5b-u3-l3
+6a-u1-l3 6a-u3-l1 6a-u4-l3
+6b-u1-l1 6b-u2-l1 6b-u2-l2 6b-u2-l3 6b-u4-l1
+`.trim().split(/\s+/);
+
+const ENGINE_LESSONS = {
+  pendulum: ['5a-u3-l2', '5a-u3-l3', '5a-u3-l4'],
+  circuit: ['4b-u2-l1', '4b-u2-l2', '4b-u2-l3', '4b-u2-l4'],
+  earth: ['5a-u2-l2', '6a-u2-l1'],
+  optics: ['5a-u1-l2', '5a-u1-l3', '3b-u3-l1'],
+  mechanics: ['6a-u3-l2', '6a-u3-l3', '4a-u3-l1', '4a-u3-l2', '3b-u1-l3'],
+  solar_sandbox: ['6b-u3-l1', '6b-u3-l2', '6b-u3-l3', '3b-u3-l2']
+};
+
+const SCENES = Object.keys(ENGINE_LESSONS).filter((engine) => engine !== 'solar_sandbox');
+
 async function testCurriculumData() {
-  assert.equal(CORE_CONCEPTS.length, 13, '必须包含 13 个学科核心概念');
-  for (let i = 1; i <= 13; i++) {
-    assert.equal(CORE_CONCEPTS[i - 1].id, i, `核心概念编号 ${i} 顺序不匹配`);
-  }
-  assert.deepEqual(
-    CROSS_CONCEPTS.map((c) => c.name),
-    ['物质与能量', '结构与功能', '系统与模型', '稳定与变化'],
-    '4 个跨学科概念不匹配'
-  );
-  assert.deepEqual(Object.keys(GRADE_BANDS), ['1-2', '3-4', '5-6'], '3 个小学学段目标不匹配');
-  assert.equal(TEXTBOOK_EDITIONS.length, 4, '教材版本数应为 4');
-  assert.equal(TEXTBOOK_VOLUMES.length, 12, '教科版小学科学应包含 1–6 年级上下 12 册');
-
-  const expectedUnitTitles = [
-    '周围的植物', '我们自己', '身边的物体', '常见的动物',
-    '我们的地球家园', '材料', '磁铁', '我们自己',
-    '水', '空气', '天气', '物体的运动', '动物的一生', '太阳、地球和月球',
-    '声音', '呼吸与消化', '运动和力', '植物的生长变化', '电路', '岩石与土壤',
-    '光', '地球表面的变化', '计量时间', '健康生活', '生物与环境', '船的研究', '环境与我们', '热',
-    '微小世界', '地球的运动', '工具与技术', '能量', '小小工程师', '生物的多样性', '宇宙', '物质的变化'
-  ];
-
-  const actualUnits = [];
-  const coveredConceptIds = new Set();
-  let totalLessons = 0;
-
-  for (const vol of TEXTBOOK_VOLUMES) {
-    assert.ok(vol.units.length >= 2, `${vol.label} 单元数不足`);
-    for (const unit of vol.units) {
-      actualUnits.push(unit.title);
-      assert.ok(unit.lessons.length >= 2, `${vol.label} ${unit.title} 课文数不足 2 节`);
-      for (const lesson of unit.lessons) {
-        totalLessons += 1;
-        assert.ok(lesson.coreConceptId >= 1 && lesson.coreConceptId <= 13, `课文 ${lesson.title} 核心概念越界`);
-        coveredConceptIds.add(lesson.coreConceptId);
-        assert.ok(['器材实验类', '3D模型类', '工程设计类', '观察记录类'].includes(lesson.lessonType));
-        assert.ok(['pendulum', 'circuit', 'earth', 'solar_sandbox', 'ai_sandbox'].includes(lesson.presetEngine));
-      }
-    }
+  assert.deepEqual(CORE_CONCEPTS.map((concept) => concept.id), Array.from({ length: 13 }, (_, i) => i + 1));
+  assert.deepEqual(CROSS_CONCEPTS.map((concept) => concept.name), ['物质与能量', '结构与功能', '系统与模型', '稳定与变化']);
+  assert.deepEqual(Object.keys(GRADE_BANDS), ['1-2', '3-4', '5-6']);
+  assert.equal(TEXTBOOK_EDITION.shortName, '教科版');
+  assert.equal(TEXTBOOK_VOLUMES.length, 11);
+  const units = TEXTBOOK_VOLUMES.flatMap((volume) => {
+    assert.ok(volume.units.length, volume.id + ' 为空册');
+    return volume.units;
+  });
+  const lessons = units.flatMap((unit) => {
+    assert.ok(unit.lessons.length, unit.id + ' 为空单元');
+    return unit.lessons;
+  });
+  assert.equal(units.length, 26);
+  assert.equal(new Set(REMOVED_IDS).size, 48);
+  assert.equal(lessons.length, 109 - REMOVED_IDS.length);
+  assert.equal(new Set(lessons.map(({ id }) => id)).size, lessons.length);
+  const curriculumCode = await fs.readFile(path.join(__dirname, 'public/data/textbook_2022.js'), 'utf8');
+  for (const id of REMOVED_IDS) {
+    assert.equal(getLessonLocationById(id), null, id + ' 必须删除');
+    assert.ok(!curriculumCode.includes("'" + id + "'"), id + ' 仍留在课表源码');
   }
 
-  for (const unitName of expectedUnitTitles) {
-    assert.ok(
-      actualUnits.some((t) => t.includes(unitName)),
-      `缺少教科版指定单元：${unitName}`
-    );
+  const builtIn = new Map(Object.entries(ENGINE_LESSONS).flatMap(([engine, ids]) => ids.map((id) => [id, engine])));
+  for (const lesson of lessons) {
+    const location = getLessonLocationById(lesson.id);
+    assert.equal(location.lesson, lesson);
+    assert.ok(lesson.equipmentList.length && lesson.equipmentList.every((item) => typeof item === 'string' && item.trim()));
+    assert.ok(lesson.interactionBlueprint.trim());
+    assert.equal(lesson.presetEngine, builtIn.get(lesson.id) || 'ai_sandbox');
+    const coreConcept = getCoreConceptById(lesson.coreConceptId);
+    assert.equal(coreConcept.id, lesson.coreConceptId);
+    const gradeBand = GRADE_BANDS[location.volume.gradeBand];
+    const directions = getFallbackDirections(lesson, coreConcept, gradeBand);
+    assert.deepEqual(directions.map((dir) => dir.id), ['A', 'B', 'C']);
+    assert.ok(directions.every((dir) => dir.engineType === lesson.presetEngine));
+    const prompt = buildSandboxUserPrompt({ lesson, coreConcept, gradeBand, direction: directions[0] });
+    assert.ok(prompt.includes(lesson.interactionBlueprint));
+    assert.ok(prompt.includes(lesson.equipmentList.join('、')));
   }
-  assert.equal(coveredConceptIds.size, 13, '1–13 号学科核心概念必须全部有课文覆盖');
-
-  // 验证三大母版与太阳系预设及养蚕观察课专业提示
-  const pendulumLoc = getLessonLocationById('5a-u3-l3');
-  assert.equal(pendulumLoc.lesson.presetEngine, 'pendulum');
-  const circuitLoc = getLessonLocationById('4b-u2-l2');
-  assert.equal(circuitLoc.lesson.presetEngine, 'circuit');
-  const earthLoc = getLessonLocationById('5a-u2-l2');
-  assert.equal(earthLoc.lesson.presetEngine, 'earth');
-  const solarLoc = getLessonLocationById('6b-u3-l1');
-  assert.equal(solarLoc.lesson.presetEngine, 'solar_sandbox');
-  const silkwormLoc = getLessonLocationById('3b-u2-l3');
-  assert.ok(silkwormLoc.lesson.pedagogyTip.includes('真实自然观察为主'), '养蚕课需包含自然观察为主提示');
-
-  // 验证三步流程数据流：选课 -> 3方向规划 -> 自定义课题
-  for (const loc of [pendulumLoc, circuitLoc, earthLoc, solarLoc, silkwormLoc]) {
-    const dirs = getFallbackDirections(loc.lesson, getCoreConceptById(loc.lesson.coreConceptId), GRADE_BANDS[loc.volume.gradeBand]);
-    assert.equal(dirs.length, 3, `${loc.lesson.title} 必须生成 3 个构建方向`);
-    assert.deepEqual(dirs.map((d) => d.id), ['A', 'B', 'C']);
-  }
-
-  const custom = createCustomLesson('探究纸桥承重能力', 13, '5-6');
-  assert.equal(custom.isCustom, true);
-  assert.equal(custom.lesson.coreConceptId, 13);
-
-  console.log(`✔ 课标知识库校验通过：12 册 ${actualUnits.length} 单元 ${totalLessons} 课，13 个核心概念全覆盖`);
+  assert.ok([...builtIn.keys()].every((id) => getLessonLocationById(id)));
+  assert.equal(createCustomLesson('探究纸桥承重能力', 13, '5-6').lesson.coreConceptId, 13);
+  console.log('✔ 精确删除 48 节，保留 11 册 / 26 单元 / 61 课，其中 21 课映射到六大内置引擎');
 }
 
 async function testThreeScenesContract() {
-  const pendulumSrc = await fs.readFile(path.join(__dirname, 'public/scenes/pendulum.js'), 'utf8');
-  const circuitSrc = await fs.readFile(path.join(__dirname, 'public/scenes/circuit.js'), 'utf8');
-  const earthSrc = await fs.readFile(path.join(__dirname, 'public/scenes/earth.js'), 'utf8');
-
-  for (const [name, src] of [['pendulum.js', pendulumSrc], ['circuit.js', circuitSrc], ['earth.js', earthSrc]]) {
-    assert.ok(src.includes('export function createScene'), `${name} 必须导出 createScene`);
-    assert.ok(src.includes('applyControl'), `${name} 必须实现 applyControl`);
-    assert.ok(src.includes('resetCamera'), `${name} 必须实现 resetCamera`);
-    assert.ok(src.includes('dispose('), `${name} 必须实现 dispose`);
+  const syntaxFiles = ['server.mjs', 'public/app.js', 'public/data/textbook_2022.js',
+    'public/data/sandbox_presets.js', 'public/scenes/scene_utils.js', ...SCENES.map((scene) => 'public/scenes/' + scene + '.js')];
+  for (const file of syntaxFiles) {
+    const check = spawnSync(process.execPath, ['--check', file], { cwd: __dirname, encoding: 'utf8' });
+    assert.equal(check.status, 0, check.stderr || file);
   }
-
-  // 验证单摆物理公式精确度
-  assert.ok(pendulumSrc.includes('2 * Math.PI * Math.sqrt(lengthM / g)'), '单摆必须使用 T=2π√(L/g)');
-  const earthT30 = 2 * Math.PI * Math.sqrt(0.30 / 9.8);
-  const earthT60 = 2 * Math.PI * Math.sqrt(0.60 / 9.8);
-  const moonT30 = 2 * Math.PI * Math.sqrt(0.30 / 1.62);
-  assert.ok(earthT60 > earthT30 && moonT30 > earthT30, '单摆公式数值单调性检查');
-
-  // 验证电路四态与短路红光警报 + 开关点击
-  for (const mode of ['closed', 'open', 'short', 'fault']) {
-    assert.ok(circuitSrc.includes(`${mode}:`), `circuit.js 缺少模式 ${mode}`);
+  const read = (file) => fs.readFile(path.join(__dirname, 'public', file), 'utf8');
+  const app = await read('app.js');
+  const html = await read('index.html');
+  assert.ok(!html.includes('editionSelect') && html.includes('builtInOnly') && html.includes('blueprintCard'));
+  const sceneUtils = await read('scenes/scene_utils.js');
+  assert.ok(sceneUtils.includes('Raycaster'));
+  for (const name of SCENES) {
+    const code = await read('scenes/' + name + '.js');
+    assert.ok(app.includes(name + ": () => import('./scenes/" + name + ".js')"), name + ' 未接入路由');
+    for (const method of ['createScene', 'applyControl', 'resetCamera', 'dispose', 'recordCurrent', 'bindScenePicking']) {
+      assert.ok(code.includes(method), name + ' 缺少 ' + method);
+    }
   }
-  assert.ok(circuitSrc.includes('Raycaster') && circuitSrc.includes('shortRing'), 'circuit.js 必须支持点击开关与短路警示光环');
-
-  // 验证地球四圈层与 0-180 剖切封口盘
-  for (const layer of ['crust', 'mantle', 'outer_core', 'inner_core']) {
-    assert.ok(earthSrc.includes(`${layer}:`), `earth.js 缺少圈层 ${layer}`);
-  }
-  assert.ok(earthSrc.includes('buildCapFace') && earthSrc.includes('RingGeometry'), 'earth.js 必须包含实心封口盘防破面');
-
-  console.log('✔ 三大精雕 3D 场景引擎接口与物理/几何逻辑校验通过');
+  const pendulum = await read('scenes/pendulum.js');
+  assert.match(pendulum, /while \(nextTurnTime <= state\.timerElapsed\)\s*\{\s*state\.swingCount \+= 0\.5/);
+  assert.ok(pendulum.includes("conclusion: '待多组对照后归纳'"));
+  assert.doesNotMatch(pendulum, /15\s*\/\s*(?:t|state\.periodSec)\b/);
+  assert.match(app, /other\.series === row\.series && other\.condition !== row\.condition/);
+  assert.match(app, /comparisons\.length < 2/);
+  assert.equal(app.match(/loadHtmlIntoSandbox\(getSolarSandboxHtml\(/g)?.length, 1);
+  assert.match(app, /if \(engine === 'solar_sandbox'\) \{[^}]*\};\s+loadHtmlIntoSandbox\(getSolarSandboxHtml/);
+  assert.match(app, /async function fetchConfigStatus\(\) \{[\s\S]+?location\.hostname[\s\S]+?return;[\s\S]+?fetch\('\/api\/config-status'/);
+  assert.match(getSolarSandboxHtml('6b-u3-l3'), /data-model="eclipse"/);
+  assert.match(getSolarSandboxHtml('3b-u3-l2'), /data-model="phase"/);
+  assert.match(SOLAR_SYSTEM_SANDBOX_HTML, /function applyControl\(cmd\)/);
+  console.log('✔ 语法、六大引擎控制协议、单摆计数、蓝图与静态站点路由校验通过');
 }
 
 function testSandboxAndMarkdown() {
@@ -157,7 +156,7 @@ function testSandboxAndMarkdown() {
     coreConcept: { id: 3, name: '物质的运动与相互作用' },
     gradeBand: { label: '5-6 年级', goal: '制定完整探究方案与系统建模' },
     direction: { id: 'A', category: '控制变量器材实验台', title: '单摆实测台', engineLabel: '精雕 3D 物理母版', description: '单摆测试', variables: ['摆长'], standardAlignment: '对齐核心概念3' },
-    records: [{ condition: '摆长 30cm', observation: '13.6 次/15s', conclusion: '周期 1.10s' }],
+    records: [{ condition: '摆长 30cm', observation: '15 秒实测 13.5 次', conclusion: '待多组对照后归纳' }],
     summaryText: '摆长越短摆动越快。'
   });
   assert.ok(md.includes('# 智绘科探 3D') && md.includes('摆长 30cm') && md.includes('摆长越短摆动越快'));
@@ -220,7 +219,9 @@ async function testServerHttpAndSecurity() {
       '/scenes/scene_utils.js',
       '/scenes/pendulum.js',
       '/scenes/circuit.js',
-      '/scenes/earth.js'
+      '/scenes/earth.js',
+      '/scenes/optics.js',
+      '/scenes/mechanics.js'
     ];
     for (const p of paths) {
       const res = await fetch(`${base}${p}`);

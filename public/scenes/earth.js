@@ -4,6 +4,7 @@ import {
   setupStudioLighting,
   createEarthSurfaceTexture,
   createMantleTexture,
+  bindScenePicking,
   disposeSceneResources
 } from './scene_utils.js';
 
@@ -54,7 +55,7 @@ export function createScene(container, callbacks = {}) {
   const { scene, camera, renderer, controls, resetCamera, destroyResize } = createRendererAndControls(
     container,
     {
-      cameraPos: [3.6, 2.3, 6.2],
+      cameraPos: [-2.3, 1.8, 7.4],
       targetPos: [0, 0, 0],
       bgColor: 0x060b18,
       minDistance: 3.4,
@@ -62,7 +63,7 @@ export function createScene(container, callbacks = {}) {
       maxPolarAngle: Math.PI
     }
   );
-  setupStudioLighting(scene, {
+  const { keyLight } = setupStudioLighting(scene, {
     ambientIntensity: 0.65,
     hemiSky: 0xbae6fd,
     hemiGround: 0x1e293b,
@@ -70,6 +71,8 @@ export function createScene(container, callbacks = {}) {
     keyPos: [6, 5, 7],
     keyIntensity: 1.7
   });
+
+  keyLight.shadow.normalBias = 0.025;
 
   const state = {
     cutAngle: 95, // 0°–180°
@@ -144,7 +147,12 @@ export function createScene(container, callbacks = {}) {
     outer_core: new THREE.Mesh(new THREE.SphereGeometry(RADII.outer_core, 36, 26), materials.outer_core),
     inner_core: new THREE.Mesh(new THREE.SphereGeometry(RADII.inner_core, 32, 24), materials.inner_core)
   };
-  Object.values(shellMeshes).forEach((m) => earthGroup.add(m));
+  for (const [key, mesh] of Object.entries(shellMeshes)) {
+    mesh.userData.layerKey = key;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    earthGroup.add(mesh);
+  }
 
   // 剖切截面实心封口盘（两块半圆分层切面，彻底防止剖切破面）
   function buildCapFace() {
@@ -162,6 +170,8 @@ export function createScene(container, callbacks = {}) {
         ? new THREE.RingGeometry(item.rIn, item.rOut, 48, 1, -Math.PI / 2, Math.PI)
         : new THREE.CircleGeometry(item.rOut, 36, -Math.PI / 2, Math.PI);
       const mesh = new THREE.Mesh(geo, item.mat);
+      mesh.userData.layerKey = item.key;
+      mesh.receiveShadow = true;
       face.add(mesh);
       layerMeshes[item.key] = mesh;
     }
@@ -252,7 +262,7 @@ export function createScene(container, callbacks = {}) {
     if (typeof cmd.cutAngle === 'number' && !Number.isNaN(cmd.cutAngle)) {
       rebuildCutGeometry(cmd.cutAngle);
     }
-    if (cmd.highlightLayer && EARTH_LAYERS_INFO[cmd.highlightLayer]) {
+    if (Object.hasOwn(EARTH_LAYERS_INFO, cmd.highlightLayer)) {
       state.highlightLayer = cmd.highlightLayer;
       if (cmd.highlightLayer !== 'none' && cmd.highlightLayer !== 'crust' && state.cutAngle < 30 && typeof cmd.cutAngle !== 'number') {
         rebuildCutGeometry(95);
@@ -279,6 +289,13 @@ export function createScene(container, callbacks = {}) {
     };
   }
 
+  const unbindPicking = bindScenePicking(renderer.domElement, camera,
+    () => [earthGroup],
+    (mesh) => {
+      if (mesh.userData.layerKey) applyControl({ highlightLayer: mesh.userData.layerKey, autoRotate: false });
+    }
+  );
+  atmo.raycast = () => {};
   rebuildCutGeometry(state.cutAngle);
   emitState();
 
@@ -310,6 +327,8 @@ export function createScene(container, callbacks = {}) {
     dispose() {
       disposed = true;
       cancelAnimationFrame(rafId);
+      unbindPicking();
+      controls.dispose();
       destroyResize();
       disposeSceneResources(scene, renderer);
       container.innerHTML = '';

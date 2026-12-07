@@ -379,3 +379,64 @@ export function disposeSceneResources(scene, renderer) {
   });
   renderer.dispose();
 }
+
+// Keep orbit drags separate from clicks, and ignore meshes in hidden groups.
+export function bindScenePicking(canvas, camera, getTargets, onClick, dragTarget, onDrag) {
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let down;
+  function pick(event) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
+    raycaster.setFromCamera(pointer, camera);
+    return raycaster.intersectObjects(getTargets(), true).find(({ object }) => {
+      for (let node = object; node; node = node.parent) {
+        if (!node.visible) return false;
+      }
+      return true;
+    })?.object;
+  }
+  function start(event) {
+    if (event.button !== 0) return;
+    const hit = pick(event);
+    down = { id: event.pointerId, x: event.clientX, y: event.clientY, hit, moved: false };
+    if (hit && hit === dragTarget) {
+      down.startRay = raycaster.ray.clone();
+      canvas.setPointerCapture(event.pointerId);
+      event.stopImmediatePropagation();
+    }
+  }
+  function move(event) {
+    if (down?.id === event.pointerId && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) {
+      down.moved = true;
+    }
+    if (down?.hit && down.hit === dragTarget && down.moved) {
+      canvas.style.cursor = 'grabbing';
+      pick(event);
+      onDrag(raycaster.ray, down.startRay);
+      return;
+    }
+    const hit = pick(event);
+    canvas.style.cursor = hit ? (hit === dragTarget ? 'grab' : 'pointer') : '';
+  }
+  function end(event) {
+    if (down?.id === event.pointerId && down.hit && !down.moved && event.type === 'pointerup') {
+      onClick(down.hit, event);
+    }
+    down = undefined;
+    move(event);
+  }
+  function leave() { canvas.style.cursor = ''; }
+  canvas.addEventListener('pointerdown', start, true);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('pointerleave', leave);
+  return () => {
+    canvas.removeEventListener('pointerdown', start, true);
+    canvas.removeEventListener('pointermove', move);
+    canvas.removeEventListener('pointerup', end);
+    canvas.removeEventListener('pointercancel', end);
+    canvas.removeEventListener('pointerleave', leave);
+  };
+}

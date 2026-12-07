@@ -480,13 +480,13 @@ button, input, select, textarea {
 }
 
 .lesson-tag.sculpted {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #d1fae5;
+  color: #065f46;
 }
 
-.lesson-tag.solar {
-  background: #ede9fe;
-  color: #5b21b6;
+.lesson-tag.ai {
+  background: #dbeafe;
+  color: #1e40af;
 }
 
 .lesson-card-desc {
@@ -903,7 +903,6 @@ button, input, select, textarea {
   font-size: 12.5px;
   color: #0f172a;
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12);
-  pointer-events: auto;
   max-width: 320px;
 }
 
@@ -1400,6 +1399,79 @@ button, input, select, textarea {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.edition-label {
+  color: var(--primary);
+  font-weight: 750;
+}
+
+.field-group > .built-in-filter, .scene-range {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.built-in-filter input { accent-color: var(--primary); }
+
+.dir-blueprint {
+  color: var(--text-muted);
+  background: var(--surface-soft);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.dir-blueprint p { margin: 3px 0; }
+.dir-blueprint strong { color: var(--accent); }
+
+.blueprint-card {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: clamp(12px, 4vw, 30px);
+  color: var(--text);
+  background: linear-gradient(140deg, #eef6ff, #e4f3ef);
+}
+
+.blueprint-card > div {
+  width: min(100%, 570px);
+  padding: clamp(14px, 3vw, 28px);
+  background: var(--surface);
+  border: 1px solid #b9d6df;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  line-height: 1.6;
+}
+
+.blueprint-card h3 { margin: 0 0 12px; }
+.blueprint-card p { margin: 8px 0; }
+.blueprint-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.scene-range input { width: 104px; }
+.summary-hint { margin: 8px 0; color: var(--warn); font-size: 13px; }
+.summary-hint:empty { display: none; }
+.summary-content { white-space: pre-line; }
+
+@media (max-width: 1400px) {
+  .topbar { gap: 8px; padding: 7px 12px; }
+  .wizard-nav { gap: 3px; padding: 3px 5px; }
+  .step-pill, .tool-btn { gap: 4px; padding: 6px 8px; white-space: nowrap; }
+  .topbar-actions { gap: 5px; flex-wrap: nowrap; }
+  .brand-text p { white-space: nowrap; }
+}
+
+@media (max-width: 1366px) {
+  .brand-text p { display: none; }
+}
+
+@media (max-width: 760px) {
+  .topbar { flex-wrap: wrap; }
+  .topbar-actions { flex-wrap: wrap; }
+  .wizard-nav { order: 3; width: 100%; justify-content: center; }
 }
 
 @media (max-width: 1120px) {

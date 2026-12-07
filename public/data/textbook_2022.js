@@ -42,101 +42,9 @@ export const GRADE_BANDS = {
   }
 };
 
-export const TEXTBOOK_EDITIONS = [
-  { id: 'jk', name: '教科版（默认·2022新课标）', shortName: '教科版', note: '完整映射 1–6 年级上下 12 册 35 单元课文' },
-  { id: 'sj', name: '苏教版小学科学（课标对照）', shortName: '苏教版', note: '按 2022 课标主题自动映射同课题实验模块' },
-  { id: 'rjej', name: '人教鄂教版小学科学（课标对照）', shortName: '人教鄂教版', note: '按 2022 课标概念对齐同主题教具与探究目标' },
-  { id: 'std2022', name: '通用 2022 版新课标主题目录', shortName: '通用2022课标', note: '以 13 个学科核心概念为主线的通用教研视图' }
-];
+export const TEXTBOOK_EDITION = { id: 'jk', name: '教科版 · 2022 新课标实验课精选', shortName: '教科版' };
 
 export const TEXTBOOK_VOLUMES = [
-  {
-    id: '1a',
-    grade: 1,
-    semester: '上册',
-    label: '一年级上',
-    gradeBand: '1-2',
-    units: [
-      {
-        id: '1a-u1',
-        title: '第一单元 周围的植物',
-        lessons: [
-          {
-            id: '1a-u1-l1',
-            title: '我们知道的植物',
-            coreConceptId: 5,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '初步识别常见植物的根、茎、叶等外部特征，分辨真植物与塑料假花。',
-            pedagogyTip: '低学段观察课应先带学生触摸、闻气味观察真实盆栽，3D 模型仅作局部结构放大对照。',
-            keyVariables: ['植物部位放大', '叶片形状对比']
-          },
-          {
-            id: '1a-u1-l2',
-            title: '观察一棵植物',
-            coreConceptId: 5,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '有序观察并绘制一棵完整植物的结构，建立初步的整体与局部概念。',
-            pedagogyTip: '建议课堂保留实物观察记录单，3D 模型用于旋转展示根系和茎叶连接方式。',
-            keyVariables: ['视角旋转', '根茎叶高亮']
-          },
-          {
-            id: '1a-u1-l3',
-            title: '这是谁的叶',
-            coreConceptId: 5,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '比较不同植物叶片的形状、边缘和叶脉特征并进行匹配。',
-            pedagogyTip: '先让学生分组摸真树叶再对照 3D 叶片模型辨识叶脉与叶缘差异。',
-            keyVariables: ['叶片切换', '叶脉特征标注']
-          }
-        ]
-      },
-      {
-        id: '1a-u2',
-        title: '第二单元 我们自己',
-        lessons: [
-          {
-            id: '1a-u2-l1',
-            title: '观察我们的身体',
-            coreConceptId: 5,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '认识人体头、颈、躯干、四肢的外部结构与左右对称特点。',
-            pedagogyTip: '结合学生自身指认和互助观察，3D 仅用于展示对称轴与身体基本分区。',
-            keyVariables: ['对称轴显示', '身体分区高亮']
-          },
-          {
-            id: '1a-u2-l2',
-            title: '通过感官来发现',
-            coreConceptId: 6,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '体验眼、耳、鼻、舌、皮肤等感觉器官收集周围信息的作用。',
-            pedagogyTip: '优先组织盲盒摸物、闻气味等真实感官活动，3D 模型辅助说明五官协同工作。',
-            keyVariables: ['感官切换', '刺激信号路径']
-          },
-          {
-            id: '1a-u2-l3',
-            title: '气味告诉我们',
-            coreConceptId: 6,
-            crossConcept: '稳定与变化',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '用扇闻法分辨常见安全物体的气味，养成安全实验习惯。',
-            pedagogyTip: '课堂重在示范规范“扇闻”动作与安全意识，避免直接用屏幕替代嗅觉体验。',
-            keyVariables: ['扇闻动作示范', '气味粒子扩散']
-          }
-        ]
-      }
-    ]
-  },
   {
     id: '1b',
     grade: 1,
@@ -149,76 +57,17 @@ export const TEXTBOOK_VOLUMES = [
         title: '第一单元 身边的物体',
         lessons: [
           {
-            id: '1b-u1-l1',
-            title: '发现物体的特征',
-            coreConceptId: 1,
-            crossConcept: '结构与功能',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '从颜色、形状、轻重、粗糙程度等维度描述身边常见物体。',
-            pedagogyTip: '结合积木、乒乓球、橡皮等实物分组观察，利用 3D 展示各向视角与轻重比对。',
-            keyVariables: ['物体切换', '属性标签']
-          },
-          {
             id: '1b-u1-l2',
             title: '谁轻谁重',
             coreConceptId: 1,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['托盘天平', '同体积不同材质的积木', '砝码'],
+            interactionBlueprint: '拖积木到左盘并逐个向右盘加砝码，观察指针偏向和恢复平衡时的读数。',
             summary: '经历“猜一猜—掂一掂—称一称”的过程，体会简易天平测量的客观性。',
             pedagogyTip: '先让学生动手掂一掂，再用 3D 简易天平演示大小相同但材质不同物体的轻重对比。',
             keyVariables: ['左侧物体', '右侧回形针数量']
-          },
-          {
-            id: '1b-u1-l3',
-            title: '认识物体的形状',
-            coreConceptId: 1,
-            crossConcept: '结构与功能',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '比较正方体、球体、圆柱体在盒子里的平铺方式与空间利用差异。',
-            pedagogyTip: '可用 3D 立体装箱模型让学生直观看到为何正方体比球体更易紧密排满。',
-            keyVariables: ['几何体切换', '装箱排列动画']
-          }
-        ]
-      },
-      {
-        id: '1b-u2',
-        title: '第二单元 常见的动物',
-        lessons: [
-          {
-            id: '1b-u2-l1',
-            title: '我们周围的动物',
-            coreConceptId: 5,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '在校园或周边寻找并记录常见动物名称与栖息环境。',
-            pedagogyTip: '本课重在户外真实寻访和爱护小生命，3D 仅用于课堂复盘动物外部轮廓。',
-            keyVariables: ['动物标本切换', '外形特征标签']
-          },
-          {
-            id: '1b-u2-l2',
-            title: '观察一种动物',
-            coreConceptId: 5,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '有序观察蜗牛的壳、触角、腹足及其对外界刺激的反应。',
-            pedagogyTip: '真蜗牛观察最关键，3D 可辅助放大无法用肉眼看清的腹足波浪运动。',
-            keyVariables: ['部位放大', '运动速度']
-          },
-          {
-            id: '1b-u2-l3',
-            title: '给动物建个“家”',
-            coreConceptId: 7,
-            crossConcept: '系统与模型',
-            lessonType: '工程设计类',
-            presetEngine: 'ai_sandbox',
-            summary: '根据蜗牛或小鱼的生活习性设计包含空气、食物、湿度的栖息环境。',
-            pedagogyTip: '先在 3D 生态缸搭建要素并检查是否缺失，再到班级饲养角动手布置。',
-            keyVariables: ['湿度/水体', '食物与遮蔽物']
           }
         ]
       }
@@ -236,76 +85,17 @@ export const TEXTBOOK_VOLUMES = [
         title: '第一单元 我们的地球家园',
         lessons: [
           {
-            id: '2a-u1-l1',
-            title: '地球家园中有什么',
-            coreConceptId: 10,
-            crossConcept: '系统与模型',
-            lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
-            summary: '梳理地球家园上的土壤、岩石、水、植物、动物与人类活动要素。',
-            pedagogyTip: '通过 3D 微缩家园沙盘建立“自然界是一个相互联系的家园”的整体印象。',
-            keyVariables: ['要素图层开关', '全景旋转']
-          },
-          {
-            id: '2a-u1-l2',
-            title: '土壤——动植物的乐园',
-            coreConceptId: 7,
-            crossConcept: '系统与模型',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '观察校园土壤表面与内部的小动物、落叶及植物根系。',
-            pedagogyTip: '实地挖取观察务必提醒不伤害小动物并放回原处，3D 剖面辅助展示地下分层。',
-            keyVariables: ['土壤剖面深度', '生物标注']
-          },
-          {
             id: '2a-u1-l3',
             title: '太阳的位置和方向',
             coreConceptId: 9,
             crossConcept: '稳定与变化',
             lessonType: '3D模型类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['太阳位置灯', '指南针', '立杆', '方位地垫'],
+            interactionBlueprint: '拖时间滑块，读指南针并记录太阳方位与立杆影子方位，比较上午、中午和下午。',
             summary: '关联清晨、中午、傍晚太阳在天空中的方位变化与东升西落规律。',
             pedagogyTip: '结合校园操场实测方向，再用 3D 天穹太阳轨迹滑块直观演示全天位置变化。',
             keyVariables: ['时刻滑块(早/中/晚)', '影子方向显示']
-          }
-        ]
-      },
-      {
-        id: '2a-u2',
-        title: '第二单元 材料',
-        lessons: [
-          {
-            id: '2a-u2-l1',
-            title: '我们生活的世界',
-            coreConceptId: 1,
-            crossConcept: '物质与能量',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '区分自然世界与人工世界，并按木头、金属、塑料、陶瓷等材料给物品分类。',
-            pedagogyTip: '课堂结合实物分类篮，3D 教具用于高光放大展示不同材质的表面纹理与反光特性。',
-            keyVariables: ['材质分类切换', '表面纹理放大']
-          },
-          {
-            id: '2a-u2-l2',
-            title: '不同材料的餐具',
-            coreConceptId: 1,
-            crossConcept: '结构与功能',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '对比金属、木头、塑料、陶瓷四种材质餐具的导热性、反光性、硬度和易碎性。',
-            pedagogyTip: '实物安全触碰后，在 3D 展示厅切换同款勺碗的不同材料参数对比。',
-            keyVariables: ['餐具材质切换', '抗摔/导热对比']
-          },
-          {
-            id: '2a-u2-l3',
-            title: '神奇的纸',
-            coreConceptId: 12,
-            crossConcept: '结构与功能',
-            lessonType: '工程设计类',
-            presetEngine: 'ai_sandbox',
-            summary: '将普通白纸折叠成瓦楞状，体验结构改变带来的承重和隔热能力提升。',
-            pedagogyTip: '学生亲手折瓦楞纸承重，3D 受力形变演示直观揭示波浪结构分散压力的原因。',
-            keyVariables: ['纸张形态(平板/瓦楞)', '重物荷载']
           }
         ]
       }
@@ -329,6 +119,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['条形磁铁', '铁钉', '铜片', '铝片', '塑料片'],
+            interactionBlueprint: '将各样品拖到磁铁同一距离并松手，记录样品是否被吸附。',
             summary: '测试磁铁对铁、钴、镍类物体与木头、塑料、铜、铝等物体的吸引情况。',
             pedagogyTip: '先让学生预测再手持磁铁逐个检验，3D 可辅助模拟隔空吸引与非铁磁性对照。',
             keyVariables: ['测试物体切换', '磁铁距离']
@@ -340,6 +132,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['条形磁铁', '回形针', '毫米刻度尺'],
+            interactionBlueprint: '把回形针拖到磁铁中央、两端对应刻度，记录各位置能吸附的数量。',
             summary: '发现条形磁铁两端磁性最强、中间最弱，识别 N 极与 S 极。',
             pedagogyTip: '结合回形针排队实验，用 3D 磁感线与吸力柱状图把看不见的磁力强弱可视化。',
             keyVariables: ['磁铁位置', '回形针吸附量']
@@ -351,48 +145,11 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['两块标注 N/S 的磁铁', '低摩擦导轨', '间距尺'],
+            interactionBlueprint: '翻转一块磁铁改变相向磁极，再释放导轨滑块，观察靠拢或分离。',
             summary: '探究同极相斥、异极相吸的规律并应用到磁悬浮小车概念中。',
             pedagogyTip: '用两根真实磁铁体验“推开”和“吸住”的手感，再用 3D 演示悬停力场方向。',
             keyVariables: ['左磁极朝向', '右磁极朝向']
-          }
-        ]
-      },
-      {
-        id: '2b-u2',
-        title: '第二单元 我们自己',
-        lessons: [
-          {
-            id: '2b-u2-l1',
-            title: '观察我们的身体',
-            coreConceptId: 5,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '进一步感知皮肤下的骨骼、关节、肌肉以及胸腔呼吸起伏。',
-            pedagogyTip: '摸一摸自己的肋骨和关节后，借助 3D 半透明透视层定位内部主要骨骼与肌肉。',
-            keyVariables: ['透视层级(皮肤/骨骼)', '关节活动']
-          },
-          {
-            id: '2b-u2-l2',
-            title: '测试反应快慢',
-            coreConceptId: 6,
-            crossConcept: '稳定与变化',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '通过抓尺子游戏体会眼、脑、手协同配合与反复练习对反应速度的影响。',
-            pedagogyTip: '双人抓尺子实操为主，3D 演示神经信号从视觉传到手指的毫秒级路径。',
-            keyVariables: ['抓尺测试次数', '信号传导路径']
-          },
-          {
-            id: '2b-u2-l3',
-            title: '身体的“时间胶囊”',
-            coreConceptId: 8,
-            crossConcept: '稳定与变化',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '对比婴儿到成年阶段身高、体重变化，感受生命的持续成长。',
-            pedagogyTip: '结合学生成长照片制作时间胶囊，3D 身高成长轴辅助对比不同年龄比例变化。',
-            keyVariables: ['年龄滑块', '生长曲线展示']
           }
         ]
       }
@@ -416,6 +173,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['两只浅盘', '量筒', '风扇', '温度计'],
+            interactionBlueprint: '向浅盘倒等量水，只给一盘吹风，拖动模拟时间读两盘剩余水量。',
             summary: '通过加盖与不加盖烧杯对比实验，理解水蒸发的现象及影响蒸发快慢的因素。',
             pedagogyTip: '控制风速、温度或表面积单一变量实测，3D 微观水分子逃逸动画解释看不见的水蒸气。',
             keyVariables: ['温度高低', '是否加盖/通风']
@@ -427,6 +186,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['烧杯', '水', '加热台', '温度计', '秒表'],
+            interactionBlueprint: '开启加热并逐段读温度，记录气泡出现的位置与沸腾后温度的变化。',
             summary: '安全使用酒精灯与温度计加热水至 100°C，观察气泡变化与白气现象。',
             pedagogyTip: '强调酒精灯熄灭规范，3D 可模拟不同加热时间的水温曲线与气泡由下而上变大的过程。',
             keyVariables: ['加热功率', '温度计读数']
@@ -438,6 +199,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['电子秤', '烧杯', '搅拌棒', '定量食盐', '定量小苏打'],
+            interactionBlueprint: '向等量等温的水里逐份加入一种固体并搅拌，记录杯底初次出现未溶固体前的加入量。',
             summary: '在等量水中分别一份一份加入食盐和小苏打，对比不同物质的溶解度。',
             pedagogyTip: '引导学生严控水量和每份加药匙数，3D 展示饱和状态下溶质微粒不再分散的画面。',
             keyVariables: ['溶质种类(盐/小苏打)', '加入份数']
@@ -455,6 +218,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['透明水槽', '透明杯', '纸团'],
+            interactionBlueprint: '把纸团放入杯底，分别竖直和倾斜压杯入水，观察气泡及纸团干湿。',
             summary: '倒扣带纸团塑料杯入水并扎孔，实证看不见的空气确实占据空间。',
             pedagogyTip: '学生亲手压杯入水感受浮力后，3D 剖面清晰呈现杯底空气柱把水面压住的动态边界。',
             keyVariables: ['压入深度', '杯底小孔开关']
@@ -466,6 +231,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['带堵帽的注射器', '活塞', '体积刻度'],
+            interactionBlueprint: '封住出口并推拉活塞，读取空气体积，松手观察活塞回弹。',
             summary: '堵住注射器管口推拉活塞，对比空气与水在被压缩与拉伸时的明显差异。',
             pedagogyTip: '3D 注射器同步联动内部空气微粒间距变化，解释空气容易被压缩而水几乎不可压缩。',
             keyVariables: ['介质(空气/水)', '活塞推拉位置']
@@ -477,6 +244,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['套气球的空瓶', '冷热水槽', '温度计'],
+            interactionBlueprint: '把同一只空瓶依次放到冷热水槽，观察并记录气球体积。',
             summary: '观察“热气球”塑料袋上升及纸蛇旋转实验，认识热空气上升、冷空气补充的对流原理。',
             pedagogyTip: '注意用火安全，3D 对流热力粒子箭头可直观呈现海陆风和室内冷暖气流循环。',
             keyVariables: ['热源温度', '气流粒子显示']
@@ -488,37 +257,17 @@ export const TEXTBOOK_VOLUMES = [
         title: '第三单元 天气',
         lessons: [
           {
-            id: '3a-u3-l1',
-            title: '我们关心天气',
-            coreConceptId: 10,
-            crossConcept: '系统与模型',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '识别气温、降水量、风向、风速与云量等构成天气的核心气象要素。',
-            pedagogyTip: '配合连续一周的校园气象台记录，3D 用于直观演示各气象要素如何共同构成天气系统。',
-            keyVariables: ['天气类型切换', '云量与风速']
-          },
-          {
             id: '3a-u3-l2',
             title: '测量气温',
             coreConceptId: 10,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['百叶箱', '温度计', '计时器', '模拟气象站'],
+            interactionBlueprint: '拖温度计到通风阴凉点并等待示数稳定，再和阳光直晒位置对比读数。',
             summary: '学习百叶箱阴凉通风处读数规范与气温计“平视液柱顶端”的精确读数法。',
             pedagogyTip: '3D 气温计可放大零上零下刻度并交互检查平视、俯视、仰视产生的读数误差。',
             keyVariables: ['环境气温', '观测视角校验']
-          },
-          {
-            id: '3a-u3-l3',
-            title: '观测风',
-            coreConceptId: 10,
-            crossConcept: '结构与功能',
-            lessonType: '工程设计类',
-            presetEngine: 'ai_sandbox',
-            summary: '自制简易风向标与风旗，理解风向是指“风吹来的方向”。',
-            pedagogyTip: '户外测风向后，在 3D 场景中转动来风方向，检验风向标箭头为何总是指向来风处。',
-            keyVariables: ['来风方位角', '风力等级(0-12)']
           }
         ]
       }
@@ -542,6 +291,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '系统与模型',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['方格场地', '坐标标尺', '参照标志', '小车'],
+            interactionBlueprint: '拖小车并切换参照标志，读小车相对两处参照物的方向和距离。',
             summary: '用方向和距离两个要素准确描述物体相对于参照物的位置变化。',
             pedagogyTip: '通过 3D 校园坐标系拖动参照物与运动小车，理解“运动是相对的”。',
             keyVariables: ['参照物选择', '方向与距离显示']
@@ -553,6 +304,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['直轨', '弧形轨道', '滚珠', '轨迹显示板'],
+            interactionBlueprint: '依次释放同一颗滚珠并打开轨迹记录，转动视角比较直线与曲线轨迹。',
             summary: '用直线轨道与弯曲轨道对比小球滚动轨迹，并观察小球冲出桌面后的曲线轨迹。',
             pedagogyTip: '结合桌面击球实验，3D 轨迹拖尾线帮助学生完整追踪抛物线落点。',
             keyVariables: ['轨道类型', '推球初速度']
@@ -563,49 +316,12 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'mechanics',
+            equipmentList: ['小车', '等长赛道', '起终线', '秒表'],
+            interactionBlueprint: '在同一赛道给小车设置不同牵引力，点开始计时并比较到达同一终点的时间。',
             summary: '在等长轨道上释放不同坡度或材质的小球，用秒表测量耗时比较速度大小。',
             pedagogyTip: '落实单一变量控制：相同轨道长度下对比时间越短运动越快。',
             keyVariables: ['斜面坡度', '赛跑秒表计时']
-          }
-        ]
-      },
-      {
-        id: '3b-u2',
-        title: '第二单元 动物的一生',
-        lessons: [
-          {
-            id: '3b-u2-l1',
-            title: '迎接蚕宝宝的到来',
-            coreConceptId: 8,
-            crossConcept: '稳定与变化',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '观察蚕卵的大小、颜色变化及孵化条件，开始长期饲养与观察日记。',
-            pedagogyTip: '本课以真实自然观察为主，建议仅做生命周期 3D 辅助模型，绝不以虚拟动画替代学生亲手养蚕观察。',
-            keyVariables: ['温度湿度条件', '蚕卵发育阶段']
-          },
-          {
-            id: '3b-u2-l2',
-            title: '蚕长大了',
-            coreConceptId: 8,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '观察蚕幼虫期蜕皮、进食桑叶及胸足腹足与气门等精细结构。',
-            pedagogyTip: '本课以真实自然观察为主，建议仅做生命周期 3D 辅助模型，3D 局部放大帮助辨认气门与假足。',
-            keyVariables: ['龄期切换(1-5龄)', '气门/足部高亮']
-          },
-          {
-            id: '3b-u2-l3',
-            title: '蚕的一生',
-            coreConceptId: 8,
-            crossConcept: '稳定与变化',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '梳理蚕“卵—幼虫—蛹—成虫”四个完全变态发育阶段与生命周期规律。',
-            pedagogyTip: '本课以真实自然观察为主，建议仅做生命周期 3D 辅助模型，串联学生数周记录的养蚕日记。',
-            keyVariables: ['生命周期时间轴', '四阶段对比']
           }
         ]
       },
@@ -619,7 +335,9 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 9,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'optics',
+            equipmentList: ['模拟太阳', '大号立杆', '方位网格', '刻度尺'],
+            interactionBlueprint: '调节太阳高度角和方位角，观察影子的方向与长度，记录两组数据。',
             summary: '制作简易日晷并记录一天中阳光下小棒影子长短与方向的变化规律。',
             pedagogyTip: '先在晴天操场完成实测记录，再用 3D 日晷模型验证一天中影长“长—短—长”变化。',
             keyVariables: ['太阳高度角/时刻', '日晷阴影轨迹']
@@ -630,21 +348,12 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 9,
             crossConcept: '稳定与变化',
             lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'solar_sandbox',
+            equipmentList: ['太阳光源', '地球模型', '可调位置的月球球体'],
+            interactionBlueprint: '转动月球的轨道位置，查看地面观察窗中的受光月面并记录形状。',
             summary: '模拟月球绕地球公转时被太阳照亮部分的变化，理解农历一个月内月相盈亏。',
             pedagogyTip: '学生在教室“黑屋手电筒”模拟基础上，利用 3D 地球视角切换直观解开月相成因。',
             keyVariables: ['农历日期(初一-三十)', '太空/地球双视角']
-          },
-          {
-            id: '3b-u3-l3',
-            title: '地球——水的星球',
-            coreConceptId: 10,
-            crossConcept: '系统与模型',
-            lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
-            summary: '通过数方格对比地球表面约 71% 为海洋、29% 为陆地，增强珍惜淡水意识。',
-            pedagogyTip: '旋转 3D 地球模型配合水陆面积网格统计，让学生直观建立“蓝色水球”印象。',
-            keyVariables: ['经纬网格叠加', '海陆占比统计']
           }
         ]
       }
@@ -668,6 +377,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['鼓面', '鼓槌', '纸屑', '振动放大示波窗'],
+            interactionBlueprint: '点击敲鼓并拖动阻尼片压住鼓面，比较纸屑跳动、振动和声音的变化。',
             summary: '通过拨动钢尺、橡皮筋和敲击音叉碰乒乓球，实证声音是由物体振动产生的。',
             pedagogyTip: '亲手触摸喉咙与音叉振动后，用 3D 慢动作放大微小振动与空气声波疏密传递。',
             keyVariables: ['物体类型(音叉/钢尺)', '振动频率放慢倍数']
@@ -679,6 +390,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['固定橡皮筋', '刻度板', '振幅显示窗'],
+            interactionBlueprint: '改变拨动幅度并释放同一根橡皮筋，比较声强和振幅。',
             summary: '改变拨动钢尺或敲击鼓面的力度，探究音量大小与振动幅度的正比关系。',
             pedagogyTip: '控制拨动伸出长度不变，仅改变用力大小，3D 同步显示振幅高度与分贝波形。',
             keyVariables: ['拨动力度(轻/中/重)', '振幅可视化']
@@ -690,6 +403,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['钢尺', '桌边夹具', '长度刻度', '频率计'],
+            interactionBlueprint: '移动夹具改变钢尺伸出长度，拨动同一钢尺并比较振动频率和音高。',
             summary: '改变钢尺伸出桌面的长度或铝片琴长短，探究音高与物体振动快慢的关系。',
             pedagogyTip: '重点区分“声音强弱(振幅)”与“声音高低(频率)”两个极易混淆的概念。',
             keyVariables: ['钢尺伸出长度', '振动频率波形']
@@ -707,20 +422,11 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '系统与模型',
             lessonType: '3D模型类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['透明胸腔模型', '气管', '双气囊', '膈膜拉柄'],
+            interactionBlueprint: '上下拖动膈膜拉柄，跟踪胸腔体积和双肺气囊的同步变化。',
             summary: '观察吸气和呼气时胸廓、膈肌与肺的协同运动，制作模拟肺呼吸装置。',
             pedagogyTip: '先让学生按住肋骨深呼吸体验，再用 3D 胸腔剖面联动下拉膈肌演示气压变化。',
             keyVariables: ['呼吸状态(吸气/呼气)', '膈肌位移幅度']
-          },
-          {
-            id: '4a-u2-l2',
-            title: '呼吸与健康生活',
-            coreConceptId: 6,
-            crossConcept: '稳定与变化',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '测定安静与跳动一分钟后的呼吸次数变化，理解运动增加氧气需求量。',
-            pedagogyTip: '组织课堂原地高抬腿实测脉搏和呼吸次数，3D 模型辅助显示肺泡气体交换速度变化。',
-            keyVariables: ['运动状态(安静/快跑)', '每分钟呼吸频率']
           },
           {
             id: '4a-u2-l3',
@@ -729,6 +435,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '系统与模型',
             lessonType: '3D模型类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['消化道剖面模型', '食团', '路径指示器'],
+            interactionBlueprint: '拖食团经过口腔、食管、胃和小肠，点击各处观察食团在该段发生的变化。',
             summary: '认识口腔、食道、胃、小肠、大肠各消化器官的位置及食物在体内的消化路径。',
             pedagogyTip: '3D 人体消化系统透视可让食物颗粒沿器官逐段行进并弹出蠕动与吸收原理。',
             keyVariables: ['食物追踪进度', '消化器官高亮']
@@ -745,7 +453,9 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'mechanics',
+            equipmentList: ['小车', '牵引装置', '刻度赛道', '秒表'],
+            interactionBlueprint: '给同一辆小车施加不同牵引力，按下发车并比较走完同样距离的时间。',
             summary: '用垫圈重力拉动小车，探究拉力大小与小车运动快慢之间的关系。',
             pedagogyTip: '控制小车自重与桌面不变，逐个增加垫圈实测到达终点的时间。',
             keyVariables: ['垫圈数量(拉力)', '终点计时']
@@ -756,7 +466,9 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'mechanics',
+            equipmentList: ['小车', '光滑木板', '粗糙毛巾', '测力计'],
+            interactionBlueprint: '在两种材质上为同一小车设置相同牵引力，比较运动状态和计时读数。',
             summary: '使用弹簧测力计拉动木块，比较滑动摩擦与滚动摩擦以及不同接触面粗糙度。',
             pedagogyTip: '确保水平匀速拉动测力计，3D 场景可切出滚木与砂纸接触面对比测力计读数。',
             keyVariables: ['接触面(光滑/砂纸/滚轮)', '载重质量']
@@ -768,6 +480,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '工程设计与物化',
             lessonType: '工程设计类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['车架', '轮轴', '车轮', '气球动力件', '试车轨道'],
+            interactionBlueprint: '拖装零件并试跑，更换一种轮径或动力件后比较行驶距离和方向稳定性。',
             summary: '经历明确任务、画设计图、选动力方案、测试与改进动力小车的工程实践。',
             pedagogyTip: '支持先在 3D 装配气球反冲或橡皮筋动力，再对照图纸实体制作并赛道实测。',
             keyVariables: ['动力类型(气球/橡皮筋)', '车身轻量化']
@@ -784,45 +498,6 @@ export const TEXTBOOK_VOLUMES = [
     gradeBand: '3-4',
     units: [
       {
-        id: '4b-u1',
-        title: '第一单元 植物的生长变化',
-        lessons: [
-          {
-            id: '4b-u1-l1',
-            title: '种子里孕育着新生命',
-            coreConceptId: 8,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '解剖浸泡后的蚕豆种子，观察种皮、子叶、胚芽和胚根的内部结构。',
-            pedagogyTip: '实物解剖蚕豆后，3D 爆炸拆解结构图可清晰对照胚芽如何长成茎叶、胚根长成根。',
-            keyVariables: ['结构爆炸拆解', '胚器官高亮']
-          },
-          {
-            id: '4b-u1-l2',
-            title: '茎和叶',
-            coreConceptId: 5,
-            crossConcept: '结构与功能',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '通过红墨水浸泡凤仙花茎及套塑料袋实验，实证茎的运输作用和叶的蒸腾作用。',
-            pedagogyTip: '结合切开红茎实物观察，3D 剖面导管粒子流直观展现水分自下而上输运过程。',
-            keyVariables: ['光照强度', '水分导管流向']
-          },
-          {
-            id: '4b-u1-l3',
-            title: '凤仙花开花了',
-            coreConceptId: 8,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '解剖完全花结构（萼片、花瓣、雄蕊、雌蕊），认识传粉与果实形成。',
-            pedagogyTip: '实体花朵解剖搭配 3D 授粉动态路径演示，清晰呈现花粉如何到达胚珠。',
-            keyVariables: ['花器官剥离层级', '传粉路径动画']
-          }
-        ]
-      },
-      {
         id: '4b-u2',
         title: '第二单元 电路',
         lessons: [
@@ -833,6 +508,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'circuit',
+            equipmentList: ['干电池', '小灯泡', '导线', '单刀开关'],
+            interactionBlueprint: '点击单刀开关并查看灯泡两端和电池的连接，观察灯是否点亮。',
             summary: '观察小灯泡两个连接点与玻璃泡内部灯丝，探究电流形成闭合回路才发光以及短路的危害。',
             pedagogyTip: '严禁课堂用真实电池故意长时间短路，利用 3D 精雕电路安全演示短路红光警报与断开/通路对比。',
             keyVariables: ['电路模式(通路/断开/短路)', '电池节数']
@@ -844,6 +521,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '系统与模型',
             lessonType: '器材实验类',
             presetEngine: 'circuit',
+            equipmentList: ['电池盒', '开关', '灯座', '导线'],
+            interactionBlueprint: '分别切换单刀开关和电池节数，观察闭合状态、电子流和灯泡亮度。',
             summary: '组装包含电池盒、开关、灯座和小灯泡的规范电路，用开关控制电流通断。',
             pedagogyTip: '直接操控 3D 单刀开关的抬起与闭合，观察流动电子粒子如何随开关瞬时启动与停止。',
             keyVariables: ['3D开关通断', '电池节数(1节/2节)', '电子流显示']
@@ -855,6 +534,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '系统与模型',
             lessonType: '器材实验类',
             presetEngine: 'circuit',
+            equipmentList: ['干电池', '单刀开关', '导线', '可切换故障的灯座'],
+            interactionBlueprint: '在灯不亮时逐步点击开关与灯座检查接点，修复后对比前后现象。',
             summary: '排查灯丝断、接触不良、电池没电等故障原因，学会使用电路检测器有序排故。',
             pedagogyTip: '切换到 3D 电路“连接点故障”或“短路”状态，让学生观察故障现象并提出排故策略。',
             keyVariables: ['故障模式切换', '接点检查']
@@ -865,7 +546,9 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 1,
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'circuit',
+            equipmentList: ['干电池', '小灯泡', '测试夹', '铜钥匙', '铁钉', '橡皮', '塑料尺', '铅笔芯'],
+            interactionBlueprint: '把五种样品依次接到测试夹，保持电源与开关不变，记录灯泡和电子流状态。',
             summary: '检测铜钥匙、塑料尺、橡皮、石墨铅笔芯等物体是否容易导电。',
             pedagogyTip: '严格强调绝不用家用 220V 插座测试，仅使用 1.5V 干电池与 3D 虚拟检测台对比。',
             keyVariables: ['待测材料切换', '检测电路导通状态']
@@ -877,34 +560,14 @@ export const TEXTBOOK_VOLUMES = [
         title: '第三单元 岩石与土壤',
         lessons: [
           {
-            id: '4b-u3-l1',
-            title: '岩石与土壤的故事',
-            coreConceptId: 10,
-            crossConcept: '稳定与变化',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '了解岩石记录地球演化历史，土壤经历漫长风化形成的过程。',
-            pedagogyTip: '实物标本观察结合 3D 地层时间剖面展示岩石风化演变为土壤的漫长历程。',
-            keyVariables: ['风化时间轴', '地层剖面']
-          },
-          {
-            id: '4b-u3-l2',
-            title: '认识几种常见的岩石',
-            coreConceptId: 10,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '用放大镜、小刀和铜钥匙刻划比较花岗岩、砂岩、大理岩的纹理、颗粒与硬度。',
-            pedagogyTip: '真标本敲击刻划搭配 3D 岩石矿物晶体颗粒高亮，分辨石英、长石和云母。',
-            keyVariables: ['岩石品种切换', '矿物成分高亮']
-          },
-          {
             id: '4b-u3-l3',
             title: '比较不同的土壤',
             coreConceptId: 10,
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['砂质土', '黏质土', '壤土', '透明漏斗', '量筒'],
+            interactionBlueprint: '向装等量土样的漏斗倒等量水，读取相同时间内各量筒的滤出水量。',
             summary: '对比沙质土、黏质土和壤土的颗粒粗细、搓条成型及渗水性差异。',
             pedagogyTip: '分组实测倒水渗漏速度后，3D 放大三种土壤颗粒孔隙大小解释保水透水差别。',
             keyVariables: ['土壤类型(沙/黏/壤)', '注水渗透对比']
@@ -925,23 +588,14 @@ export const TEXTBOOK_VOLUMES = [
         title: '第一单元 光',
         lessons: [
           {
-            id: '5a-u1-l1',
-            title: '有关光的思考',
-            coreConceptId: 4,
-            crossConcept: '物质与能量',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '区分自身发光的光源与反射光的物体，认识人眼看清物体的条件。',
-            pedagogyTip: '暗箱看苹果实验后，利用 3D 光线追踪切换“开灯/闭灯”与“镜面/月亮反射”。',
-            keyVariables: ['光源开关', '光路反射显示']
-          },
-          {
             id: '5a-u1-l2',
             title: '光是怎样传播的',
             coreConceptId: 3,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'optics',
+            equipmentList: ['激光笔', '三块打孔挡光卡', '终点靶'],
+            interactionBlueprint: '拖中间挡光卡改变孔位，比较光束穿过三孔与被挡时光斑出现的位置。',
             summary: '通过三张带孔卡纸对齐与错位实验，实证光在空气中沿直线传播。',
             pedagogyTip: '调节 3D 卡纸横向偏移滑块，实时观察激光束穿过或被中间卡纸挡住的光斑位置。',
             keyVariables: ['中间卡纸偏移量', '激光束开关']
@@ -952,7 +606,9 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'optics',
+            equipmentList: ['激光笔', '平面镜', '法线刻度盘', '发光标靶'],
+            interactionBlueprint: '旋转平面镜改变法线方向，比较入射角和反射角，并尝试让光束击中靶心。',
             summary: '测量入射角与反射角规律，理解潜望镜中两块平面镜的 45° 摆放原理。',
             pedagogyTip: '转动 3D 激光笔入射角度，实时读取反射角同步变化并透视潜望镜内双反射光路。',
             keyVariables: ['入射角(15°-75°)', '潜望镜透视']
@@ -964,23 +620,14 @@ export const TEXTBOOK_VOLUMES = [
         title: '第二单元 地球表面的变化',
         lessons: [
           {
-            id: '5a-u2-l1',
-            title: '地球的表面',
-            coreConceptId: 10,
-            crossConcept: '结构与功能',
-            lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
-            summary: '识别高原、山地、平原、丘陵、盆地等五大典型地形地貌特征。',
-            pedagogyTip: '通过 3D 等高线地形沙盘旋转与剖面对比，快速区分海拔高度与起伏程度。',
-            keyVariables: ['地形地貌切换', '等高线叠加']
-          },
-          {
             id: '5a-u2-l2',
             title: '地球的结构',
             coreConceptId: 10,
             crossConcept: '系统与模型',
             lessonType: '3D模型类',
             presetEngine: 'earth',
+            equipmentList: ['地球剖切模型', '四圈层', '角度滑块'],
+            interactionBlueprint: '拖动剖切角度滑块并逐层点选剖面，比较厚度、温度和物质状态。',
             summary: '认识地球由地壳、地幔、地核（外核与内核）组成，了解各圈层厚度、温度与物质状态。',
             pedagogyTip: '核心 3D 建模课：支持 0°–180° 平滑立体剖切与四圈层逐层高亮科普，建立立体圈层结构图景。',
             keyVariables: ['剖切角度(0°-180°)', '圈层高亮(地壳/地幔/外核/内核)', '地球自转']
@@ -992,6 +639,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '3D模型类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['分层火山模型', '岩浆通道', '模拟热源', '压力表'],
+            interactionBlueprint: '逐步增加模拟热源并查看压力和岩浆路径，记录岩浆从通道溢出后的地表变化。',
             summary: '理解地壳运动与地幔岩浆沿薄弱处喷出地表的过程及其对地表形态的塑造。',
             pedagogyTip: '结合土豆泥番茄酱模拟实验，利用 3D 火山断面演示岩浆房受压上升喷发过程。',
             keyVariables: ['地壳压力值', '火山剖面视角']
@@ -1003,23 +652,14 @@ export const TEXTBOOK_VOLUMES = [
         title: '第三单元 计量时间',
         lessons: [
           {
-            id: '5a-u3-l1',
-            title: '时间在流逝',
-            coreConceptId: 3,
-            crossConcept: '稳定与变化',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '了解日晷、燃香等古代计时方法，寻找具有“等时性”的自然规律。',
-            pedagogyTip: '实测一柱香燃烧刻度的同时，用 3D 燃香计时对比风力干扰引起的计时误差。',
-            keyVariables: ['风力扰动', '计时精度比较']
-          },
-          {
             id: '5a-u3-l2',
             title: '机械摆钟',
             coreConceptId: 3,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
             presetEngine: 'pendulum',
+            equipmentList: ['铁架台', '摆绳', '金属摆锤', '15 秒秒表'],
+            interactionBlueprint: '点击摆锤从一侧释放，观察返回原侧的完整来回，比较不同摆长的计数。',
             summary: '观察同一单摆在连续 15 秒内摆动次数保持不变，发现单摆的“等时性”规律。',
             pedagogyTip: '开启 15 秒标准计时连续测量三次，验证单摆等时性，为下一节探究摆长变量打基础。',
             keyVariables: ['摆长(cm)', '15秒标准计时', '重力环境']
@@ -1031,6 +671,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
             presetEngine: 'pendulum',
+            equipmentList: ['铁架台', '动态摆绳', '轻中重摆锤', '15 秒秒表'],
+            interactionBlueprint: '每次只调摆长或更换摆锤，点击摆锤开始计时，对照 15 秒内统计到的次数。',
             summary: '运用控制变量法探究摆绳长度、摆锤质量对单摆快慢的影响，发现摆长越短摆得越快，与摆重无关。',
             pedagogyTip: '严格对照 2022 课标“控制单一变量”：先固定摆长仅改摆重测三次，再固定摆重改摆长(15–60cm)测 15 秒摆动次数，自动记录并归纳规律。',
             keyVariables: ['摆长(15-60cm)', '摆重(轻/中/重)', '重力(地球/月球)', '15秒标准计时']
@@ -1042,6 +684,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '工程设计与物化',
             lessonType: '工程设计类',
             presetEngine: 'pendulum',
+            equipmentList: ['铁架台', '可调摆绳', '摆锤', '标尺', '15 秒秒表'],
+            interactionBlueprint: '调整摆绳长度并多次计时，比较各次计数，尝试让单程接近一秒。',
             summary: '工程应用挑战：反复调试摆绳长度，制作一个每分钟精确摆动 60 次（15秒15次）的“秒摆”。',
             pedagogyTip: '结合单摆周期公式 T=2π√(L/g)，引导学生逐步逼近 L≈25cm 实测 15 秒正好 15 次左右。',
             keyVariables: ['目标摆长微调', '15秒校准计时']
@@ -1059,6 +703,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '结构与功能',
             lessonType: '3D模型类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['手臂骨骼', '铰链关节', '屈肌和伸肌模型'],
+            interactionBlueprint: '拖动前臂改变肘关节角度，观察两侧肌肉交替收缩和舒张。',
             summary: '认识骨、关节和肌肉协同配合完成屈臂、伸臂等动作的杠杆原理。',
             pedagogyTip: '学生用木棍、橡皮筋制作手臂模型后，3D 联动屈伸直观展现肱二头肌收缩与肱三头肌舒张。',
             keyVariables: ['手臂屈伸角度', '肌肉收缩状态高亮']
@@ -1070,6 +716,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '系统与模型',
             lessonType: '3D模型类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['心脏剖面', '瓣膜', '动静脉', '示踪血滴'],
+            interactionBlueprint: '点击单步心动，观察瓣膜开闭，再追踪示踪血滴通过肺和全身的路径。',
             summary: '用洗耳球模拟心脏跳动泵血，认识心率、动脉与静脉体循环路径。',
             pedagogyTip: '先掐手腕测自己一分钟心跳，再用 3D 心脏泵血粒子流展示血液循环动力来源。',
             keyVariables: ['心率(bpm)', '血液循环血流方向']
@@ -1086,45 +734,6 @@ export const TEXTBOOK_VOLUMES = [
     gradeBand: '5-6',
     units: [
       {
-        id: '5b-u1',
-        title: '第一单元 生物与环境',
-        lessons: [
-          {
-            id: '5b-u1-l1',
-            title: '种子发芽实验',
-            coreConceptId: 7,
-            crossConcept: '稳定与变化',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '设计绿豆种子发芽对比实验，严格控制水分、温度和空气等单一变量。',
-            pedagogyTip: '学生真实培植绿豆对比盒，3D 控制变量对照台用于推演缺水、低温或无空气组的对比结果。',
-            keyVariables: ['水分/温度/空气开关', '生长天数']
-          },
-          {
-            id: '5b-u1-l2',
-            title: '食物链和食物网',
-            coreConceptId: 7,
-            crossConcept: '物质与能量',
-            lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
-            summary: '构建草—兔—狐等食物链与草原食物网，推演某一物种数量锐减对生态平衡的连锁影响。',
-            pedagogyTip: '在 3D 生态金字塔中动态增减某种生物数量，观察其余营养级数量波形的连锁震荡。',
-            keyVariables: ['生物种群数量调节', '能量流动箭头']
-          },
-          {
-            id: '5b-u1-l3',
-            title: '设计制作生态瓶',
-            coreConceptId: 13,
-            crossConcept: '系统与模型',
-            lessonType: '工程设计类',
-            presetEngine: 'ai_sandbox',
-            summary: '合理配比水生植物、小鱼、螺蛳和光照，建立自给自足的微型生态系统。',
-            pedagogyTip: '先在 3D 生态瓶沙盘测试生产者与消费者比例是否失衡（如鱼过多缺氧），再动手装瓶。',
-            keyVariables: ['水草数量', '小鱼数量', '光照条件']
-          }
-        ]
-      },
-      {
         id: '5b-u2',
         title: '第二单元 船的研究',
         lessons: [
@@ -1135,6 +744,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '结构与功能',
             lessonType: '工程设计类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['水槽', '木筏模块', '同重钩码', '吃水刻度'],
+            interactionBlueprint: '拖木条拼成船身并逐个加载钩码，记录不同船身在进水前的载重。',
             summary: '比较独木舟与竹筏的载重量和稳定性，体会船体形状与结构改良对运力的提升。',
             pedagogyTip: '在 3D 水槽对比独木舟与宽底竹筏的吃水线和倾覆角，再进行水槽实船测试。',
             keyVariables: ['船型(独木舟/竹筏)', '货物装载量']
@@ -1146,6 +757,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['水槽', '等质量橡皮泥', '成形工具', '配重'],
+            interactionBlueprint: '用等量橡皮泥捏成实心团或空心船并放入水中，观察吃水线和能承载的钩码数。',
             summary: '用橡皮泥和铝箔捏出中空船型，探究排开水量（体积）增大如何带来更大的浮力。',
             pedagogyTip: '对比实心铁球与同质量空心船壳在 3D 水槽中的排水体积与浮力矢量箭头变化。',
             keyVariables: ['船舷高度/底面积', '载重垫圈数']
@@ -1157,48 +770,11 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '工程设计与物化',
             lessonType: '工程设计类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['船体', '动力部件', '水槽', '配重', '计时器'],
+            interactionBlueprint: '组装小船后在相同水槽航行，调整配重位置，比较稳定性和到达时间。',
             summary: '综合考虑成本、载重量、动力与舵向稳定性，绘制并迭代小船工程方案。',
             pedagogyTip: '可作为实体造船前的 3D 方案预演与预算核验工具，聚焦工程权衡思维。',
             keyVariables: ['船体尺寸参数', '动力与船舵角度']
-          }
-        ]
-      },
-      {
-        id: '5b-u3',
-        title: '第三单元 环境与我们',
-        lessons: [
-          {
-            id: '5b-u3-l1',
-            title: '地球——宇宙的奇迹',
-            coreConceptId: 11,
-            crossConcept: '系统与模型',
-            lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
-            summary: '分析地球适宜生命存在的大气、液态水与日地距离条件，认识唯一家园的珍贵。',
-            pedagogyTip: '在 3D 星球条件对比模型中调整大气层或日地距离，观察液态水存在区间的变化。',
-            keyVariables: ['日地距离', '大气层保护']
-          },
-          {
-            id: '5b-u3-l2',
-            title: '解决垃圾问题',
-            coreConceptId: 11,
-            crossConcept: '稳定与变化',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '理解减量化、再利用、再循环理念，区分不同垃圾处理方式对土地和水源的影响。',
-            pedagogyTip: '结合校园垃圾分类实调数据，3D 模拟填埋场渗滤液与资源回收闭环差异。',
-            keyVariables: ['分类回收比例', '处理方式对比']
-          },
-          {
-            id: '5b-u3-l3',
-            title: '合理利用能源',
-            coreConceptId: 11,
-            crossConcept: '物质与能量',
-            lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
-            summary: '模拟温室效应成因，比较化石能源与风能、太阳能等可再生能源的环境代价。',
-            pedagogyTip: '通过 3D 温室气体浓度滑块观察地表辐射热量滞留情况，直观理解碳中和意义。',
-            keyVariables: ['温室气体浓度', '清洁能源占比']
           }
         ]
       },
@@ -1213,6 +789,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['金属片', '等距蜡点', '加热台', '计时器'],
+            interactionBlueprint: '在金属片一端启动加热，记录远近各蜡点开始熔化的时间。',
             summary: '观察金属条和金属圆片上蜡油依次融化，理解热传导总是由高温部分传向低温部分。',
             pedagogyTip: '真实感温变色片实验后，3D 红外热像色彩渐变清晰演示中心加热与边缘加热的热流方向。',
             keyVariables: ['加热点位置(中心/边缘)', '热传导时间']
@@ -1224,6 +802,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['透明容器', '水', '热源', '示踪微粒', '温度探头'],
+            interactionBlueprint: '移动底部热源，追踪示踪微粒的运动并读取高低两支温度探头。',
             summary: '通过高锰酸钾或感温粉在加热烧杯中的循环轨迹，认识液体的热对流现象。',
             pedagogyTip: '3D 透明烧杯呈现热水上升、冷水下降的闭合对流环路，避免真实染色剂模糊观测。',
             keyVariables: ['底部加热功率', '对流示踪粒子']
@@ -1235,6 +815,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['等尺寸铜条', '铁条', '铝条', '等温水槽', '温度探头'],
+            interactionBlueprint: '同时给各金属条同一端加热，比较等距离探头达到指定温度所需时间。',
             summary: '比较铜、铝、铁与木头、塑料的导热快慢，区分热的良导体与不良导体。',
             pedagogyTip: '控制金属棒粗细、长度和蜡环距离完全相同，3D 同步计录各材质熔化时间排行榜。',
             keyVariables: ['材料对比(铜/铁/铝/木)', '加热时间']
@@ -1261,6 +843,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['凸透镜', '样品', '刻度尺', '成像观察窗'],
+            interactionBlueprint: '前后拖动凸透镜改变镜物距离，读刻度并观察可见图像的大小和清晰度。',
             summary: '观察凸透镜中间厚边缘薄的结构特点，比较不同凸度放大镜的放大倍数。',
             pedagogyTip: '实测比较凸度与视野的关系后，3D 折射光线与焦点模型解释“凸度越大放大倍数越大、视野越小”。',
             keyVariables: ['镜片凸度', '物距调节']
@@ -1272,20 +856,11 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '结构与功能',
             lessonType: '观察记录类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['显微镜', '洋葱表皮玻片', '载物台', '低倍和高倍物镜'],
+            interactionBlueprint: '拖玻片到载物台，切换物镜并调焦，在视野中定位相邻细胞和细胞核。',
             summary: '学习使用光学显微镜观察洋葱内表皮细胞，识别细胞壁、细胞核与液泡结构。',
             pedagogyTip: '课堂重在规范练习玻片制作与显微镜对光调焦，3D 细胞立体剥离模型辅助区分平面切片与立体结构。',
             keyVariables: ['显微镜放大倍率', '细胞器剖面高亮']
-          },
-          {
-            id: '6a-u1-l3',
-            title: '微小世界和我们',
-            coreConceptId: 12,
-            crossConcept: '系统与模型',
-            lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
-            summary: '梳理从肉眼、放大镜、光学显微镜到电子显微镜观测尺度的演进。',
-            pedagogyTip: '使用 3D 尺度缩放条（米→毫米→微米→纳米）帮助学生建立空间数量级概念。',
-            keyVariables: ['观察尺度滑块', '代表性样本切换']
           }
         ]
       },
@@ -1300,6 +875,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '系统与模型',
             lessonType: '3D模型类',
             presetEngine: 'earth',
+            equipmentList: ['地球模型', '四圈层', '剖切滑块'],
+            interactionBlueprint: '旋转地球外观后拖开剖面，点击各圈层查看标签并记录看到的结构。',
             summary: '制作并剖析地球内部结构与海陆分布、自转地轴模型，认识科学建模方法。',
             pedagogyTip: '切分地球模型并开启自转，把地球内部圈层结构与地表海陆分布统一到一个立体模型中。',
             keyVariables: ['剖切角度(0°-180°)', '自转开关', '圈层高亮']
@@ -1311,6 +888,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '稳定与变化',
             lessonType: '3D模型类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['带城市标记的地球仪', '固定灯', '转轴'],
+            interactionBlueprint: '转动地球仪，观察同一城市进入照亮和背光区的先后顺序。',
             summary: '提出昼夜交替的不同假说（日心说/地心说对比）并用地球自转模型检验排除。',
             pedagogyTip: '配合手电筒照地球仪，3D 晨昏线与城市标记点直观演示地球自转一周产生一次昼夜交替。',
             keyVariables: ['自转速度', '地轴倾斜/昼夜线']
@@ -1322,6 +901,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '稳定与变化',
             lessonType: '3D模型类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['倾斜地轴地球仪', '太阳灯', '公转轨道', '光照刻度'],
+            interactionBlueprint: '保持地轴朝向不变，拖地球到四个轨道位置，比较同一纬度的昼长与受光角度。',
             summary: '探究地球地轴倾斜 23.5° 且方向不变绕太阳公转如何造成太阳直射点与四季更替。',
             pedagogyTip: '旋转 3D 公转轨道到春夏秋冬四个二分二至点，观察南北半球昼长与太阳高度角变化。',
             keyVariables: ['公转节气(春分/夏至/秋分/冬至)', '太阳光线直射角']
@@ -1333,23 +914,14 @@ export const TEXTBOOK_VOLUMES = [
         title: '第三单元 工具与技术',
         lessons: [
           {
-            id: '6a-u3-l1',
-            title: '紧密联系的工具和技术',
-            coreConceptId: 12,
-            crossConcept: '结构与功能',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '通过取核桃仁等活动体验专用工具与技术手段如何显著提高效率。',
-            pedagogyTip: '课堂重在分组实操对比徒手与核桃夹等工具差异，3D 可辅助拆解夹具杠杆支点。',
-            keyVariables: ['工具切换', '施力点位置']
-          },
-          {
             id: '6a-u3-l2',
             title: '斜面',
             coreConceptId: 3,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'mechanics',
+            equipmentList: ['木质斜面', '木块', '弹簧测力计', '粗糙毛巾', '角度尺'],
+            interactionBlueprint: '选定角度和表面材质，点击拉动测力，记录同一木块的竖直提力与匀速斜拉力。',
             summary: '用弹簧测力计对比直接垂直提升与沿不同坡度斜面拉升同一物体的拉力大小。',
             pedagogyTip: '精确控制物重不变，调整 3D 斜面倾角（15°–45°）实时显示省力但费距离的量化关系。',
             keyVariables: ['斜面倾角', '物体质量']
@@ -1360,7 +932,9 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'mechanics',
+            equipmentList: ['带刻度的杠杆尺', '三角支点', '金属钩码'],
+            interactionBlueprint: '左右移动支点并点杠杆两端增减钩码，观察力矩读数、倾斜方向和平衡状态。',
             summary: '移动支点位置撬动大石头或钩码，认识省力杠杆、费力杠杆与等臂杠杆。',
             pedagogyTip: '实操撬棍杠杆尺后，3D 可任意拖动支点位置并实时标注力臂长度与平衡力矩。',
             keyVariables: ['支点位置', '动力臂/阻力臂']
@@ -1378,6 +952,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['电池', '通电导线', '开关', '指南针'],
+            interactionBlueprint: '把导线拖到指南针上方，开合开关并调换电源极性，观察指针偏转方向。',
             summary: '重现奥斯特实验：通电直导线靠近指南针使磁针偏转，增大电流或绕成线圈效应增强。',
             pedagogyTip: '串联电池与短接测试仅可瞬间闭合观察，3D 模拟可以安全稳定展示通电瞬间磁偏转与磁感线。',
             keyVariables: ['开关通断', '线圈匝数/电流方向']
@@ -1389,20 +965,11 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['铁芯', '可调匝数线圈', '低压电源', '开关', '回形针'],
+            interactionBlueprint: '改变线圈匝数并保持电源不变，闭合开关后记录吸起的回形针数。',
             summary: '制作铁钉电磁铁，用控制变量法探究电磁铁磁力大小与线圈匝数、电池节数的关系。',
             pedagogyTip: '保持单一变量：先固定电池节数改匝数(20/40/60圈)，再固定匝数改节数测吸起大头针数量。',
             keyVariables: ['线圈匝数', '电池节数', '电流方向']
-          },
-          {
-            id: '6a-u4-l3',
-            title: '能量的转化和利用',
-            coreConceptId: 4,
-            crossConcept: '物质与能量',
-            lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
-            summary: '分析电风扇、太阳能小车、水力发电站中电能、光能、机械能与内能的相互转化。',
-            pedagogyTip: '在 3D 能量链工坊连接不同发电与用电器节点，实时高亮呈现能量转化路径。',
-            keyVariables: ['能源类型(水电/风电/光伏)', '负载设备']
           }
         ]
       }
@@ -1420,23 +987,14 @@ export const TEXTBOOK_VOLUMES = [
         title: '第一单元 小小工程师',
         lessons: [
           {
-            id: '6b-u1-l1',
-            title: '了解我们的住房',
-            coreConceptId: 13,
-            crossConcept: '系统与模型',
-            lessonType: '工程设计类',
-            presetEngine: 'ai_sandbox',
-            summary: '解剖现代住房的框架承重、供水、供电、采光与通风等相互配合的系统。',
-            pedagogyTip: '用 3D 透明建筑分层剥离墙体与管线，帮助学生理解“工程是多个系统协同工作的结果”。',
-            keyVariables: ['系统图层(框架/水电/暖通)', '结构剖视']
-          },
-          {
             id: '6b-u1-l2',
             title: '制作塔台模型',
             coreConceptId: 13,
             crossConcept: '结构与功能',
             lessonType: '工程设计类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['杆件', '连接节点', '底座', '荷载模块'],
+            interactionBlueprint: '把杆件拖到节点拼塔，添加顶部载荷并观察位移与薄弱连接。',
             summary: '运用三角形稳定性与上小下大结构设计吸管塔台，进行抗风、抗震与承重测试。',
             pedagogyTip: '实操搭吸管前先在 3D 塔台结构台对比四边形与三角形斜撑在水平风力和地震晃动下的形变。',
             keyVariables: ['三角形斜撑开关', '风力/抗震测试档位']
@@ -1448,48 +1006,11 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '工程设计与物化',
             lessonType: '工程设计类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['塔台模型', '可调风扇', '砝码', '位移刻度'],
+            interactionBlueprint: '替换一种加固件后重做同载荷或同风速测试，比较塔顶位移。',
             summary: '依据高度、承重、抗风抗震和成本评分标准对初版模型进行诊断与工程迭代。',
             pedagogyTip: '引导对照评分量规定位薄弱节点，体验“测试—发现问题—优化迭代”的真实工程闭环。',
             keyVariables: ['底座配重', '斜撑加固方案']
-          }
-        ]
-      },
-      {
-        id: '6b-u2',
-        title: '第二单元 生物的多样性',
-        lessons: [
-          {
-            id: '6b-u2-l1',
-            title: '校园生物大搜索',
-            coreConceptId: 7,
-            crossConcept: '系统与模型',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '分区调查校园内不同微环境下的动植物分布并制作分布图。',
-            pedagogyTip: '实地调研统计是核心，3D 校园沙盘仅用于汇总各小组发现并可视化生物栖息生境关联。',
-            keyVariables: ['微生境分区', '物种分布图钉']
-          },
-          {
-            id: '6b-u2-l2',
-            title: '制作校园生物分布图',
-            coreConceptId: 5,
-            crossConcept: '结构与功能',
-            lessonType: '观察记录类',
-            presetEngine: 'ai_sandbox',
-            summary: '运用二歧分类法根据显著特征整理常见动植物，理解分类学的层级思想。',
-            pedagogyTip: '结合校园调研成果，用 3D 分类树模型把草本/木本、脊椎/无脊椎动物节点清晰挂接。',
-            keyVariables: ['二歧分类标准', '类群高亮']
-          },
-          {
-            id: '6b-u2-l3',
-            title: '古代生物的多样性',
-            coreConceptId: 8,
-            crossConcept: '稳定与变化',
-            lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
-            summary: '观察猛犸象、三叶虫、恐龙化石特征，对比古代生物与现代近亲的演化联系。',
-            pedagogyTip: '借助 3D 化石复原切变视图，从岩石地层深度对照古老物种向现代物种的演替。',
-            keyVariables: ['地层年代滑块', '化石/复原切换']
           }
         ]
       },
@@ -1504,6 +1025,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '系统与模型',
             lessonType: '3D模型类',
             presetEngine: 'solar_sandbox',
+            equipmentList: ['发光太阳', '八颗行星', '轨道模型'],
+            interactionBlueprint: '旋转并调速观察整体，点击八颗行星查看名称和轨道信息。',
             summary: '认识太阳及围绕它运行的八颗行星、矮行星和小天体构成的太阳系系统。',
             pedagogyTip: '使用内置高颜值《太阳系大家庭 3D 公转演示仪》，可 360° 观测轨道秩序与点击行星弹窗科普。',
             keyVariables: ['公转速度滑块', '行星聚焦点击', '暂停/播放']
@@ -1515,6 +1038,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '系统与模型',
             lessonType: '3D模型类',
             presetEngine: 'solar_sandbox',
+            equipmentList: ['八颗行星模型', '轨道', '行星信息卡'],
+            interactionBlueprint: '逐一点击天体，通过行星卡对照相对大小、距日次序与公转周期。',
             summary: '比较水金地火木土天海八颗行星的距日顺序、体积差异与公转周期规律。',
             pedagogyTip: '借助 3D 公转演示仪观察内侧岩质行星与外侧气态巨行星的轨道半径及角速度差异。',
             keyVariables: ['公转速度', '行星信息弹窗']
@@ -1525,7 +1050,9 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 9,
             crossConcept: '稳定与变化',
             lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'solar_sandbox',
+            equipmentList: ['太阳光源', '月球', '地球', '影区观察窗'],
+            interactionBlueprint: '拖动月球位置，观察其影区是否扫到地球以及三者位置关系。',
             summary: '模拟月球运行至太阳与地球之间形成阴影区，区分日全食、日偏食和日环食成因。',
             pedagogyTip: '在 3D 场景拖动日地月距离与相对夹角，切换太空视角和地球观测窗同时对照。',
             keyVariables: ['地月距离(日全食/环食)', '月球公转角度']
@@ -1537,23 +1064,14 @@ export const TEXTBOOK_VOLUMES = [
         title: '第四单元 物质的变化',
         lessons: [
           {
-            id: '6b-u4-l1',
-            title: '厨房里的物质与变化',
-            coreConceptId: 2,
-            crossConcept: '物质与能量',
-            lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            summary: '分辨冰融化、水烧开（物理变化）与米饭煮熟、铁锅生锈（化学变化）的本质区别。',
-            pedagogyTip: '通过 3D 分子微粒视角展示物理变化仅改变分子间距，化学变化则是原子重新组合生成新物质。',
-            keyVariables: ['变化场景切换', '分子微观透视']
-          },
-          {
             id: '6b-u4-l2',
             title: '产生气体的变化',
             coreConceptId: 2,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['烧杯', '食醋', '小苏打', '集气气球', '秒表'],
+            interactionBlueprint: '分别向空杯和装有小苏打的杯中加入定量食醋，比较气泡和气球体积变化。',
             summary: '将小苏打与白醋混合产生二氧化碳气体，体验收集气体并使燃着小木条熄灭的检验方法。',
             pedagogyTip: '课堂实操小苏打白醋反应并触摸瓶壁变凉，3D 模型辅助表现气体生成速率与密度下沉灭火效果。',
             keyVariables: ['小苏打/白醋配比', '气体收集检验']
@@ -1565,6 +1083,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
             presetEngine: 'ai_sandbox',
+            equipmentList: ['铁钉', '透明试管', '水', '油封', '干燥剂'],
+            interactionBlueprint: '设置有水有空气、干燥空气和隔绝空气三组条件，推进模拟时间并对照锈迹。',
             summary: '对比空气、纯水、空气+水、盐水等环境下的铁钉变化，实证铁生锈需要水和空气共同作用。',
             pedagogyTip: '结合为期数天的真实铁钉对照实验，用 3D 加速推演一周后各试管内铁锈厚度差异与防锈原理。',
             keyVariables: ['试管环境(纯水/干燥空气/水+空气/盐水)', '观察天数']
@@ -1583,10 +1103,6 @@ export function getCrossConceptByName(name) {
   return CROSS_CONCEPTS.find((c) => c.name === name) || CROSS_CONCEPTS[0];
 }
 
-export function getEditionById(editionId) {
-  return TEXTBOOK_EDITIONS.find((e) => e.id === editionId) || TEXTBOOK_EDITIONS[0];
-}
-
 export function getVolumeById(volumeId) {
   return TEXTBOOK_VOLUMES.find((v) => v.id === volumeId) || TEXTBOOK_VOLUMES[0];
 }
@@ -1601,23 +1117,7 @@ export function getLessonLocationById(lessonId) {
       }
     }
   }
-  const v = TEXTBOOK_VOLUMES[8];
-  return { volume: v, unit: v.units[2], lesson: v.units[2].lessons[2] };
-}
-
-export function getEditionUnitDisplay(unit, editionId) {
-  if (editionId === 'std2022') {
-    const firstLesson = unit.lessons[0];
-    const concept = getCoreConceptById(firstLesson.coreConceptId);
-    return `${concept.id}. ${concept.name} · ${unit.title.replace(/^第.+单元\s*/, '')}`;
-  }
-  if (editionId === 'sj') {
-    return unit.title.replace(/^第(.+?)单元\s*/, '苏教对照·');
-  }
-  if (editionId === 'rjej') {
-    return unit.title.replace(/^第(.+?)单元\s*/, '人教鄂教对照·');
-  }
-  return unit.title;
+  return null;
 }
 
 export function createCustomLesson(topicText, coreConceptId = 3, gradeBandId = '3-4') {
@@ -1649,6 +1149,8 @@ export function createCustomLesson(topicText, coreConceptId = 3, gradeBandId = '
       presetEngine,
       summary: `围绕“${cleanTitle}”开展 2022 版新课标交互式 3D 探究教学与变量实证。`,
       pedagogyTip: '建议教师先引导学生提出猜想，再通过 3D 交互台调节核心变量、采集数据并总结规律。',
+      equipmentList: [],
+      interactionBlueprint: '搭建本课器材，允许学生改变一个变量，观察读数并记录对照现象。',
       keyVariables: ['核心变量控制', '现象对比观测']
     }
   };
@@ -1659,6 +1161,36 @@ export function getFallbackDirections(lesson, coreConcept, gradeBand) {
   const bandGoal = gradeBand?.goal || '围绕单一变量寻找实证';
   const conceptLabel = `${coreConcept.id}. ${coreConcept.name}`;
 
+  if (engine === 'optics' || engine === 'mechanics' ||
+      lesson.id === '4b-u2-l4' || ['6b-u3-l3', '3b-u3-l2'].includes(lesson.id)) {
+    const mode = {
+      '5a-u1-l3': 'reflect',
+      '3b-u3-l1': 'shadow',
+      '6a-u3-l2': 'inclined_plane',
+      '6a-u3-l3': 'lever',
+      '4a-u3-l1': 'cart',
+      '4a-u3-l2': 'cart',
+      '3b-u1-l3': 'cart',
+      '4b-u2-l4': 'test'
+    }[lesson.id] || (engine === 'optics' ? 'straight' : 'inclined_plane');
+    const title = '《' + lesson.title + '》';
+    const specs = [
+      ['A', '控制变量', '对照实验台', lesson.interactionBlueprint],
+      ['B', '空间模型', '3D 器材观察台', '先旋转观察器材的空间位置，再进行操作：' + lesson.interactionBlueprint],
+      ['C', '猜想验证', '预测与验证台', '请同学先写下猜想，再操作器材验证：' + lesson.interactionBlueprint]
+    ];
+    return specs.map(([id, category, name, description]) => ({
+      id, category, title: title + name, description, variables: lesson.keyVariables,
+      standardAlignment: '对应「' + conceptLabel + '」与学段目标（' + bandGoal + '）。',
+      engineType: engine,
+      engineLabel: engine === 'solar_sandbox' ? '内置 3D 日地月模型' : '内置精雕 3D 实验台',
+      recommended: id === 'A',
+      initialPreset: { mode, ...(id === 'B' && mode === 'reflect' ? { mirrorAngle: 0 } : {}),
+        ...(id === 'C' && mode === 'straight' ? { offset: 0.48 } : {}),
+        ...(id === 'C' && mode === 'lever' ? { leftWeights: 3 } : {}) }
+    }));
+  }
+
   if (engine === 'pendulum') {
     return [
       {
@@ -1667,7 +1199,7 @@ export function getFallbackDirections(lesson, coreConcept, gradeBand) {
         title: '单摆等时性与摆长控制变量实测台',
         description: '完整呈现金属铁架台、动态伸缩摆绳、可换轻中重摆锤与高清标尺；严格遵循 T=2π√(L/g) 物理规律，一键开启 15 秒标准计时并自动录入实验数据表。',
         variables: ['摆绳长度 (15–60 cm)', '摆锤重量 (轻/中/重)', '15 秒标准计时与 2 倍速'],
-        standardAlignment: `对齐「${conceptLabel}」与学段目标（${bandGoal}），实证摆长越短摆动越快、与摆重无关。`,
+        standardAlignment: `对齐「${conceptLabel}」与学段目标（${bandGoal}），根据改变单一变量后取得的计数，引导学生自行比较。`,
         engineType: 'pendulum',
         engineLabel: '精雕 3D 物理母版',
         recommended: true,
