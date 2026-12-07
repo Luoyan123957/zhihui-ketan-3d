@@ -66,13 +66,13 @@ export function createScene(container, callbacks = {}) {
     card.rotation.y = Math.PI / 2;
     const foot = mesh(new THREE.BoxGeometry(0.27, 0.16, 1.29), metal, 0, -0.85);
     card.add(foot);
-    const label = mesh(new THREE.PlaneGeometry(0.26, 0.19), digitMaterial(String(i + 1)), 0, 0.4, 0.058);
+    const label = mesh(new THREE.PlaneGeometry(0.26, 0.19), labelMaterial(String(i + 1)), 0, 0.4, 0.058);
     card.add(label);
     straight.add(card);
     return card;
   });
 
-  function digitMaterial(label) {
+  function labelMaterial(label) {
     const canvas = document.createElement('canvas');
     canvas.width = 128;
     canvas.height = 90;
@@ -83,7 +83,9 @@ export function createScene(container, callbacks = {}) {
     ctx.font = 'bold 54px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(label, 64, 65);
-    return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) });
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({ map, toneMapped: false });
   }
 
   const dial = document.createElement('canvas');
@@ -160,6 +162,12 @@ export function createScene(container, callbacks = {}) {
   const sun = mesh(new THREE.SphereGeometry(0.25, 24, 18), new THREE.MeshBasicMaterial({ color: 0xffc55d, toneMapped: false }));
   const shadowLine = mesh(new THREE.BoxGeometry(1, 0.015, 0.17), new THREE.MeshBasicMaterial({ color: 0x0c1628 }));
   shadow.add(post, sun, shadowLine);
+  for (const [label, x, z] of [['东', 3.45, 0], ['南', 0, 2.31], ['西', -3.45, 0], ['北', 0, -2.31]]) {
+    const marker = mesh(new THREE.PlaneGeometry(1.02, 0.62), labelMaterial(label), x, 0.001, z);
+    marker.rotation.x = -Math.PI / 2;
+    marker.castShadow = marker.receiveShadow = false;
+    shadow.add(marker);
+  }
 
   function update() {
     optics.visible = state.mode !== 'shadow';
@@ -173,11 +181,14 @@ export function createScene(container, callbacks = {}) {
       const az = degToRad(state.sunAzimuth);
       const alt = degToRad(state.sunAltitude);
       const length = postHeight / Math.tan(alt);
+      // Compass azimuth is clockwise from north (-Z) toward east (+X).
+      const east = Math.sin(az);
+      const north = Math.cos(az);
       state.shadowLength = length;
       state.shadowAzimuth = (state.sunAzimuth + 180) % 360;
-      sun.position.set(2.8 * Math.cos(alt) * Math.cos(az), 2.8 * Math.sin(alt), 2.8 * Math.cos(alt) * Math.sin(az));
-      shadowLine.position.set(-Math.cos(az) * length / 2, 0.008, -Math.sin(az) * length / 2);
-      shadowLine.rotation.y = -az;
+      sun.position.set(2.8 * Math.cos(alt) * east, 2.8 * Math.sin(alt), -2.8 * Math.cos(alt) * north);
+      shadowLine.position.set(-east * length / 2, 0.008, north * length / 2);
+      shadowLine.rotation.y = Math.PI / 2 - az;
       shadowLine.scale.x = length;
       return;
     }

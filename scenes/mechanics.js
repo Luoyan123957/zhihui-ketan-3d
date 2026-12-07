@@ -6,7 +6,11 @@ const g = 9.8;
 const mass = 0.5;
 const trackLength = 4.1;
 const distance = 2;
+const travelScale = 1.485;
 const armHalf = 2;
+const ticksPerUnit = 5;
+const cartWeightForce = 0.1;
+const maxPullForce = 3;
 export const SURFACES = {
   wood: { label: '光滑木板', friction: 0.16, rolling: 0.045 },
   towel: { label: '粗糙毛巾', friction: 0.48, rolling: 0.18 }
@@ -60,7 +64,8 @@ export function createScene(container, callbacks = {}) {
     return mesh(new THREE.BoxGeometry(x, y, z), mat, px, py, pz);
   }
 
-  scene.add(box(7.3, 0.28, 3.6, slate, 0, -0.14), box(7.34, 0.034, 3.64, metal));
+  const platform = [box(7.3, 0.28, 3.6, slate, 0, -0.14), box(7.34, 0.034, 3.64, metal)];
+  scene.add(...platform);
   const track = new THREE.Group();
   track.position.set(-2.1, 0.19, 0);
   scene.add(track);
@@ -110,6 +115,51 @@ export function createScene(container, callbacks = {}) {
   }
   track.add(car);
 
+  const cartRig = new THREE.Group();
+  const pulleyX = trackLength + 0.16;
+  const pulleyY = 0.22;
+  const pulleyRadius = 0.21;
+  const ropeY = pulleyY + pulleyRadius;
+  const ropeEndX = pulleyX + pulleyRadius;
+  const towPoint = 0.38;
+  car.add(box(0.1, 0.21, 0.085, metal, 0.33, ropeY - 0.095));
+  for (const z of [-0.43, 0.43]) {
+    cartRig.add(box(0.42, 0.065, 0.105, cyan, trackLength - 0.17, 0.012, z),
+      box(0.11, 0.27, 0.09, cyan, trackLength - 0.09, 0.15, z),
+      box(0.36, 0.095, 0.09, cyan, trackLength + 0.035, pulleyY, z));
+  }
+  const axle = mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.98, 16), metal, pulleyX, pulleyY);
+  axle.rotation.x = Math.PI / 2;
+  const pulley = new THREE.Group();
+  pulley.position.set(pulleyX, pulleyY, 0);
+  for (const z of [-0.065, 0, 0.065]) {
+    const radius = z === 0 ? pulleyRadius - 0.019 : pulleyRadius + 0.026;
+    const disc = mesh(new THREE.CylinderGeometry(radius, radius, 0.056, 32), z === 0 ? slate : metal, 0, 0, z);
+    disc.rotation.x = Math.PI / 2;
+    pulley.add(disc);
+  }
+  pulley.add(box(0.035, 0.13, 0.01, cyan, 0, 0.116, 0.095));
+
+  const ropeSegment = new THREE.CylinderGeometry(0.014, 0.014, 1, 10);
+  const towRope = mesh(ropeSegment, orange, 0, ropeY);
+  towRope.rotation.z = -Math.PI / 2;
+  const dropRope = mesh(ropeSegment, orange, ropeEndX);
+  const bendRope = mesh(new THREE.TorusGeometry(pulleyRadius, 0.014, 8, 20, Math.PI / 2), orange, pulleyX, pulleyY);
+  const hangingPan = new THREE.Group();
+  const panTop = -0.4;
+  const hook = mesh(new THREE.TorusGeometry(0.045, 0.012, 8, 16, 1.7 * Math.PI), metal, 0, 0.13);
+  hook.rotation.z = Math.PI / 4;
+  hangingPan.add(hook, mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.135, 12), metal, 0, 0.06),
+    mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.053, 32), cyan));
+  const smallWeight = new THREE.CylinderGeometry(0.048, 0.055, 0.031, 20);
+  const cartWeights = Array.from({ length: Math.round(maxPullForce / cartWeightForce) }, (_, i) => {
+    const angle = (i % 3) * Math.PI * 2 / 3 + Math.PI / 2;
+    return mesh(smallWeight, weightMat, 0.121 * Math.cos(angle), 0.043 + Math.floor(i / 3) * 0.037, 0.121 * Math.sin(angle));
+  });
+  hangingPan.add(...cartWeights);
+  cartRig.add(axle, pulley, towRope, dropRope, bendRope, hangingPan);
+  track.add(cartRig);
+
   const lever = new THREE.Group();
   const fulcrum = mesh(new THREE.CylinderGeometry(0, 0.51, 1.23, 3), cyan, 0, 0.63);
   fulcrum.rotation.y = Math.PI / 6;
@@ -122,7 +172,7 @@ export function createScene(container, callbacks = {}) {
   scene.add(lever);
   ruler.add(box(4.45, 0.13, 0.28, wood));
   for (let i = -10; i <= 10; i++) {
-    ruler.add(box(0.019, i % 5 ? 0.038 : 0.095, 0.011, i === 0 ? orange : slate, i / 5, 0.003, 0.146));
+    ruler.add(box(0.019, i % 5 ? 0.038 : 0.095, 0.011, i === 0 ? orange : slate, i / ticksPerUnit, 0.003, 0.146));
   }
   const pans = [-armHalf, armHalf].map((x) => {
     const pan = new THREE.Group();
@@ -146,6 +196,16 @@ export function createScene(container, callbacks = {}) {
   let traveled = 0;
   let movementStart = 0;
 
+  function resetView() {
+    if (state.mode !== 'cart') {
+      resetCamera();
+      return;
+    }
+    camera.position.set(2.8, 3, 8.7);
+    controls.target.set(0, -0.5, 0);
+    controls.update();
+  }
+
   function sync() {
     const incline = state.mode === 'inclined_plane';
     const cart = state.mode === 'cart';
@@ -154,16 +214,34 @@ export function createScene(container, callbacks = {}) {
     deck.material = state.surface === 'wood' ? wood : towel;
     track.rotation.z = incline ? degToRad(state.angle) : 0;
     support.visible = block.visible = gauge.visible = incline;
-    car.visible = cart;
+    car.visible = cartRig.visible = cart;
+    for (const part of platform) {
+      part.scale.x = cart ? 0.78 : 1;
+      part.position.x = cart ? -0.8 : 0;
+    }
     const contact = trackLength - 0.28;
     support.position.set(-2.1 + contact * Math.cos(track.rotation.z), 0.09 + contact * Math.sin(track.rotation.z) / 2, 0);
     support.scale.y = contact * Math.sin(track.rotation.z) + 0.12;
-    block.position.x = 0.48 + traveled * 1.485;
+    const displacement = traveled * travelScale;
+    block.position.x = 0.48 + displacement;
     const reading = incline && (state.running || state.canRecord) ? getState().inclinedForce : 0;
     spring.scale.x = 0.22 + reading * 0.075;
     needle.position.x = 0.68 + reading * 0.11;
     gauge.position.set(block.position.x + 0.33, 0.24, 0);
     car.position.x = block.position.x;
+    if (cart) {
+      const ropeStart = car.position.x + towPoint;
+      const panY = panTop - displacement;
+      const hookY = panY + 0.175;
+      towRope.position.x = (ropeStart + pulleyX) / 2;
+      towRope.scale.y = pulleyX - ropeStart;
+      dropRope.position.y = (pulleyY + hookY) / 2;
+      dropRope.scale.y = pulleyY - hookY;
+      pulley.rotation.z = -displacement / pulleyRadius;
+      hangingPan.position.set(ropeEndX, panY, 0);
+      const weightCount = Math.round(state.pullForce / cartWeightForce);
+      cartWeights.forEach((item, i) => { item.visible = i < weightCount; });
+    }
     for (const wheel of wheels) wheel.rotation.y = -traveled * 14;
     fulcrum.position.x = arm.position.x = state.pivot;
     ruler.position.x = -state.pivot;
@@ -178,10 +256,13 @@ export function createScene(container, callbacks = {}) {
     let row;
     if (state.mode === 'inclined_plane') {
       row = { condition: '倾角 ' + s.angle + '° · ' + SURFACES[s.surface].label,
-        observation: '直接提力 ' + s.directForce.toFixed(2) + ' N · 斜面拉力 ' + s.inclinedForce.toFixed(2) + ' N', conclusion: '' };
+        observation: '直接提力 ' + s.directForce.toFixed(2) + ' N · 斜面拉力 ' + s.inclinedForce.toFixed(2) + ' N',
+        conclusion: '待多组对照后归纳' };
     } else if (state.mode === 'lever') {
+      const leftTicks = Number(((armHalf + s.pivot) * ticksPerUnit).toFixed(1));
+      const rightTicks = Number(((armHalf - s.pivot) * ticksPerUnit).toFixed(1));
       row = { condition: '左 ' + s.leftWeights + ' 个 · 右 ' + s.rightWeights + ' 个 · 支点 ' + s.pivot.toFixed(1),
-        observation: '左力矩指标 ' + s.leftMoment.toFixed(2) + ' kg·m · 右力矩指标 ' + s.rightMoment.toFixed(2) + ' kg·m',
+        observation: `左 ${s.leftWeights} 个钩码 × ${leftTicks} 格 · 右 ${s.rightWeights} 个钩码 × ${rightTicks} 格`,
         conclusion: '待多组对照后归纳' };
     } else {
       row = { condition: '牵引力 ' + s.pullForce.toFixed(1) + ' N · ' + SURFACES[s.surface].label,
@@ -194,9 +275,10 @@ export function createScene(container, callbacks = {}) {
 
   function applyControl(cmd = {}) {
     const condition = [state.mode, state.angle, state.surface, state.pullForce].join();
+    const wasCart = state.mode === 'cart';
     if (['inclined_plane', 'lever', 'cart'].includes(cmd.mode)) state.mode = cmd.mode;
     if (Object.hasOwn(SURFACES, cmd.surface)) state.surface = cmd.surface;
-    for (const [key, min, max, precision] of [['angle', 15, 60, 1], ['pivot', -1.4, 1.4, 10], ['leftWeights', 0, 5, 1], ['rightWeights', 0, 5, 1], ['pullForce', 0.2, 3, 10]]) {
+    for (const [key, min, max, precision] of [['angle', 15, 60, 1], ['pivot', -1.4, 1.4, 10], ['leftWeights', 0, 5, 1], ['rightWeights', 0, 5, 1], ['pullForce', 0.2, maxPullForce, 10]]) {
       if (Number.isFinite(cmd[key])) state[key] = Math.round(clamp(cmd[key], min, max) * precision) / precision;
     }
     if (condition !== [state.mode, state.angle, state.surface, state.pullForce].join() || (cmd.start && state.mode !== 'lever')) {
@@ -205,7 +287,7 @@ export function createScene(container, callbacks = {}) {
       traveled = state.elapsed = 0;
       movementStart = performance.now();
     }
-    if (cmd.reset) resetCamera();
+    if (cmd.reset || wasCart !== (state.mode === 'cart')) resetView();
     sync();
     if (cmd.record) recordCurrent();
     emit();
@@ -253,13 +335,16 @@ export function createScene(container, callbacks = {}) {
     renderer.render(scene, camera);
   });
   return {
-    getState, applyControl, recordCurrent, resetCamera,
+    getState, applyControl, recordCurrent, resetCamera: resetView,
     dispose() {
       renderer.setAnimationLoop(null);
       unbindPicking();
       controls.dispose();
       destroyResize();
-      if (deck.material !== towel) { cloth.dispose(); towel.dispose(); }
+      // Detach the switchable material so traversal cannot dispose it twice.
+      deck.material = wood;
+      cloth.dispose();
+      towel.dispose();
       disposeSceneResources(scene, renderer);
       container.replaceChildren();
     }
