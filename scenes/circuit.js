@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { FAULTS } from '../data/fault_inquiry.js';
+import { circuitSupply } from './fault_physics.js';
 import {
   createRendererAndControls,
   setupStudioLighting,
@@ -41,6 +43,7 @@ export function createScene(container, callbacks = {}) {
 
   const state = {
     mode: 'closed', // closed | open | short | fault
+    faultType: 'none',
     batteries: 1,   // 1 | 2
     switchClosed: true,
     showFlow: true,
@@ -97,11 +100,18 @@ export function createScene(container, callbacks = {}) {
 
     const cap = new THREE.Mesh(
       new THREE.CylinderGeometry(0.08, 0.08, 0.08, 16),
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25 })
+      new THREE.MeshStandardMaterial({ color: 0xdb9754, metalness: 0.64, roughness: 0.3 })
     );
     cap.rotation.z = Math.PI / 2;
     cap.position.x = 0.56;
     g.add(cap);
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.17, 0.024, 20),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.36 })
+    );
+    base.rotation.z = Math.PI / 2;
+    base.position.x = -0.54;
+    g.add(base);
     return g;
   }
 
@@ -259,6 +269,14 @@ export function createScene(container, callbacks = {}) {
   const wireRed = makeWire(wireRedPoints, 0xef4444);
   const wireBlue = makeWire(wireBluePoints, 0x3b82f6);
   const wireGreen = makeWire(wireGreenPoints, 0x10b981);
+  const wireAtBottom = makeWire([
+    wireBluePoints[0], new THREE.Vector3(2.49, 0.16, 0.57),
+    new THREE.Vector3(2.59, 0.18, -0.77), wireGreenPoints[0]
+  ], 0x3b82f6);
+  const twoCellLeads = [
+    makeWire([new THREE.Vector3(-0.55, 0.38, -0.15), new THREE.Vector3(-0.57, 0.19, 0.27), wireRedPoints[0]], 0xb45309),
+    makeWire([new THREE.Vector3(-2.89, 0.38, -0.15), new THREE.Vector3(-2.84, 0.16, -0.77), wireGreenPoints[2]], 0xb45309)
+  ];
 
   const testSlot = new THREE.Group();
   testSlot.position.set(0.15, 0.14, -1.23);
@@ -340,7 +358,8 @@ export function createScene(container, callbacks = {}) {
   }
 
   function isLampLit() {
-    return state.switchClosed && (state.mode === 'closed' || (state.mode === 'test' && Boolean(TEST_MATERIALS[state.material]?.conducts)));
+    return circuitSupply(state.batteries, state.faultType).effectiveVoltage > 0 && state.switchClosed
+      && (state.mode === 'closed' || (state.mode === 'test' && Boolean(TEST_MATERIALS[state.material]?.conducts)));
   }
 
   function syncCircuitState() {
@@ -348,10 +367,19 @@ export function createScene(container, callbacks = {}) {
     testSlot.visible = testReturnLeft.mesh.visible = testReturnRight.mesh.visible = testing;
     wireGreen.mesh.visible = !testing;
     for (const [name, sample] of Object.entries(specimens)) sample.visible = name === state.material;
-    cell2.visible = state.batteries === 2;
+    const twoCells = state.batteries === 2;
+    const { reversed, secondCellAngle } = circuitSupply(state.batteries, state.faultType);
+    cell2.visible = twoCells;
+    holderBase.scale.x = twoCells ? 1.58 : 1;
+    cell1.position.set(twoCells ? -0.6 : 0, 0.38, twoCells ? 0 : -0.28);
+    cell2.position.set(twoCells && !reversed ? 0.552 : 0.6, 0.38, 0);
+    cell2.rotation.y = secondCellAngle;
+    for (const lead of twoCellLeads) lead.mesh.visible = twoCells;
     shortWire.visible = state.mode === 'short';
-    faultMarker.visible = state.mode === 'fault';
-    wireBlue.mesh.position.y = state.mode === 'fault' ? 0.14 : 0;
+    wireAtBottom.mesh.visible = state.faultType === 'fault';
+    wireBlue.mesh.visible = !wireAtBottom.mesh.visible;
+    faultMarker.visible = state.mode === 'fault' && !wireAtBottom.mesh.visible;
+    wireBlue.mesh.position.y = faultMarker.visible ? 0.14 : 0;
 
     if (state.mode === 'open') {
       state.switchClosed = false;
@@ -374,7 +402,7 @@ export function createScene(container, callbacks = {}) {
   }
 
   function recordCurrent(tag = '记录电路实验') {
-    const modeInfo = CIRCUIT_MODES[state.mode] || CIRCUIT_MODES.closed;
+    const { modeLabel, statusText, effectiveVoltage } = getState();
     const isLit = isLampLit();
     if (state.mode === 'test' && (!TEST_MATERIALS[state.material] || !state.switchClosed)) return false;
     const lightDesc = isLit
@@ -382,18 +410,24 @@ export function createScene(container, callbacks = {}) {
       : '小灯泡熄灭';
     if (typeof callbacks.onRecordExperiment === 'function') {
       callbacks.onRecordExperiment({
-        condition: `${state.batteries} 节电池 · ${modeInfo.label}${state.mode === 'test' ? ' · ' + TEST_MATERIALS[state.material].name : ''}`,
-        observation: state.mode === 'test' ? `${lightDesc}；${isLit ? '有电子流' : '无电子流'}` : `${lightDesc}；${modeInfo.statusText}`,
+        condition: `${state.batteries} 节电池 · ${modeLabel}${state.mode === 'test' ? ' · ' + TEST_MATERIALS[state.material].name : ''}`,
+        observation: state.mode === 'test' ? `${lightDesc}；${isLit ? '有电子流' : '无电子流'}` : `${lightDesc}；${statusText}`,
         conclusion: state.mode === 'test' ? '待多组对照后归纳' : state.mode === 'short'
           ? '短路会瞬间产生大电流危害电池，严禁连接正负极！'
-          : (isLit ? '闭合回路且电源充足时电流通过灯丝发光' : '电路断开或接触不良时无法形成闭合通路')
+          : (effectiveVoltage === 0 ? '同规格电池反向串联，电动势抵消' : isLit ? '闭合回路且电源充足时电流通过灯丝发光' : '灯丝两端未形成有效通路')
       });
     }
     return tag;
   }
 
   function applyControl(cmd = {}) {
+    if ((cmd.resetFault || cmd.faultType === 'none') && state.faultType !== 'none') {
+      state.faultType = 'none';
+      state.mode = 'closed';
+      state.switchClosed = true;
+    }
     if (Object.hasOwn(CIRCUIT_MODES, cmd.mode)) {
+      state.faultType = 'none';
       state.mode = cmd.mode;
       if (cmd.mode === 'open') state.switchClosed = false;
       if (cmd.mode === 'closed' || cmd.mode === 'test') state.switchClosed = true;
@@ -406,13 +440,22 @@ export function createScene(container, callbacks = {}) {
     }
     if (typeof cmd.batteries === 'number') {
       state.batteries = cmd.batteries >= 2 ? 2 : 1;
+      if (state.batteries === 1 && state.faultType === 'reverse_battery') state.faultType = 'none';
     }
     if (cmd.material === 'none' || Object.hasOwn(TEST_MATERIALS, cmd.material)) {
+      state.faultType = 'none';
       state.material = cmd.material;
       state.mode = 'test';
     }
     if (typeof cmd.showFlow === 'boolean') {
       state.showFlow = cmd.showFlow;
+    }
+    if (Object.hasOwn(FAULTS.circuit, cmd.faultType)) {
+      state.faultType = cmd.faultType;
+      state.mode = cmd.faultType === 'reverse_battery' ? 'closed' : cmd.faultType;
+      state.switchClosed = true;
+      if (cmd.faultType === 'reverse_battery' || cmd.faultType === 'fault') state.batteries = 2;
+      state.showFlow = true;
     }
     syncCircuitState();
     if (cmd.record) {
@@ -426,18 +469,20 @@ export function createScene(container, callbacks = {}) {
 
   function getState() {
     const modeInfo = CIRCUIT_MODES[state.mode] || CIRCUIT_MODES.closed;
+    const fault = FAULTS.circuit[state.faultType];
     return {
       engine: 'circuit',
       ...state,
-      modeLabel: modeInfo.label,
-      statusText: modeInfo.statusText,
+      modeLabel: fault?.label || modeInfo.label,
+      statusText: fault?.effect || modeInfo.statusText,
+      effectiveVoltage: circuitSupply(state.batteries, state.faultType).effectiveVoltage,
       isLit: isLampLit(),
       isShortAlarm: state.mode === 'short'
     };
   }
 
   const unbindPicking = bindScenePicking(renderer.domElement, camera,
-    () => [switchHitbox, holderGroup, socketBase, testSlot],
+    () => callbacks.canManipulate?.() === false ? [] : [switchHitbox, holderGroup, socketBase, testSlot],
     (object) => {
       if (object === switchHitbox) applyControl({ switchClosed: !state.switchClosed });
       else if (object === socketBase) applyControl({ mode: state.mode === 'fault' ? 'closed' : 'fault' });
@@ -468,13 +513,14 @@ export function createScene(container, callbacks = {}) {
     const activeLoop = isLampLit();
     const isShort = state.mode === 'short';
 
-    if (state.showFlow && (activeLoop || isShort)) {
+    const stopped = state.faultType === 'reverse_battery';
+    if (state.showFlow && (activeLoop || isShort || stopped)) {
       electronGroup.visible = true;
       const curve = isShort ? shortCurve : loopCurve;
-      const speed = isShort ? 0.85 : (state.batteries === 2 ? 0.42 : 0.24);
+      const speed = stopped ? 0 : isShort ? 0.85 : (state.batteries === 2 ? 0.42 : 0.24);
       electronMat.color.setHex(isShort ? 0xef4444 : (state.batteries === 2 ? 0xfacc15 : 0x38bdf8));
       for (const e of electrons) {
-        e.t = (e.t - dt * speed + 1) % 1;
+        if (speed) e.t = (e.t - dt * speed + 1) % 1;
         curve.getPointAt(e.t, e.mesh.position);
       }
     } else {

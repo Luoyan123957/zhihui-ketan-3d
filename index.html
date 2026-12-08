@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>智绘科探 3D · 基于 2022 新课标的小学科学 3D 实验教具智能体</title>
+  <title>智绘科探 3D · 3D 科学实验与双向错因探究智能体</title>
   <script type="importmap">
   {
     "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      "three": "./vendor/three-r160/three.module.min.js",
+      "three/addons/controls/OrbitControls.js": "./vendor/three-r160/OrbitControls.js"
     }
   }
   </script>
@@ -23,7 +23,7 @@
         <div class="brand-logo" aria-hidden="true">3D</div>
         <div class="brand-text">
           <h1>智绘科探 3D</h1>
-          <p>2022 新课标 · 小学科学 3D 实验教具多智能体</p>
+          <p>2022 新课标 · 3D 科学实验与双向错因探究智能体</p>
         </div>
       </div>
 
@@ -81,7 +81,7 @@
             <div class="cascade-row-top">
               <div class="field-group">
                 <span class="edition-label">教科版 · 2022 新课标实验课精选</span>
-                <label class="built-in-filter"><input id="builtInOnly" type="checkbox" /> ⚡ 仅看内置精雕 3D 实验课</label>
+                <label class="built-in-filter"><input id="builtInOnly" type="checkbox" /> ⚡ 仅看内置 3D 实验课</label>
               </div>
               <div class="field-group">
                 <label for="conceptFilterSelect">学科核心概念快捷筛选（1–13）</label>
@@ -209,6 +209,13 @@
               </div>
             </div>
 
+            <div id="inquiryModes" class="inquiry-modes hidden" role="group" aria-label="实验探究模式">
+              <button type="button" data-inquiry-mode="standard" class="seg-btn active" aria-pressed="true">✅ 标准探究</button>
+              <button type="button" data-inquiry-mode="trial" class="seg-btn" aria-pressed="false">⚠️ 正向试错（做错会怎样）</button>
+              <button type="button" data-inquiry-mode="mystery" class="seg-btn" aria-pressed="false">🔍 逆向溯源（翻车找真凶）</button>
+            </div>
+            <div id="inquiryNotice" class="inquiry-notice hidden" role="status"></div>
+
             <!-- 3D 画布与沙箱容器 -->
             <div class="stage-viewport">
               <div id="threeContainer" class="three-container"></div>
@@ -232,6 +239,7 @@
 
             <!-- 底部实体感操作面板（随当前 3D 引擎动态切换） -->
             <div id="controlDeck" class="control-deck"></div>
+            <section id="inquiryPanel" class="inquiry-panel hidden" aria-label="双向错因探究操作"></section>
           </div>
 
           <!-- 右侧智能协同栏（34% 宽度） -->
@@ -255,7 +263,7 @@
                 <div id="agentTraceList" class="trace-list"></div>
               </div>
 
-              <div id="chatHistory" class="chat-history"></div>
+              <div id="chatHistory" class="chat-history" role="log" aria-label="AI 课堂实验助教对话"></div>
 
               <div id="quickPromptsBar" class="quick-prompts"></div>
 

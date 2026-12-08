@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { firstObstructedCard, OPTICS_FAULT_SETTINGS } from './fault_physics.js';
 import { bindScenePicking, createRendererAndControls, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
 
 const { degToRad, radToDeg, clamp } = THREE.MathUtils;
@@ -11,7 +12,7 @@ export function createScene(container, callbacks = {}) {
     cameraPos: [-3.1, 5.7, 8.8], targetPos: [0, 0.36, 0], bgColor: 0x121c2b, maxDistance: 16
   });
   setupStudioLighting(scene, { keyIntensity: 2.1 });
-  const state = { engine: 'optics', mode: 'straight', offset: 0, mirrorAngle: 25, laserAngle: 0, sunAltitude: 50, sunAzimuth: 35 };
+  const state = { engine: 'optics', mode: 'straight', faultType: 'none', offset: 0, mirrorAngle: 25, laserAngle: 0, sunAltitude: 50, sunAzimuth: 35 };
   const laserPivot = new THREE.Vector3(-3, height, 0);
   const vector = (x, y, z) => new THREE.Vector3(x, y, z);
   const metal = new THREE.MeshStandardMaterial({ color: 0x7a91a9, metalness: 0.68, roughness: 0.24 });
@@ -204,16 +205,12 @@ export function createScene(container, callbacks = {}) {
 
     if (straight.visible) {
       let end = atX(3);
-      for (const [index, card] of cards.entries()) {
-        const hit = atX(card.position.x - 0.004);
-        const gap = hit.z - card.position.z;
-        if (Math.abs(gap) > holeRadius && Math.abs(gap) <= cardHalfWidth) {
-          state.blockedCard = index + 1;
-          spot.visible = true;
-          spot.position.copy(hit);
-          end = hit;
-          break;
-        }
+      const blocked = firstObstructedCard(cards, atX, holeRadius, cardHalfWidth);
+      if (blocked >= 0) {
+        end = atX(cards[blocked].position.x - 0.004);
+        state.blockedCard = blocked + 1;
+        spot.visible = true;
+        spot.position.copy(end);
       }
       state.hit = !state.blockedCard && Math.abs(end.z) <= 0.27;
       directLamp.material.color.setHex(state.hit ? 0x45ff9a : 0x475569);
@@ -259,9 +256,20 @@ export function createScene(container, callbacks = {}) {
 
   const getState = () => ({ ...state });
   function applyControl(cmd = {}) {
+    if (cmd.resetFault || cmd.faultType === 'none') {
+      if (state.faultType === 'misaligned_card') Object.assign(state, { offset: 0, laserAngle: 0 });
+      if (state.faultType === 'wrong_mirror_angle') Object.assign(state, { mirrorAngle: 45, laserAngle: 0 });
+      state.faultType = 'none';
+    }
     if (['straight', 'reflect', 'shadow'].includes(cmd.mode)) state.mode = cmd.mode;
     for (const [key, min, max] of [['offset', -0.8, 0.8], ['mirrorAngle', -60, 60], ['laserAngle', -12, 12], ['sunAltitude', 30, 80], ['sunAzimuth', 0, 359]]) {
       if (Number.isFinite(cmd[key])) state[key] = clamp(cmd[key], min, max);
+    }
+    if (Object.hasOwn(OPTICS_FAULT_SETTINGS, cmd.faultType)) {
+      Object.assign(state, OPTICS_FAULT_SETTINGS[cmd.faultType], { faultType: cmd.faultType });
+    } else {
+      const setup = OPTICS_FAULT_SETTINGS[state.faultType];
+      if (setup && Object.keys(setup).some((key) => state[key] !== setup[key])) state.faultType = 'none';
     }
     if (cmd.reset) resetCamera();
     update();
@@ -276,7 +284,8 @@ export function createScene(container, callbacks = {}) {
   let previousStart, startOffset;
   const dragPlane = new THREE.Plane(vector(1, 0, 0), -card.position.x);
   const unbindPicking = bindScenePicking(renderer.domElement, camera,
-    () => state.mode === 'straight' ? [card, barrel] : state.mode === 'reflect' ? [mirror, barrel] : [],
+    () => callbacks.canManipulate?.() === false ? []
+      : state.mode === 'straight' ? [card, barrel] : state.mode === 'reflect' ? [mirror, barrel] : [],
     (hit) => {
       if (hit === barrel) applyControl({ laserAngle: state.laserAngle >= 6 ? 0 : state.laserAngle + 3 });
       else if (state.mode === 'reflect') applyControl({ mirrorAngle: state.mirrorAngle >= 60 ? -60 : state.mirrorAngle + 5 });

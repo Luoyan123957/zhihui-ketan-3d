@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { FAULTS } from '../data/fault_inquiry.js';
+import { advancePendulumCounter, pendulumFaultParameters } from './fault_physics.js';
 import {
   createRendererAndControls,
   setupStudioLighting,
@@ -46,6 +48,7 @@ export function createScene(container, callbacks = {}) {
     lengthCm: 30,
     mass: 'medium',
     gravity: 'earth',
+    faultType: 'none',
     speed: 1,
     timerRunning: false,
     timerElapsed: 0,
@@ -138,7 +141,8 @@ export function createScene(container, callbacks = {}) {
 
   const stringMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
   const stringMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 10), stringMat);
-  pendulumPivot.add(stringMesh);
+  const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.033, 0.014, 40, 10, 2, 3), stringMat);
+  pendulumPivot.add(stringMesh, knot);
 
   const bobMat = new THREE.MeshStandardMaterial({
     color: MASS_MAP.medium.color,
@@ -155,8 +159,12 @@ export function createScene(container, callbacks = {}) {
   }
 
   function syncGeometry() {
-    state.periodSec = computePendulumPeriod(state.lengthCm, state.gravity);
-    const len = cmToWorldLength(state.lengthCm);
+    const { effectiveLengthCm, amplitude, periodScale, countPerHalfSwing } = pendulumFaultParameters(state.lengthCm, state.faultType);
+    state.periodSec = computePendulumPeriod(effectiveLengthCm, state.gravity) * periodScale;
+    state.effectiveLengthCm = effectiveLengthCm;
+    state.amplitude = amplitude;
+    state.countPerHalfSwing = countPerHalfSwing;
+    const len = cmToWorldLength(effectiveLengthCm);
     const massSpec = MASS_MAP[state.mass] || MASS_MAP.medium;
 
     stringMesh.scale.set(1, len, 1);
@@ -168,7 +176,9 @@ export function createScene(container, callbacks = {}) {
     bobMat.metalness = massSpec.metalness;
     bobMat.roughness = massSpec.roughness;
 
-    pointerMesh.position.y = 3.68 - len;
+    knot.visible = state.faultType === 'shortened_knot';
+    knot.position.y = -len * 0.22;
+    pointerMesh.position.y = 3.68 - cmToWorldLength(state.lengthCm);
   }
 
   syncGeometry();
@@ -213,7 +223,9 @@ export function createScene(container, callbacks = {}) {
   }
 
   function applyControl(cmd = {}) {
-    const { lengthCm, mass, gravity } = state;
+    const { lengthCm, mass, gravity, faultType } = state;
+    if (cmd.resetFault || cmd.faultType === 'none') state.faultType = 'none';
+    if (Object.hasOwn(FAULTS.pendulum, cmd.faultType)) state.faultType = cmd.faultType;
     if (typeof cmd.lengthCm === 'number' && !Number.isNaN(cmd.lengthCm)) {
       state.lengthCm = Math.max(15, Math.min(60, Math.round(cmd.lengthCm)));
     }
@@ -227,11 +239,12 @@ export function createScene(container, callbacks = {}) {
       state.speed = cmd.speed >= 2 ? 2 : 1;
     }
     syncGeometry();
-    if (state.lengthCm !== lengthCm || state.mass !== mass || state.gravity !== gravity) {
+    if (state.lengthCm !== lengthCm || state.mass !== mass || state.gravity !== gravity || state.faultType !== faultType) {
       state.timerRunning = false;
       state.timerElapsed = 0;
       state.swingCount = 0;
       state.canRecord = false;
+      if (state.faultType !== faultType) animTime = 0;
     }
     if (cmd.startTimer) {
       start15sTimer();
@@ -266,10 +279,7 @@ export function createScene(container, callbacks = {}) {
     if (state.timerRunning) {
       state.timerElapsed = Math.min(state.timerDuration, state.timerElapsed + simDt);
       // A turn at the opposite end counts as half a swing.
-      while (nextTurnTime <= state.timerElapsed) {
-        state.swingCount += 0.5;
-        nextTurnTime += state.periodSec / 2;
-      }
+      nextTurnTime = advancePendulumCounter(state, nextTurnTime);
       if (state.timerElapsed === state.timerDuration) {
         animTime = state.timerElapsed;
         state.timerRunning = false;
@@ -281,7 +291,7 @@ export function createScene(container, callbacks = {}) {
     }
 
     const phase = animTime * 2 * Math.PI / state.periodSec;
-    pendulumPivot.rotation.z = 0.22 * Math.cos(phase);
+    pendulumPivot.rotation.z = state.amplitude * Math.cos(phase);
 
     controls.update();
     renderer.render(scene, camera);

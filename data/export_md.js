@@ -8,6 +8,8 @@ export function buildLessonMarkdown({
   direction,
   customNote,
   records = [],
+  inquiryTrials = [],
+  inquiryCases = [],
   summaryText = '',
   chatMessages = [],
   agentLogs = []
@@ -55,6 +57,25 @@ export function buildLessonMarkdown({
       const esc = (v) => String(v || '-').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
       lines.push(`| ${index + 1} | ${esc(row.condition)} | ${esc(row.observation)} | ${esc(row.conclusion)} |`);
     });
+  }
+  lines.push('');
+
+  lines.push('## 双向错因探究与破案复盘');
+  if (inquiryTrials.length || inquiryCases.length) {
+    if (inquiryTrials.length) {
+      lines.push('### 正向试错');
+      inquiryTrials.forEach(({ label, effect, principle }) => lines.push(`- **${label}** → ${effect} → ${principle}`));
+    }
+    if (inquiryCases.length) {
+      lines.push('### 逆向溯源');
+      inquiryCases.forEach(({ phenomenon, cause, fault, fixed }) => {
+        lines.push(`- **课堂现象**：${phenomenon}`);
+        lines.push(`  - **因果复盘**：${cause} → ${fault.effect} → ${fault.correction}`);
+        lines.push(`  - **修正重演**：${fixed ? '已重演' : '待重演'}`);
+      });
+    }
+  } else {
+    lines.push('（本轮尚无试错或破案记录）');
   }
   lines.push('');
 

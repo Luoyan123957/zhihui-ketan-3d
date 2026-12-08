@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { FAULTS } from '../data/fault_inquiry.js';
+import { gaugeIndication, inclineSample } from './fault_physics.js';
 import { bindScenePicking, createRendererAndControls, createWoodTexture, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
 
 const { clamp, degToRad } = THREE.MathUtils;
@@ -11,6 +13,7 @@ const armHalf = 2;
 const ticksPerUnit = 5;
 const cartWeightForce = 0.1;
 const maxPullForce = 3;
+const inclineDuration = 2.7;
 export const SURFACES = {
   wood: { label: '光滑木板', friction: 0.16, rolling: 0.045 },
   towel: { label: '粗糙毛巾', friction: 0.48, rolling: 0.18 }
@@ -27,7 +30,7 @@ export function createScene(container, callbacks = {}) {
   });
   setupStudioLighting(scene, { keyIntensity: 2.05 });
   const state = {
-    engine: 'mechanics', mode: 'inclined_plane', angle: 30, surface: 'wood', pullForce: 1.4,
+    engine: 'mechanics', mode: 'inclined_plane', faultType: 'none', angle: 30, surface: 'wood', pullForce: 1.4,
     pivot: 0, leftWeights: 2, rightWeights: 2, running: false, elapsed: 0, canRecord: false
   };
 
@@ -89,7 +92,7 @@ export function createScene(container, callbacks = {}) {
   const gaugeWindow = box(0.84, 0.15, 0.045, slate, 1.06, 0.008, 0.112);
   gauge.add(gaugeBody, gaugeWindow);
   for (let i = 0; i <= 8; i++) {
-    gauge.add(box(0.012, i % 2 ? 0.04 : 0.075, 0.008, metal, 0.68 + i * 0.093, 0.045, 0.139));
+    gauge.add(box(i ? 0.012 : 0.024, i % 2 ? 0.04 : 0.075, 0.008, i ? metal : cyan, 0.68 + i * 0.093, 0.045, 0.139));
   }
   const needle = box(0.028, 0.13, 0.014, orange, 0.66, 0, 0.145);
   const springPoints = [];
@@ -189,12 +192,19 @@ export function createScene(container, callbacks = {}) {
     ...state,
     directForce: mass * g,
     inclinedForce: computePullForce(state.angle, SURFACES[state.surface].friction),
+    gaugeReading,
+    peakReading,
     leftMoment: state.leftWeights * 0.1 * (armHalf + state.pivot),
     rightMoment: state.rightWeights * 0.1 * (armHalf - state.pivot)
   });
   const emit = () => callbacks.onStateChange?.(getState());
   let traveled = 0;
   let movementStart = 0;
+  let gaugeReading = 0;
+  let peakReading = 0;
+
+  const pullSample = () => inclineSample(state.faultType,
+    computePullForce(state.angle, SURFACES[state.surface].friction), state.elapsed / inclineDuration, distance, inclineDuration, mass);
 
   function resetView() {
     if (state.mode !== 'cart') {
@@ -224,9 +234,10 @@ export function createScene(container, callbacks = {}) {
     support.scale.y = contact * Math.sin(track.rotation.z) + 0.12;
     const displacement = traveled * travelScale;
     block.position.x = 0.48 + displacement;
-    const reading = incline && (state.running || state.canRecord) ? getState().inclinedForce : 0;
-    spring.scale.x = 0.22 + reading * 0.075;
-    needle.position.x = 0.68 + reading * 0.11;
+    gaugeReading = gaugeIndication(incline && (state.running || state.canRecord) ? pullSample().force : 0, state.faultType);
+    peakReading = Math.max(peakReading, gaugeReading);
+    spring.scale.x = 0.22 + gaugeReading * 0.075;
+    needle.position.x = 0.68 + gaugeReading * 0.11;
     gauge.position.set(block.position.x + 0.33, 0.24, 0);
     car.position.x = block.position.x;
     if (cart) {
@@ -251,12 +262,15 @@ export function createScene(container, callbacks = {}) {
   }
 
   function recordCurrent() {
-    if (state.mode !== 'lever' && !state.canRecord) return false;
+    const idleGauge = state.faultType === 'unzeroed_gauge' && !state.running && !state.canRecord;
+    if (state.mode !== 'lever' && !state.canRecord && !idleGauge) return false;
     const s = getState();
     let row;
     if (state.mode === 'inclined_plane') {
       row = { condition: '倾角 ' + s.angle + '° · ' + SURFACES[s.surface].label,
-        observation: '直接提力 ' + s.directForce.toFixed(2) + ' N · 斜面拉力 ' + s.inclinedForce.toFixed(2) + ' N',
+        observation: idleGauge ? '空载读数 ' + s.gaugeReading.toFixed(2) + ' N'
+          : '直接提力 ' + s.directForce.toFixed(2) + ' N · ' + (s.faultType === 'jerky_pull'
+            ? '非匀速拉力峰值 ' + s.peakReading.toFixed(2) + ' N' : '斜面拉力 ' + s.gaugeReading.toFixed(2) + ' N'),
         conclusion: '待多组对照后归纳' };
     } else if (state.mode === 'lever') {
       const leftTicks = Number(((armHalf + s.pivot) * ticksPerUnit).toFixed(1));
@@ -274,17 +288,32 @@ export function createScene(container, callbacks = {}) {
   }
 
   function applyControl(cmd = {}) {
-    const condition = [state.mode, state.angle, state.surface, state.pullForce].join();
+    const condition = [state.mode, state.angle, state.surface, state.pullForce, state.faultType].join();
     const wasCart = state.mode === 'cart';
-    if (['inclined_plane', 'lever', 'cart'].includes(cmd.mode)) state.mode = cmd.mode;
+    const selectedFault = Object.hasOwn(FAULTS.mechanics, cmd.faultType);
+    if (cmd.resetFault || cmd.faultType === 'none') {
+      if (state.faultType === 'steep_rough') { state.angle = 30; state.surface = 'wood'; }
+      state.faultType = 'none';
+    }
+    if (['inclined_plane', 'lever', 'cart'].includes(cmd.mode)) {
+      state.mode = cmd.mode;
+      if (state.mode !== 'inclined_plane') state.faultType = 'none';
+    }
     if (Object.hasOwn(SURFACES, cmd.surface)) state.surface = cmd.surface;
     for (const [key, min, max, precision] of [['angle', 15, 60, 1], ['pivot', -1.4, 1.4, 10], ['leftWeights', 0, 5, 1], ['rightWeights', 0, 5, 1], ['pullForce', 0.2, maxPullForce, 10]]) {
       if (Number.isFinite(cmd[key])) state[key] = Math.round(clamp(cmd[key], min, max) * precision) / precision;
     }
-    if (condition !== [state.mode, state.angle, state.surface, state.pullForce].join() || (cmd.start && state.mode !== 'lever')) {
+    if (state.faultType === 'steep_rough' && (state.angle !== 55 || state.surface !== 'towel')) state.faultType = 'none';
+    if (selectedFault) {
+      state.faultType = cmd.faultType;
+      state.mode = 'inclined_plane';
+      state.angle = cmd.faultType === 'steep_rough' ? 55 : 30;
+      state.surface = cmd.faultType === 'steep_rough' ? 'towel' : 'wood';
+    }
+    if (condition !== [state.mode, state.angle, state.surface, state.pullForce, state.faultType].join() || selectedFault || (cmd.start && state.mode !== 'lever')) {
       state.running = Boolean(cmd.start && state.mode !== 'lever');
       state.canRecord = false;
-      traveled = state.elapsed = 0;
+      peakReading = traveled = state.elapsed = 0;
       movementStart = performance.now();
     }
     if (cmd.reset || wasCart !== (state.mode === 'cart')) resetView();
@@ -312,16 +341,17 @@ export function createScene(container, callbacks = {}) {
     if (state.running) {
       const cart = state.mode === 'cart';
       const acceleration = (state.pullForce - SURFACES[state.surface].rolling * mass * g) / mass;
-      const duration = cart ? (acceleration <= 0 ? 1.2 : Math.sqrt(2 * distance / acceleration)) : 2.7;
+      const duration = cart ? (acceleration <= 0 ? 1.2 : Math.sqrt(2 * distance / acceleration)) : inclineDuration;
       state.elapsed = clamp((now - movementStart) / 1000, 0, duration);
-      traveled = cart ? Math.max(0, acceleration) * state.elapsed ** 2 / 2 : distance * state.elapsed / duration;
-      if (state.elapsed === duration) {
+      traveled = cart ? Math.max(0, acceleration) * state.elapsed ** 2 / 2 : distance * pullSample().progress;
+      const finished = state.elapsed === duration;
+      if (finished) {
         if (!cart || acceleration > 0) traveled = distance;
         state.running = false;
         state.canRecord = true;
-        recordCurrent();
       }
       sync();
+      if (finished) recordCurrent();
       emit();
     }
     if (lever.visible) {
