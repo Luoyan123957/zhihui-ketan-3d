@@ -467,8 +467,8 @@ export const TEXTBOOK_VOLUMES = [
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
             presetEngine: 'mechanics',
-            equipmentList: ['小车', '光滑木板', '粗糙毛巾', '测力计'],
-            interactionBlueprint: '在两种材质上为同一小车设置相同牵引力，比较运动状态和计时读数。',
+            equipmentList: ['木块', '光滑木板', '粗糙毛巾', '弹簧测力计'],
+            interactionBlueprint: '保持斜面倾角不变，在光滑木板与粗糙毛巾上匀速拉动同一木块，对比测力计读数。',
             summary: '使用弹簧测力计拉动木块，比较滑动摩擦与滚动摩擦以及不同接触面粗糙度。',
             pedagogyTip: '确保水平匀速拉动测力计，3D 场景可切出滚木与砂纸接触面对比测力计读数。',
             keyVariables: ['接触面(光滑/砂纸/滚轮)', '载重质量']
@@ -1169,7 +1169,7 @@ export function getFallbackDirections(lesson, coreConcept, gradeBand) {
       '6a-u3-l2': 'inclined_plane',
       '6a-u3-l3': 'lever',
       '4a-u3-l1': 'cart',
-      '4a-u3-l2': 'cart',
+      '4a-u3-l2': 'inclined_plane',
       '3b-u1-l3': 'cart',
       '4b-u2-l4': 'test'
     }[lesson.id] || (engine === 'optics' ? 'straight' : 'inclined_plane');

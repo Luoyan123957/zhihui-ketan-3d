@@ -19,7 +19,7 @@ import {
   buildRepairPrompt
 } from './data/sandbox_presets.js';
 import { buildLessonMarkdown } from './data/export_md.js';
-import { FAULTS, FAULT_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
+import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
 
 const SCENE_LOADERS = {
   pendulum: () => import('./scenes/pendulum.js'),
@@ -798,7 +798,7 @@ async function mountSculptedScene(engine, dir, ctx, run) {
     canManipulate: () => !isMysteryInspection(),
     onRecordExperiment: appendExperimentRecord,
     onHudUpdate: renderPendulumHud,
-    onTimerComplete: (state) => addAgentTrace('计时完成', '15 秒实测 ' + state.swingCount + ' 次，已记表', 'ok'),
+    onTimerComplete: (state) => addAgentTrace('计时完成', '15 秒实测 ' + state.swingCount + ' 次' + (isMysteryInspection() ? '' : '，已记表'), 'ok'),
     onStateChange: (state) => {
       syncTrialNotice(state);
       if (engine === 'circuit') {
@@ -817,9 +817,9 @@ async function mountSculptedScene(engine, dir, ctx, run) {
   else if (engine === 'earth') renderEarthDeck();
   else renderNewSceneDeck(engine);
   appState.activeScene.applyControl(preset);
-  if (FAULTS[engine]) {
+  if (supportsFaultInquiry(engine, preset.mode)) {
     appState.inquiry = { mode: 'standard', caseIndex: 0, solved: false, fixed: false, visit: 0, attempts: 0, trialHistory: new Map(), caseHistory: new Map() };
-    renderInquiry();
+    syncInquiryAvailability(appState.activeScene.getState());
   }
   addAgentTrace('构建就绪', ctx.lesson.title + ' 3D 实验台已就绪', 'ok');
 }
@@ -831,17 +831,50 @@ const inquiryUi = {
   standardChatPlaceholder: els.chatInput.placeholder
 };
 
+function supportsFaultInquiry(engine, mode) {
+  if (engine === 'mechanics') return mode === 'inclined_plane';
+  if (engine === 'optics') return mode === 'straight' || mode === 'reflect';
+  return engine === 'circuit' || engine === 'pendulum';
+}
+
+function syncInquiryAvailability(state) {
+  const inquiry = appState.inquiry;
+  if (!inquiry) return;
+  const available = supportsFaultInquiry(state.engine, state.mode);
+  const opticsMode = state.engine === 'optics' ? state.mode : undefined;
+  if (available === inquiry.available && opticsMode === inquiry.opticsMode) return;
+  inquiry.available = available;
+  if (!available || opticsMode !== inquiry.opticsMode) {
+    inquiry.mode = 'standard';
+    inquiry.standard = null;
+    inquiry.visit++;
+  }
+  inquiry.opticsMode = opticsMode;
+  renderInquiry();
+}
+
 function isMysteryInspection() {
   return appState.inquiry?.mode === 'mystery' && !appState.inquiry.fixed;
 }
 
+function currentFaults() {
+  const faults = FAULTS[appState.activeEngine];
+  if (appState.inquiry?.opticsMode === 'straight') return { misaligned_card: faults.misaligned_card };
+  if (appState.inquiry?.opticsMode === 'reflect') return { wrong_mirror_angle: faults.wrong_mirror_angle };
+  return faults;
+}
+
+function currentCases() {
+  return appState.inquiry?.opticsMode === 'reflect' ? REFLECTION_CASES : FAULT_CASES[appState.activeEngine];
+}
+
 function activeMystery() {
-  return FAULT_CASES[appState.activeEngine]?.[appState.inquiry?.caseIndex];
+  return currentCases()[appState.inquiry.caseIndex];
 }
 
 function renderInquiry() {
   const inquiry = appState.inquiry;
-  inquiryUi.modes.classList.toggle('hidden', !inquiry);
+  inquiryUi.modes.classList.toggle('hidden', !inquiry?.available);
   inquiryUi.notice.classList.add('hidden');
   inquiryUi.notice.replaceChildren();
   inquiryUi.panel.classList.add('hidden');
@@ -850,7 +883,7 @@ function renderInquiry() {
   els.controlDeck.classList.toggle('hidden', inspecting);
   els.quickPromptsBar.classList.toggle('hidden', inspecting);
   els.chatInput.placeholder = inspecting ? '输入你的猜测，例如：我选第 2 项' : inquiryUi.standardChatPlaceholder;
-  if (!inquiry) return;
+  if (!inquiry?.available) return;
 
   inquiryUi.modes.querySelectorAll('[data-inquiry-mode]').forEach((button) => {
     const active = button.dataset.inquiryMode === inquiry.mode;
@@ -863,7 +896,7 @@ function renderInquiry() {
   inquiryUi.panel.classList.remove('hidden');
   if (inquiry.mode === 'trial') {
     inquiryUi.panel.innerHTML = `<h3>选一个错误操作</h3>
-      <div class="inquiry-actions">${Object.entries(FAULTS[engine]).map(([id, fault]) =>
+      <div class="inquiry-actions">${Object.entries(currentFaults()).map(([id, fault]) =>
         `<button type="button" class="seg-btn" data-inquiry-fault="${id}" aria-pressed="false">${escapeHtml(fault.label)}</button>`).join('')}</div>
       <div id="trialRecordControls" class="inquiry-actions hidden">
         <button type="button" class="btn small secondary" data-inquiry-action="record">记入试错对照</button>
@@ -876,7 +909,7 @@ function renderInquiry() {
 
   const mystery = activeMystery();
   const fault = FAULTS[engine][mystery.fault];
-  const count = FAULT_CASES[engine].length;
+  const count = currentCases().length;
   inquiryUi.notice.classList.remove('hidden');
   inquiryUi.notice.innerHTML = `<strong>${inquiry.fixed ? '已修正 · 正常实验现场' : '课堂翻车现场 · 第 ' + (inquiry.caseIndex + 1) + ' 案 / 共 ' + count + ' 案'}</strong>
     <span>${escapeHtml(inquiry.fixed ? '观察修正后的 3D 场景，对比刚才的现象。' : mystery.phenomenon)}</span>`;
@@ -929,10 +962,11 @@ function openMystery(caseIndex) {
   const engine = appState.activeEngine;
   Object.assign(inquiry, { caseIndex, solved: false, fixed: false, attempts: 0, visit: inquiry.visit + 1 });
   const { fault } = activeMystery();
+  const autoCount = fault === 'half_as_one';
   applyInquiryControl({
     resetFault: true,
     faultType: fault,
-    ...(engine === 'pendulum' && { lengthCm: 30, mass: 'medium', gravity: 'earth', speed: 1, stopTimer: true }),
+    ...(engine === 'pendulum' && { lengthCm: 30, mass: 'medium', gravity: 'earth', speed: autoCount ? 2 : 1, startTimer: autoCount, stopTimer: !autoCount }),
     ...(fault === 'jerky_pull' && { start: true })
   });
   renderInquiry();
@@ -940,7 +974,7 @@ function openMystery(caseIndex) {
 
 function changeInquiryMode(mode) {
   const inquiry = appState.inquiry;
-  if (!inquiry || mode === inquiry.mode) return;
+  if (!inquiry?.available || mode === inquiry.mode) return;
   if (inquiry.mode === 'standard') {
     inquiry.standard = appState.activeScene.getState();
     if (inquiry.standard.engine === 'circuit' && inquiry.standard.mode !== 'test') delete inquiry.standard.material;
@@ -958,8 +992,8 @@ function changeInquiryMode(mode) {
 
 function runFaultTrial(faultType) {
   const engine = appState.activeEngine;
-  if (!appState.inquiry || isMysteryInspection() || !Object.hasOwn(FAULTS[engine], faultType)) return;
-  const fault = FAULTS[engine][faultType];
+  if (!appState.inquiry?.available || isMysteryInspection() || !Object.hasOwn(currentFaults(), faultType)) return false;
+  const fault = currentFaults()[faultType];
   changeInquiryMode('trial');
   appState.inquiry.trialHistory.set(faultType, fault);
   applyInquiryControl({
@@ -967,6 +1001,7 @@ function runFaultTrial(faultType) {
     ...(engine === 'pendulum' && { startTimer: true }),
     ...(['jerky_pull', 'steep_rough'].includes(faultType) && { start: true })
   });
+  return true;
 }
 
 async function submitMysteryGuess(guess) {
@@ -1025,6 +1060,7 @@ async function submitMysteryGuess(guess) {
 
 function handleInquiryAction(action) {
   const inquiry = appState.inquiry;
+  if (!inquiry?.available) return;
   const engine = appState.activeEngine;
   if (action === 'record' && inquiry.mode === 'trial') {
     const prior = appState.records.length;
@@ -1034,7 +1070,7 @@ function handleInquiryAction(action) {
   } else if (action === 'clear' && inquiry.mode === 'trial') {
     applyInquiryControl({ ...inquiry.standard, resetFault: true, stopTimer: true });
   } else if (action === 'next' && inquiry.mode === 'mystery') {
-    openMystery((inquiry.caseIndex + 1) % FAULT_CASES[engine].length);
+    openMystery((inquiry.caseIndex + 1) % currentCases().length);
     inquiryUi.panel.querySelector('[data-inquiry-guess]')?.focus({ preventScroll: true });
   } else if (action === 'replay' && isMysteryInspection()) {
     applyInquiryControl(engine === 'pendulum' ? { startTimer: true } : { start: true });
@@ -1343,6 +1379,7 @@ function renderNewSceneDeck(engine) {
 }
 
 function syncNewSceneControls(s) {
+  syncInquiryAvailability(s);
   els.controlDeck.querySelectorAll('[data-scene-mode]').forEach((btn) => {
     const active = btn.dataset.sceneMode === s.mode;
     btn.classList.toggle('active', active);
@@ -1393,10 +1430,9 @@ function syncNewSceneControls(s) {
       hint = '保持距离不变，改变牵引力或表面后再发车。';
     } else {
       title = '斜面匀速测力';
-      metric = s.running || s.canRecord ? '直接提力 ' + s.directForce.toFixed(2) + ' N · 斜面拉力 ' + s.gaugeReading.toFixed(2) + ' N'
-        : s.faultType !== 'none' ? '空载读数 ' + s.gaugeReading.toFixed(2) + ' N' : '等待拉动木块';
-      if (s.faultType === 'jerky_pull' && s.canRecord) metric += ' · 本次峰值 ' + s.peakReading.toFixed(2) + ' N';
-      hint = '点击木块或「拉动测力」，结束后自动记表。';
+      metric = '当前测力计实时读数 ' + s.gaugeReading.toFixed(2) + ' N';
+      hint = s.running || s.canRecord ? '直接提力 ' + s.directForce.toFixed(2) + ' N' : '点击木块或「拉动测力」，结束后自动记表。';
+      if (s.faultType === 'jerky_pull' && s.canRecord) hint += ' · 本次峰值 ' + s.peakReading.toFixed(2) + ' N';
     }
   }
   els.stageHud.innerHTML = `<div class="hud-box"><strong>${title}</strong><div class="hud-metric">${metric}</div><div>${hint}</div></div>`;
@@ -1732,8 +1768,10 @@ function executeControl3dScene(control) {
   if (!control || typeof control !== 'object') return '';
   if (isMysteryInspection()) return '';
   if (appState.activeScene) {
-    if (Object.hasOwn(FAULTS[appState.activeEngine] || {}, control.faultType)) runFaultTrial(control.faultType);
-    else if (control.resetFault && appState.inquiry?.mode === 'trial') handleInquiryAction('clear');
+    if (!appState.inquiry?.available && ('faultType' in control || control.resetFault)) return '';
+    if (Object.hasOwn(FAULTS[appState.activeEngine] || {}, control.faultType)) {
+      if (!runFaultTrial(control.faultType)) return '';
+    } else if (control.resetFault && appState.inquiry?.mode === 'trial') handleInquiryAction('clear');
     else applyInquiryControl(control);
     return `control_3d_scene(${JSON.stringify(control)})`;
   }
@@ -1904,7 +1942,15 @@ async function handleCopilotSend(userText) {
   }
   appendChatMessage('user', text);
   const faultCommand = findFaultCommand(appState.activeEngine, text);
-  if (faultCommand && appState.inquiry && (!faultCommand.resetFault || appState.inquiry.mode === 'trial')) {
+  if (faultCommand?.faultType && !appState.inquiry?.available) {
+    appendChatMessage('assistant', '当前实验未启用双向错因探究，可以继续使用下方控件开展标准实验。');
+    return;
+  }
+  if (faultCommand?.faultType && !Object.hasOwn(currentFaults(), faultCommand.faultType)) {
+    appendChatMessage('assistant', '这项试错对应另一种光学实验。可先在控制区切换到对应实验，再进行试错。');
+    return;
+  }
+  if (faultCommand && appState.inquiry?.available && (!faultCommand.resetFault || appState.inquiry.mode === 'trial')) {
     const badge = executeControl3dScene(faultCommand);
     const fault = FAULTS[appState.activeEngine]?.[faultCommand.faultType];
     appendChatMessage('assistant', fault ? `观察 3D 场景：${fault.effect}。` : '已撤销错误，观察修正后的实验。', badge);
@@ -1949,7 +1995,7 @@ async function handleCopilotSend(userText) {
 - optics: { mode?: "straight"|"reflect"|"shadow", offset?: -0.8..0.8（0.1 对应 1 厘米）, mirrorAngle?: -60..60, laserAngle?: -12..12, sunAltitude?: 30..80, sunAzimuth?: 0..359, record?: boolean, reset?: boolean }
 - mechanics: { mode?: "inclined_plane"|"lever"|"cart", angle?: 15..60, surface?: "wood"|"towel", pivot?: -1.4..1.4, leftWeights?: 0..5, rightWeights?: 0..5, pullForce?: 0.2..3, start?: boolean, record?: boolean, reset?: boolean }
 - solar_sandbox / ai_sandbox: { speed?: 0..4, paused?: boolean, moonAngle?: 0..360, record?: boolean, focusPlanet?: "sun"|"mercury"|"venus"|"earth"|"mars"|"jupiter"|"saturn"|"uranus"|"neptune", reset?: boolean }
-${FAULTS[appState.activeEngine] ? '- 当前引擎可用 faultType 进入正向试错，可选值为 ' + Object.keys(FAULTS[appState.activeEngine]).join('、') + '。用 resetFault: true 撤销错误。' : ''}`;
+${appState.inquiry?.available ? '- 当前实验可用 faultType 进入正向试错，可选值为 ' + Object.keys(currentFaults()).join('、') + '。用 resetFault: true 撤销错误。' : ''}`;
 
     const res = await callChatApi({
       systemPrompt: sys,

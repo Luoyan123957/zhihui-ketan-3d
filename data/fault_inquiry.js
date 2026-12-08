@@ -67,7 +67,7 @@ export const FAULTS = {
       correction: '把三个小孔沿激光方向对齐，让光到达终点标靶。'
     },
     wrong_mirror_angle: {
-      label: '将镜面偏离命中角 18°', match: /镜.*(?:错|偏|十八|18|不对)/,
+      label: '将镜面偏离命中角 18°', match: /镜.*(?:错|偏|十八|18|不对|没(?:有)?校准|未校准)/,
       effect: '反射光打向实验台边缘，终点绿灯熄灭',
       principle: '入射角等于反射角，镜面转动会改变反射光方向。',
       correction: '对准入射光和标靶，平稳调整镜面角度直到绿灯亮起。'
@@ -95,7 +95,7 @@ export const FAULT_CASES = {
   pendulum: [
     {
       fault: 'half_as_one',
-      phenomenon: '同样 30 cm 摆长，A 组 15 秒数了 14 次，B 组竟然数了 27 次！点击 3D 摆锤开始计时，盯紧摆锤和计数器找出真凶。',
+      phenomenon: '同样 30 cm 摆长，A 组 15 秒数了 14 次，B 组竟然数了 27 次！计时会以 2x 自动开始，请盯紧摆锤和计数器，也可点「重计 15 秒」再观察。',
       suspects: ['B 组摆锤太重', 'B 组把“单程去一次”算成了“一个来回”', '地球重力突然变大'],
       correct: 1,
       hints: ['对比两组摆锤，计数器跳字时摆锤都到了原来的出发点吗？', '', '看清摆锤回到出发点要多久，再比较这段时间里计数器变了几次，好吗？']
@@ -134,6 +134,14 @@ export const FAULT_CASES = {
     }
   ]
 };
+
+export const REFLECTION_CASES = [{
+  fault: 'wrong_mirror_angle',
+  phenomenon: '激光笔开着，但终点标靶绿灯不亮。旋转实验台，沿着镜面反射后的红色光束找一找光斑。',
+  suspects: ['平面镜角度没有校准', '激光笔电量太低', '标靶绿灯损坏'],
+  correct: 0,
+  hints: ['', '镜面上已经有红光了，光线离开镜面后朝哪边走？', '从标靶后面看，红光有照到靶面吗？']
+}];
 
 export function findFaultCommand(engine, text) {
   if (!FAULTS[engine]) return null;
