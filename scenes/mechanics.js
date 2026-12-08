@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FAULTS } from '../data/fault_inquiry.js';
 import { gaugeIndication, inclineSample } from './fault_physics.js';
-import { bindScenePicking, createRendererAndControls, createWoodTexture, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
+import { bindScenePicking, createRendererAndControls, createWoodTexture, createFaultVisuals, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
 
 const { clamp, degToRad } = THREE.MathUtils;
 const g = 9.8;
@@ -25,9 +25,10 @@ export function computePullForce(angle, friction) {
 }
 
 export function createScene(container, callbacks = {}) {
-  const { scene, camera, renderer, controls, resetCamera, destroyResize } = createRendererAndControls(container, {
-    cameraPos: [2.8, 4.2, 8.7], targetPos: [0, 0.85, 0], bgColor: 0xe9f0f6, minDistance: 3.4, maxDistance: 15
+  const rig = createRendererAndControls(container, {
+    cameraPos: [2.8, 4.2, 8.7], targetPos: [0, 0.85, 0], bgColor: 0xe9f0f6, maxDistance: 15
   });
+  const { scene, camera, renderer, controls, destroyResize } = rig;
   setupStudioLighting(scene, { keyIntensity: 2.05 });
   const state = {
     engine: 'mechanics', mode: 'inclined_plane', faultType: 'none', angle: 30, surface: 'wood', pullForce: 1.4,
@@ -87,14 +88,46 @@ export function createScene(container, callbacks = {}) {
   const support = box(0.14, 1, 0.25, metal);
   scene.add(support);
   const gauge = new THREE.Group();
-  const gaugeBody = mesh(new THREE.CylinderGeometry(0.125, 0.125, 1, 24), cyan, 1.06, 0, 0);
+  const gaugeBody = mesh(new THREE.CylinderGeometry(0.17, 0.17, 1.25, 28), cyan.clone(), 1.12, 0, 0);
   gaugeBody.rotation.z = Math.PI / 2;
-  const gaugeWindow = box(0.84, 0.15, 0.045, slate, 1.06, 0.008, 0.112);
-  gauge.add(gaugeBody, gaugeWindow);
-  for (let i = 0; i <= 8; i++) {
-    gauge.add(box(i ? 0.012 : 0.024, i % 2 ? 0.04 : 0.075, 0.008, i ? metal : cyan, 0.68 + i * 0.093, 0.045, 0.139));
+  const gaugeStart = 0.51;
+  const gaugeWidth = 1.24;
+  const zeroX = 0.65;
+  const newtonStep = 0.187;
+  const gaugeCanvas = document.createElement('canvas');
+  gaugeCanvas.width = 1024;
+  gaugeCanvas.height = 256;
+  const dial = gaugeCanvas.getContext('2d');
+  dial.fillStyle = '#10283b';
+  dial.fillRect(0, 0, 1024, 256);
+  dial.fillStyle = '#f7fafc';
+  dial.fillRect(14, 13, 996, 230);
+  dial.textAlign = 'center';
+  dial.font = 'bold 44px sans-serif';
+  for (let tick = 0; tick <= 25; tick++) {
+    const major = tick % 5 === 0;
+    const x = (zeroX + tick * newtonStep / 5 - gaugeStart) / gaugeWidth * 1024;
+    dial.fillStyle = tick ? '#123148' : '#c51230';
+    const width = tick ? (major ? 7 : 3) : 14;
+    dial.fillRect(x - width / 2, 103, width, major ? 88 : 52);
+    if (major) dial.fillText(`${tick / 5} N`, x, 79);
   }
-  const needle = box(0.028, 0.13, 0.014, orange, 0.66, 0, 0.145);
+  const gaugeMap = new THREE.CanvasTexture(gaugeCanvas);
+  gaugeMap.colorSpace = THREE.SRGBColorSpace;
+  const gaugeWindow = mesh(new THREE.PlaneGeometry(gaugeWidth, 0.37),
+    new THREE.MeshBasicMaterial({ map: gaugeMap, toneMapped: false }), gaugeStart + gaugeWidth / 2, 0.02, 0.172);
+  const casingGlow = new THREE.Mesh(new THREE.PlaneGeometry(gaugeWidth + 0.10, 0.45),
+    new THREE.MeshBasicMaterial({ color: 0xff2948, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+  casingGlow.position.copy(gaugeWindow.position);
+  casingGlow.position.z -= 0.008;
+  const errorWidth = newtonStep * 0.8;
+  const errorBand = mesh(new THREE.PlaneGeometry(errorWidth, 0.146),
+    new THREE.MeshBasicMaterial({ color: 0xff2648, transparent: true, opacity: 0.38, depthWrite: false, toneMapped: false }),
+    zeroX + errorWidth / 2, -0.041, 0.18);
+  errorBand.name = 'gauge-zero-offset-band';
+  const needle = box(0.018, 0.165, 0.016, new THREE.MeshBasicMaterial({ color: 0xe60032, toneMapped: false }), zeroX, -0.046, 0.194);
+  needle.name = 'gauge-needle';
+  gauge.add(gaugeBody, casingGlow, gaugeWindow, errorBand);
   const springPoints = [];
   for (let i = 0; i <= 96; i++) {
     const t = i / 96;
@@ -103,6 +136,16 @@ export function createScene(container, callbacks = {}) {
   const spring = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints), 120, 0.013, 8, false), metal);
   gauge.add(spring, needle);
   track.add(gauge);
+
+  const gaugePoint = (x) => gauge.localToWorld(new THREE.Vector3(x, 0.04, 0.18));
+  const { apply: revealFault, update: updateFaultVisuals, resetCamera, focusFault, dispose: disposeFaultVisuals } = createFaultVisuals(rig, {
+    unzeroed_gauge: { point: () => gaugePoint(0.97), view: [-0.12, 0.33, 1.55], radius: 0.31, aim: 0.06, badgeY: 0.43,
+      label: '⚠️ 静止未归零：已偏高 +0.80 N！' },
+    jerky_pull: { point: () => gaugePoint(0.46), view: [-0.23, 0.58, 2.72], radius: 0.48, aim: 0.12, badgeY: 0.64, follow: true,
+      label: '⚠️ 拉动不匀速：指针剧烈跳动虚高！' },
+    steep_rough: { point: [-0.68, 1.72, 0.18], view: [-1.18, 1.08, 5.25], radius: 0.61, aim: 0.24, badgeY: 1.13, scale: 2.65,
+      label: '⚠️ 倾角过陡 + 摩擦过大：反而比直接提更费力！' }
+  }, callbacks.onFaultViewChange);
 
   const car = new THREE.Group();
   car.add(box(0.68, 0.18, 0.6, cyan, 0, 0.19), box(0.38, 0.12, 0.5, orange, -0.08, 0.34));
@@ -202,27 +245,28 @@ export function createScene(container, callbacks = {}) {
   let movementStart = 0;
   let gaugeReading = 0;
   let peakReading = 0;
+  let showOffsetBand = false;
+  let repairPose;
 
   const pullSample = () => inclineSample(state.faultType,
     computePullForce(state.angle, SURFACES[state.surface].friction), state.elapsed / inclineDuration, distance, inclineDuration, mass);
 
-  function resetView() {
+  function resetView(animate = true) {
     if (state.mode !== 'cart') {
-      resetCamera();
-      return;
+      return resetCamera(animate);
     }
-    camera.position.set(2.8, 3, 8.7);
-    controls.target.set(0, -0.5, 0);
-    controls.update();
+    return rig.focusCamera([2.8, 3, 8.7], [0, -0.5, 0], animate ? 600 : 0);
   }
 
-  function sync() {
+  function sync(now = performance.now()) {
     const incline = state.mode === 'inclined_plane';
     const cart = state.mode === 'cart';
+    const repairProgress = repairPose ? THREE.MathUtils.smoothstep(now - repairPose.started, 0, 460) : 1;
     track.visible = incline || cart;
     lever.visible = state.mode === 'lever';
     deck.material = state.surface === 'wood' ? wood : towel;
-    track.rotation.z = incline ? degToRad(state.angle) : 0;
+    const angle = repairPose ? THREE.MathUtils.lerp(repairPose.angle, state.angle, repairProgress) : state.angle;
+    track.rotation.z = incline ? degToRad(angle) : 0;
     support.visible = block.visible = gauge.visible = incline;
     car.visible = cartRig.visible = cart;
     for (const part of platform) {
@@ -236,8 +280,15 @@ export function createScene(container, callbacks = {}) {
     block.position.x = 0.48 + displacement;
     gaugeReading = gaugeIndication(incline && (state.running || state.canRecord) ? pullSample().force : 0, state.faultType);
     peakReading = Math.max(peakReading, gaugeReading);
+    const needleReading = repairPose ? THREE.MathUtils.lerp(repairPose.reading, gaugeReading, repairProgress) : gaugeReading;
     spring.scale.x = 0.22 + gaugeReading * 0.075;
-    needle.position.x = 0.68 + gaugeReading * 0.11;
+    needle.position.x = zeroX + Math.min(needleReading, 5.65) * newtonStep;
+    errorBand.visible = showOffsetBand && state.faultType === 'unzeroed_gauge' && !state.running && !state.canRecord;
+    gaugeBody.material.emissive.setHex(0xff243c);
+    const pullPulse = state.running && state.faultType === 'jerky_pull'
+      ? clamp((gaugeReading - computePullForce(state.angle, SURFACES[state.surface].friction)) * 0.95, 0, 1) : 0;
+    gaugeBody.material.emissiveIntensity = pullPulse * 2;
+    casingGlow.material.opacity = pullPulse * 0.89;
     gauge.position.set(block.position.x + 0.33, 0.24, 0);
     car.position.x = block.position.x;
     if (cart) {
@@ -288,6 +339,8 @@ export function createScene(container, callbacks = {}) {
   }
 
   function applyControl(cmd = {}) {
+    const previousFault = state.faultType;
+    const previousAngle = state.angle;
     const condition = [state.mode, state.angle, state.surface, state.pullForce, state.faultType].join();
     const wasCart = state.mode === 'cart';
     const selectedFault = Object.hasOwn(FAULTS.mechanics, cmd.faultType);
@@ -311,13 +364,17 @@ export function createScene(container, callbacks = {}) {
       state.surface = cmd.faultType === 'steep_rough' ? 'towel' : 'wood';
     }
     if (condition !== [state.mode, state.angle, state.surface, state.pullForce, state.faultType].join() || selectedFault || (cmd.start && state.mode !== 'lever')) {
-      state.running = Boolean(cmd.start && state.mode !== 'lever');
+      repairPose = cmd.revealVisuals && previousFault !== 'none' && state.faultType === 'none' && state.mode === 'inclined_plane'
+        ? { angle: previousAngle, reading: gaugeReading, started: performance.now(), start: cmd.start } : null;
+      state.running = Boolean(cmd.start && state.mode !== 'lever' && !repairPose);
       state.canRecord = false;
       peakReading = traveled = state.elapsed = 0;
       movementStart = performance.now();
     }
+    if (typeof cmd.revealVisuals === 'boolean') showOffsetBand = cmd.revealVisuals;
     if (cmd.reset || wasCart !== (state.mode === 'cart')) resetView();
     sync();
+    revealFault(cmd, previousFault, state.faultType);
     if (cmd.record) recordCurrent();
     emit();
     return getState();
@@ -338,6 +395,14 @@ export function createScene(container, callbacks = {}) {
 
   sync();
   renderer.setAnimationLoop((now) => {
+    if (repairPose) {
+      sync(now);
+      if (now - repairPose.started >= 780) {
+        const { start } = repairPose;
+        repairPose = null;
+        if (start) applyControl({ start: true });
+      }
+    }
     if (state.running) {
       const cart = state.mode === 'cart';
       const acceleration = (state.pullForce - SURFACES[state.surface].rolling * mass * g) / mass;
@@ -362,13 +427,15 @@ export function createScene(container, callbacks = {}) {
       for (const { group } of pans) group.rotation.z = -arm.rotation.z;
     }
     controls.update();
+    updateFaultVisuals(now);
     renderer.render(scene, camera);
   });
   return {
-    getState, applyControl, recordCurrent, resetCamera: resetView,
+    getState, applyControl, recordCurrent, focusFault, resetCamera: resetView,
     dispose() {
       renderer.setAnimationLoop(null);
       unbindPicking();
+      disposeFaultVisuals();
       controls.dispose();
       destroyResize();
       // Detach the switchable material so traversal cannot dispose it twice.

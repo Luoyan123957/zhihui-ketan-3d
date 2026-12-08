@@ -6,6 +6,9 @@ import {
   setupStudioLighting,
   createWoodTexture,
   createRulerTexture,
+  createBadgeSprite,
+  createPulseRing,
+  createFaultVisuals,
   bindScenePicking,
   disposeSceneResources
 } from './scene_utils.js';
@@ -32,16 +35,16 @@ export function computePendulumPeriod(lengthCm, gravityKey = 'earth') {
 }
 
 export function createScene(container, callbacks = {}) {
-  const { scene, camera, renderer, controls, resetCamera, destroyResize } = createRendererAndControls(
+  const rig = createRendererAndControls(
     container,
     {
       cameraPos: [0.3, 2.75, 5.9],
       targetPos: [0, 1.85, 0],
       bgColor: 0xeef5fc,
-      minDistance: 2.5,
       maxDistance: 13
     }
   );
+  const { scene, camera, renderer, controls, destroyResize } = rig;
   setupStudioLighting(scene);
 
   const state = {
@@ -141,7 +144,12 @@ export function createScene(container, callbacks = {}) {
 
   const stringMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
   const stringMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 10), stringMat);
-  const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.033, 0.014, 40, 10, 2, 3), stringMat);
+  const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.065, 0.023, 64, 12, 2, 3),
+    new THREE.MeshStandardMaterial({ color: 0x805b32, roughness: 0.96 }));
+  const knotThreads = new THREE.Mesh(new THREE.TorusKnotGeometry(0.068, 0.008, 64, 8, 2, 3),
+    new THREE.MeshStandardMaterial({ color: 0xf6cd85, roughness: 0.84 }));
+  knotThreads.rotation.z = 0.19;
+  knot.add(knotThreads);
   pendulumPivot.add(stringMesh, knot);
 
   const bobMat = new THREE.MeshStandardMaterial({
@@ -152,6 +160,59 @@ export function createScene(container, callbacks = {}) {
   const bobMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 22), bobMat);
   bobMesh.castShadow = true;
   pendulumPivot.add(bobMesh);
+
+  const originalHeight = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-0.47, 0, 0.06), new THREE.Vector3(0.83, 0, 0.06)
+  ]), new THREE.LineDashedMaterial({ color: 0x8c4d23, dashSize: 0.075, gapSize: 0.045 }));
+  originalHeight.computeLineDistances();
+  originalHeight.name = 'original-bob-height';
+  scene.add(originalHeight);
+
+  const angleDial = new THREE.Group();
+  angleDial.position.copy(pendulumPivot.position);
+  angleDial.position.z = -0.24;
+  angleDial.name = 'swing-angle-sectors';
+  const sectorRanges = [[-42, -15, 0xff4564], [-15, 15, 0x24c483], [15, 42, 0xff4564]];
+  for (const [start, end, color] of sectorRanges) {
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(1.14, 48, THREE.MathUtils.degToRad(start - 90), THREE.MathUtils.degToRad(end - start)),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }));
+    angleDial.add(mesh);
+  }
+  const tickPoints = [];
+  for (let degrees = -40; degrees <= 40; degrees += 5) {
+    const angle = THREE.MathUtils.degToRad(degrees);
+    const inner = degrees % 15 === 0 ? 1.03 : 1.10;
+    for (const r of [inner, 1.15]) tickPoints.push(new THREE.Vector3(Math.sin(angle) * r, -Math.cos(angle) * r, 0.008));
+  }
+  angleDial.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tickPoints), new THREE.LineBasicMaterial({ color: 0x283c53 })));
+  for (const [angle, label] of [[-15, '−15°'], [15, '+15°']]) {
+    const tick = createBadgeSprite(label, { bg: '#225542', border: '#5fd5aa', scale: 0.31 });
+    const r = THREE.MathUtils.degToRad(angle);
+    tick.position.set(Math.sin(r) * 1.26, -Math.cos(r) * 1.26, 0.01);
+    angleDial.add(tick);
+  }
+  scene.add(angleDial);
+
+  const flashes = [0, 1, 2].map((i) => {
+    const good = i === 2;
+    const ring = createPulseRing(0.24, good ? 0x00c978 : 0xff284c);
+    const badge = createBadgeSprite('+1', { bg: good ? '#065536' : '#9f1239', border: good ? '#4ade80' : '#ff7294', scale: 0.46 });
+    const group = new THREE.Group();
+    group.name = ['wrong-left-count', 'wrong-right-count', 'right-count'][i];
+    group.add(ring, badge);
+    group.visible = false;
+    scene.add(group);
+    return { group, ring, badge, started: -Infinity };
+  });
+
+  const { apply: revealFault, update: updateFaultVisuals, resetCamera, focusFault, dispose: disposeFaultVisuals } = createFaultVisuals(rig, {
+    half_as_one: { point: () => new THREE.Vector3(0.18, 3.68 - cmToWorldLength(state.effectiveLengthCm), 0.02),
+      view: [0.03, 0.16, 2.38], radius: 0.56, aim: 0.13, badgeY: 0.57, label: '🔢 左右端都 +1，计数翻倍！' },
+    shortened_knot: { point: () => knot.getWorldPosition(new THREE.Vector3()), view: [0.38, 0.29, 2.28], radius: 0.2,
+      aim: -0.49, badgeY: 0.14, label: '🪢 摆绳打结：实际摆长缩短 8cm！' },
+    push_release: { point: () => new THREE.Vector3(0.18, 3.68 - cmToWorldLength(state.effectiveLengthCm) * 0.55, 0),
+      view: [0.04, 0.24, 3.12], radius: 0.72, aim: 0.1, badgeY: 0.79, label: '⚠️ 摆角过大超限，周期失真！' }
+  }, callbacks.onFaultViewChange);
 
   function cmToWorldLength(cm) {
     // 15cm -> 0.85 world units, 60cm -> 2.75 world units
@@ -167,11 +228,9 @@ export function createScene(container, callbacks = {}) {
     const len = cmToWorldLength(effectiveLengthCm);
     const massSpec = MASS_MAP[state.mass] || MASS_MAP.medium;
 
-    stringMesh.scale.set(1, len, 1);
-    stringMesh.position.y = -len * 0.5;
+    setRopeLength(len);
 
     bobMesh.scale.setScalar(massSpec.radius);
-    bobMesh.position.y = -len;
     bobMat.color.setHex(massSpec.color);
     bobMat.metalness = massSpec.metalness;
     bobMat.roughness = massSpec.roughness;
@@ -179,6 +238,14 @@ export function createScene(container, callbacks = {}) {
     knot.visible = state.faultType === 'shortened_knot';
     knot.position.y = -len * 0.22;
     pointerMesh.position.y = 3.68 - cmToWorldLength(state.lengthCm);
+    originalHeight.position.y = pointerMesh.position.y;
+    angleDial.scale.setScalar(len);
+  }
+
+  function setRopeLength(len) {
+    stringMesh.scale.set(1, len, 1);
+    stringMesh.position.y = -len * 0.5;
+    bobMesh.position.y = -len;
   }
 
   syncGeometry();
@@ -188,6 +255,8 @@ export function createScene(container, callbacks = {}) {
   let lastNow = performance.now();
   let rafId = 0;
   let disposed = false;
+  let showReference = false;
+  let repairPose;
 
   function emitHud() {
     if (typeof callbacks.onHudUpdate === 'function') {
@@ -207,6 +276,7 @@ export function createScene(container, callbacks = {}) {
     state.canRecord = false;
     nextTurnTime = state.periodSec / 2;
     animTime = 0; // 从最大振幅端释放，便于计数一个完整来回
+    flashes.forEach((flash) => { flash.started = -Infinity; });
     emitHud();
   }
 
@@ -224,6 +294,8 @@ export function createScene(container, callbacks = {}) {
 
   function applyControl(cmd = {}) {
     const { lengthCm, mass, gravity, faultType } = state;
+    const previousLength = -bobMesh.position.y;
+    const previousAmplitude = state.amplitude;
     if (cmd.resetFault || cmd.faultType === 'none') state.faultType = 'none';
     if (Object.hasOwn(FAULTS.pendulum, cmd.faultType)) state.faultType = cmd.faultType;
     if (typeof cmd.lengthCm === 'number' && !Number.isNaN(cmd.lengthCm)) {
@@ -239,6 +311,13 @@ export function createScene(container, callbacks = {}) {
       state.speed = cmd.speed >= 2 ? 2 : 1;
     }
     syncGeometry();
+    if (faultType !== state.faultType) {
+      repairPose = cmd.revealVisuals && state.faultType === 'none'
+        ? { previousLength, previousAmplitude, knot: faultType === 'shortened_knot', started: performance.now() } : null;
+      showReference = false;
+    }
+    if (typeof cmd.revealVisuals === 'boolean') showReference = cmd.revealVisuals;
+    revealFault(cmd, faultType, state.faultType);
     if (state.lengthCm !== lengthCm || state.mass !== mass || state.gravity !== gravity || state.faultType !== faultType) {
       state.timerRunning = false;
       state.timerElapsed = 0;
@@ -277,9 +356,20 @@ export function createScene(container, callbacks = {}) {
     lastNow = now;
     animTime += simDt;
     if (state.timerRunning) {
+      const count = state.swingCount;
       state.timerElapsed = Math.min(state.timerDuration, state.timerElapsed + simDt);
       // A turn at the opposite end counts as half a swing.
       nextTurnTime = advancePendulumCounter(state, nextTurnTime);
+      for (let swing = count + state.countPerHalfSwing; swing <= state.swingCount; swing += state.countPerHalfSwing) {
+        const wrong = state.faultType === 'half_as_one';
+        if (!wrong && !Number.isInteger(swing)) continue;
+        const right = !wrong || swing % 2 === 0;
+        const flash = flashes[wrong ? Number(right) : 2];
+        const len = cmToWorldLength(state.effectiveLengthCm);
+        flash.group.position.set(0.18 + (right ? 1 : -1) * Math.sin(state.amplitude) * len,
+          3.68 - Math.cos(state.amplitude) * len, 0.16);
+        flash.started = now;
+      }
       if (state.timerElapsed === state.timerDuration) {
         animTime = state.timerElapsed;
         state.timerRunning = false;
@@ -290,10 +380,34 @@ export function createScene(container, callbacks = {}) {
       emitHud();
     }
 
+    let amplitude = state.amplitude;
+    if (repairPose) {
+      const t = THREE.MathUtils.smoothstep(now - repairPose.started, 0, 470);
+      setRopeLength(THREE.MathUtils.lerp(repairPose.previousLength, cmToWorldLength(state.effectiveLengthCm), t));
+      amplitude = THREE.MathUtils.lerp(repairPose.previousAmplitude, state.amplitude, t);
+      knot.visible = repairPose.knot && t < 1;
+      knot.scale.setScalar(1 - t * 0.98);
+      if (t === 1) { knot.scale.setScalar(1); repairPose = null; }
+    }
     const phase = animTime * 2 * Math.PI / state.periodSec;
-    pendulumPivot.rotation.z = state.amplitude * Math.cos(phase);
+    pendulumPivot.rotation.z = amplitude * Math.cos(phase);
+    originalHeight.visible = showReference && (state.faultType === 'shortened_knot' || Boolean(repairPose?.knot));
+    angleDial.visible = state.faultType === 'push_release';
+
+    for (const { group, ring, badge, started } of flashes) {
+      const t = (now - started) / 520;
+      group.visible = t < 1;
+      if (!group.visible) continue;
+      ring.quaternion.copy(camera.quaternion);
+      ring.updatePulse(now / 1000);
+      ring.scale.multiplyScalar(0.72 + t * 1.56);
+      ring.children.forEach((mesh) => { mesh.material.opacity *= 1 - t; });
+      badge.position.y = 0.22 + t * 0.46;
+      badge.material.opacity = 1 - t;
+    }
 
     controls.update();
+    updateFaultVisuals(now);
     renderer.render(scene, camera);
   }
 
@@ -307,10 +421,12 @@ export function createScene(container, callbacks = {}) {
     start15sTimer,
     recordCurrent,
     resetCamera,
+    focusFault,
     dispose() {
       disposed = true;
       cancelAnimationFrame(rafId);
       unbindPicking();
+      disposeFaultVisuals();
       controls.dispose();
       destroyResize();
       disposeSceneResources(scene, renderer);

@@ -8,6 +8,8 @@ import {
   createBatteryTexture,
   createBoardPlaqueTexture,
   createGlowTexture,
+  createFaultVisuals,
+  createPulseRing,
   bindScenePicking,
   disposeSceneResources
 } from './scene_utils.js';
@@ -29,16 +31,24 @@ export const TEST_MATERIALS = {
 };
 
 export function createScene(container, callbacks = {}) {
-  const { scene, camera, renderer, controls, resetCamera, destroyResize } = createRendererAndControls(
+  const rig = createRendererAndControls(
     container,
     {
       cameraPos: [0, 4.6, 5.2],
       targetPos: [0, 0.35, 0],
       bgColor: 0xeef5fc,
-      minDistance: 2.8,
       maxDistance: 13
     }
   );
+  const { scene, camera, renderer, controls, destroyResize } = rig;
+  const { apply: revealFault, update: updateFaultVisuals, resetCamera, focusFault, dispose: disposeFaultVisuals } = createFaultVisuals(rig, {
+    reverse_battery: { point: [-1.75, 0.59, -0.15], view: [0.14, 1.63, 1.15], radius: 0.27, aim: 0.13, badgeY: 0.58,
+      label: '⚡ + ⚔ + 正极相对，电压抵消！' },
+    fault: { point: [1.43, 0.21, 0.12], view: [0.88, 0.83, 1.43], radius: 0.26, aim: 0.42, badgeY: 0.78,
+      label: '❌ 未接通侧壁金属点，电流绕过灯丝！' },
+    short: { point: [-1.36, 0.47, -0.21], view: [-0.19, 1.91, 1.74], radius: 0.65, aim: 0.16, badgeY: 0.63,
+      label: '🚨 短路危险！电池急剧发烫！' }
+  }, callbacks.onFaultViewChange, '✅ 已修正：形成完整闭合回路！');
   setupStudioLighting(scene);
 
   const state = {
@@ -105,6 +115,11 @@ export function createScene(container, callbacks = {}) {
     cap.rotation.z = Math.PI / 2;
     cap.position.x = 0.56;
     g.add(cap);
+    const positiveBand = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.025, 24),
+      new THREE.MeshStandardMaterial({ color: 0xc62239, roughness: 0.42 }));
+    positiveBand.rotation.z = Math.PI / 2;
+    positiveBand.position.x = 0.539;
+    g.add(positiveBand);
     const base = new THREE.Mesh(
       new THREE.CylinderGeometry(0.17, 0.17, 0.024, 20),
       new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.36 })
@@ -129,6 +144,13 @@ export function createScene(container, callbacks = {}) {
   shortRing.rotation.x = -Math.PI / 2;
   shortRing.position.set(-1.75, 0.02, -0.15);
   scene.add(shortRing);
+  const heatRings = [0, 1].map(() => {
+    const ring = createPulseRing(0.57, 0xff4a35);
+    ring.rotation.x = -Math.PI / 2;
+    scene.add(ring);
+    ring.visible = false;
+    return ring;
+  });
 
   // 3D 单刀开关（前景中间，支持鼠标直接点击切换）
   const switchGroup = new THREE.Group();
@@ -246,6 +268,7 @@ export function createScene(container, callbacks = {}) {
   ];
   const wireBluePoints = [
     new THREE.Vector3(0.57, 0.2, 0.92),
+    new THREE.Vector3(0.95, 0.18, 0.92),
     new THREE.Vector3(1.25, 0.16, 0.85),
     new THREE.Vector3(1.42, 0.18, 0.12)
   ];
@@ -271,8 +294,18 @@ export function createScene(container, callbacks = {}) {
   const wireGreen = makeWire(wireGreenPoints, 0x10b981);
   const wireAtBottom = makeWire([
     wireBluePoints[0], new THREE.Vector3(2.49, 0.16, 0.57),
-    new THREE.Vector3(2.59, 0.18, -0.77), wireGreenPoints[0]
+    new THREE.Vector3(2.52, 0.20, -0.64), new THREE.Vector3(1.91, 0.20, -0.68)
   ], 0x3b82f6);
+  const sideContact = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 12), brassMat);
+  sideContact.position.copy(wireBluePoints.at(-1));
+  scene.add(sideContact);
+  const looseTip = new THREE.Mesh(new THREE.SphereGeometry(0.051, 16, 12), brassMat);
+  looseTip.position.copy(wireAtBottom.curve.points.at(-1));
+  scene.add(looseTip);
+  const repairWire = new THREE.Mesh(new THREE.BufferGeometry(), wireAtBottom.mesh.material);
+  repairWire.visible = false;
+  scene.add(repairWire);
+  let repair = null;
   const twoCellLeads = [
     makeWire([new THREE.Vector3(-0.55, 0.38, -0.15), new THREE.Vector3(-0.57, 0.19, 0.27), wireRedPoints[0]], 0xb45309),
     makeWire([new THREE.Vector3(-2.89, 0.38, -0.15), new THREE.Vector3(-2.84, 0.16, -0.77), wireGreenPoints[2]], 0xb45309)
@@ -376,7 +409,11 @@ export function createScene(container, callbacks = {}) {
     cell2.rotation.y = secondCellAngle;
     for (const lead of twoCellLeads) lead.mesh.visible = twoCells;
     shortWire.visible = state.mode === 'short';
+    shortWire.position.y = 0;
     wireAtBottom.mesh.visible = state.faultType === 'fault';
+    looseTip.visible = wireAtBottom.mesh.visible;
+    looseTip.position.copy(wireAtBottom.curve.points.at(-1));
+    repairWire.visible = false;
     wireBlue.mesh.visible = !wireAtBottom.mesh.visible;
     faultMarker.visible = state.mode === 'fault' && !wireAtBottom.mesh.visible;
     wireBlue.mesh.position.y = faultMarker.visible ? 0.14 : 0;
@@ -387,7 +424,12 @@ export function createScene(container, callbacks = {}) {
       state.switchClosed = true;
     }
 
-    const isLit = isLampLit();
+    updateLamp();
+    callbacks.onStateChange?.(getState());
+  }
+
+  function updateLamp() {
+    const isLit = isLampLit() && !repair;
     const brightness = isLit ? (state.batteries === 2 ? 1.0 : 0.56) : 0;
 
     filamentMat.emissiveIntensity = brightness * 4.5;
@@ -396,9 +438,6 @@ export function createScene(container, callbacks = {}) {
     glowSpriteMat.opacity = brightness * 0.85;
     glowSprite.scale.setScalar(1.3 + brightness * 1.1);
 
-    if (typeof callbacks.onStateChange === 'function') {
-      callbacks.onStateChange(getState());
-    }
   }
 
   function recordCurrent(tag = '记录电路实验') {
@@ -421,6 +460,7 @@ export function createScene(container, callbacks = {}) {
   }
 
   function applyControl(cmd = {}) {
+    const previousFault = state.faultType;
     if ((cmd.resetFault || cmd.faultType === 'none') && state.faultType !== 'none') {
       state.faultType = 'none';
       state.mode = 'closed';
@@ -457,7 +497,12 @@ export function createScene(container, callbacks = {}) {
       if (cmd.faultType === 'reverse_battery' || cmd.faultType === 'fault') state.batteries = 2;
       state.showFlow = true;
     }
+    if (previousFault !== state.faultType) {
+      repair = cmd.revealVisuals && previousFault !== 'none' && isLampLit()
+        ? { fault: previousFault, started: performance.now() } : null;
+    }
     syncCircuitState();
+    revealFault(cmd, previousFault, state.faultType);
     if (cmd.record) {
       recordCurrent('AI记录');
     }
@@ -510,7 +555,25 @@ export function createScene(container, callbacks = {}) {
     const targetBladeRot = state.switchClosed ? 0 : 0.58;
     bladePivot.rotation.z += (targetBladeRot - bladePivot.rotation.z) * Math.min(1, dt * 14);
 
-    const activeLoop = isLampLit();
+    if (repair) {
+      const t = THREE.MathUtils.smoothstep(now - repair.started, 0, 480);
+      if (repair.fault === 'reverse_battery' && cell2.visible) {
+        cell2.rotation.y = Math.PI * (1 - t);
+        cell2.position.x = THREE.MathUtils.lerp(0.60, 0.552, t) + Math.sin(Math.PI * t) * 0.26;
+      } else if (repair.fault === 'fault') {
+        const points = wireAtBottom.curve.points.map((p, i) => p.clone().lerp(wireBluePoints[i], t));
+        repairWire.geometry.dispose();
+        repairWire.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, 0.036, 8, false);
+        repairWire.visible = looseTip.visible = t < 1;
+        looseTip.position.copy(points.at(-1));
+        wireBlue.mesh.visible = t === 1;
+      } else if (repair.fault === 'short') {
+        shortWire.visible = t < 1;
+        shortWire.position.y = t * 0.9;
+      }
+      if (t === 1) { repair = null; syncCircuitState(); }
+    }
+    const activeLoop = isLampLit() && !repair;
     const isShort = state.mode === 'short';
 
     const stopped = state.faultType === 'reverse_battery';
@@ -525,6 +588,15 @@ export function createScene(container, callbacks = {}) {
       }
     } else {
       electronGroup.visible = false;
+    }
+    for (const [index, ring] of heatRings.entries()) {
+      ring.visible = isShort;
+      if (!isShort) continue;
+      const rise = (now / 1100 + index * 0.5) % 1;
+      ring.position.set(-1.65, 0.56 + rise * 0.75, -0.15);
+      ring.updatePulse(now / 1000 + index);
+      ring.scale.multiplyScalar(0.8 + rise * 0.6);
+      ring.children.forEach((mesh) => { mesh.material.opacity *= 1 - rise; });
     }
 
     // 短路红光脉冲闪烁与安全警报效果
@@ -543,6 +615,7 @@ export function createScene(container, callbacks = {}) {
     }
 
     controls.update();
+    updateFaultVisuals(now);
     renderer.render(scene, camera);
   }
 
@@ -553,10 +626,12 @@ export function createScene(container, callbacks = {}) {
     applyControl,
     recordCurrent,
     resetCamera,
+    focusFault,
     dispose() {
       disposed = true;
       cancelAnimationFrame(rafId);
       unbindPicking();
+      disposeFaultVisuals();
       controls.dispose();
       destroyResize();
       disposeSceneResources(scene, renderer);

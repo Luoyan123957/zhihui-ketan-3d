@@ -566,12 +566,15 @@ function renderLessonCardHtml(lesson, extraVolLabel = '') {
   const verified = isVerifiedTemplateLesson(lesson);
   const tagCls = verified ? 'verified' : (lesson.presetEngine === 'ai_sandbox' ? 'ai' : 'sculpted');
   const tagText = getEngineLabel(lesson.presetEngine, lesson);
+  const mode = getFallbackDirections(lesson, concept)[0].initialPreset?.mode;
+  const inquiry = supportsFaultInquiry(lesson.presetEngine, mode);
 
   return `<button type="button" class="lesson-card ${active}" data-lesson-id="${lesson.id}">
     <div class="lesson-card-top">
       <span class="lesson-card-title">${escapeHtml(lesson.title)}</span>
       <span class="lesson-tag ${tagCls}">${escapeHtml(tagText)}</span>
     </div>
+    ${inquiry ? '<span class="lesson-tag inquiry">🔍 支持双向错因试错</span>' : ''}
     <div class="lesson-card-desc">${escapeHtml(lesson.summary)}</div>
     <div class="lesson-card-foot">${extraVolLabel ? `${escapeHtml(extraVolLabel)} · ` : ''}核心概念 ${concept.id}. ${escapeHtml(concept.name)}</div>
   </button>`;
@@ -798,6 +801,12 @@ async function mountSculptedScene(engine, dir, ctx, run) {
     canManipulate: () => !isMysteryInspection(),
     onRecordExperiment: appendExperimentRecord,
     onHudUpdate: renderPendulumHud,
+    onFaultViewChange: (focused) => {
+      if (appState.inquiry && run === appState.labRun) {
+        appState.inquiry.closeup = focused;
+        syncFaultCameraButton();
+      }
+    },
     onTimerComplete: (state) => addAgentTrace('计时完成', '15 秒实测 ' + state.swingCount + ' 次' + (isMysteryInspection() ? '' : '，已记表'), 'ok'),
     onStateChange: (state) => {
       syncTrialNotice(state);
@@ -828,6 +837,8 @@ const inquiryUi = {
   modes: document.getElementById('inquiryModes'),
   notice: document.getElementById('inquiryNotice'),
   panel: document.getElementById('inquiryPanel'),
+  camera: document.getElementById('faultCameraBtn'),
+  viewport: els.threeContainer.closest('.stage-viewport'),
   standardChatPlaceholder: els.chatInput.placeholder
 };
 
@@ -847,6 +858,8 @@ function syncInquiryAvailability(state) {
   if (!available || opticsMode !== inquiry.opticsMode) {
     inquiry.mode = 'standard';
     inquiry.standard = null;
+    inquiry.repairing = false;
+    inquiry.comparedTrial = false;
     inquiry.visit++;
   }
   inquiry.opticsMode = opticsMode;
@@ -872,6 +885,17 @@ function activeMystery() {
   return currentCases()[appState.inquiry.caseIndex];
 }
 
+function syncFaultCameraButton(state = appState.activeScene?.getState()) {
+  const inquiry = appState.inquiry;
+  const visible = inquiry?.available && (inquiry.mode === 'trial' && (state?.faultType !== 'none' || inquiry.comparedTrial)
+    || inquiry.mode === 'mystery' && inquiry.solved);
+  inquiryUi.camera.classList.toggle('hidden', !visible);
+  inquiryUi.camera.disabled = Boolean(inquiry?.repairing);
+  inquiryUi.camera.setAttribute('aria-pressed', String(Boolean(inquiry?.closeup)));
+  inquiryUi.viewport.classList.toggle('fault-closeup', Boolean(inquiry?.closeup));
+  inquiryUi.camera.textContent = inquiry?.closeup ? '🔭 回到全景' : '🎥 聚焦错误特写';
+}
+
 function renderInquiry() {
   const inquiry = appState.inquiry;
   inquiryUi.modes.classList.toggle('hidden', !inquiry?.available);
@@ -879,6 +903,7 @@ function renderInquiry() {
   inquiryUi.notice.replaceChildren();
   inquiryUi.panel.classList.add('hidden');
   inquiryUi.panel.replaceChildren();
+  syncFaultCameraButton();
   const inspecting = isMysteryInspection();
   els.controlDeck.classList.toggle('hidden', inspecting);
   els.quickPromptsBar.classList.toggle('hidden', inspecting);
@@ -927,7 +952,7 @@ function renderInquiry() {
   }
   const replayLabel = engine === 'pendulum' ? '重计 15 秒' : engine === 'mechanics' ? '重演拉动' : '';
   inquiryUi.panel.insertAdjacentHTML('beforeend', `<div class="inquiry-actions">
-    ${inquiry.solved && !inquiry.fixed ? '<button type="button" class="btn small primary" data-inquiry-action="repair">🔧 一键修正操作并重演对比</button>' : ''}
+    ${inquiry.solved && !inquiry.fixed ? `<button type="button" class="btn small primary" data-inquiry-action="repair" ${inquiry.repairing ? 'disabled' : ''}>🔧 一键修正操作并重演对比</button>` : ''}
     ${!inquiry.fixed && replayLabel ? `<button type="button" class="btn small secondary" data-inquiry-action="replay">${replayLabel}</button>` : ''}
     ${count > 1 ? '<button type="button" class="btn small secondary" data-inquiry-action="next">下一案</button>' : ''}
     </div>`);
@@ -937,6 +962,7 @@ function syncTrialNotice(state, force = false) {
   const inquiry = appState.inquiry;
   if (inquiry?.mode !== 'trial' || (!force && inquiry.displayedFault === state.faultType)) return;
   inquiry.displayedFault = state.faultType;
+  syncFaultCameraButton(state);
   const fault = FAULTS[appState.activeEngine]?.[state.faultType];
   inquiryUi.notice.classList.toggle('hidden', !fault);
   inquiryUi.notice.replaceChildren();
@@ -960,31 +986,37 @@ function applyInquiryControl(control) {
 function openMystery(caseIndex) {
   const inquiry = appState.inquiry;
   const engine = appState.activeEngine;
-  Object.assign(inquiry, { caseIndex, solved: false, fixed: false, attempts: 0, visit: inquiry.visit + 1 });
+  Object.assign(inquiry, { caseIndex, solved: false, fixed: false, repairing: false, comparedTrial: false, attempts: 0, visit: inquiry.visit + 1 });
   const { fault } = activeMystery();
   const autoCount = fault === 'half_as_one';
   applyInquiryControl({
     resetFault: true,
+    revealVisuals: false,
     faultType: fault,
     ...(engine === 'pendulum' && { lengthCm: 30, mass: 'medium', gravity: 'earth', speed: autoCount ? 2 : 1, startTimer: autoCount, stopTimer: !autoCount }),
     ...(fault === 'jerky_pull' && { start: true })
   });
+  appState.activeScene.resetCamera(false);
   renderInquiry();
 }
 
 function changeInquiryMode(mode) {
   const inquiry = appState.inquiry;
   if (!inquiry?.available || mode === inquiry.mode) return;
+  const wasCloseup = inquiry.closeup;
   if (inquiry.mode === 'standard') {
     inquiry.standard = appState.activeScene.getState();
     if (inquiry.standard.engine === 'circuit' && inquiry.standard.mode !== 'test') delete inquiry.standard.material;
   }
   inquiry.mode = mode;
   inquiry.visit++;
+  inquiry.repairing = false;
+  inquiry.comparedTrial = false;
   if (mode === 'mystery') {
     openMystery(0);
   } else {
-    applyInquiryControl({ ...inquiry.standard, resetFault: true, stopTimer: true });
+    applyInquiryControl({ ...inquiry.standard, resetFault: true, stopTimer: true, revealVisuals: false });
+    if (wasCloseup) appState.activeScene.resetCamera();
     if (mode === 'standard') inquiry.standard = null;
     renderInquiry();
   }
@@ -992,12 +1024,14 @@ function changeInquiryMode(mode) {
 
 function runFaultTrial(faultType) {
   const engine = appState.activeEngine;
-  if (!appState.inquiry?.available || isMysteryInspection() || !Object.hasOwn(currentFaults(), faultType)) return false;
+  if (!appState.inquiry?.available || appState.inquiry.repairing || isMysteryInspection() || !Object.hasOwn(currentFaults(), faultType)) return false;
   const fault = currentFaults()[faultType];
   changeInquiryMode('trial');
   appState.inquiry.trialHistory.set(faultType, fault);
+  appState.inquiry.comparedTrial = false;
   applyInquiryControl({
     faultType,
+    revealVisuals: true,
     ...(engine === 'pendulum' && { startTimer: true }),
     ...(['jerky_pull', 'steep_rough'].includes(faultType) && { start: true })
   });
@@ -1058,6 +1092,28 @@ async function submitMysteryGuess(guess) {
   }
 }
 
+async function compareFaultRepair() {
+  const { inquiry, activeScene: scene, activeEngine: engine } = appState;
+  if (inquiry.repairing || scene.getState().faultType === 'none') return;
+  const visit = inquiry.visit;
+  inquiry.repairing = true;
+  renderInquiry();
+  applyInquiryControl({ revealVisuals: true });
+  await scene.focusFault();
+  if (appState.inquiry !== inquiry || inquiry.visit !== visit || appState.activeScene !== scene) return;
+  inquiry.repairing = false;
+  const control = faultRepairCommand(engine);
+  if (inquiry.mode === 'mystery') {
+    inquiry.fixed = true;
+    inquiry.caseHistory.get(activeMystery().fault).fixed = true;
+  } else {
+    inquiry.comparedTrial = true;
+    Object.assign(control, { start: false, startTimer: false, stopTimer: true });
+  }
+  applyInquiryControl({ ...control, revealVisuals: true });
+  renderInquiry();
+}
+
 function handleInquiryAction(action) {
   const inquiry = appState.inquiry;
   if (!inquiry?.available) return;
@@ -1068,17 +1124,14 @@ function handleInquiryAction(action) {
     inquiryUi.panel.querySelector('#trialRecordStatus').textContent =
       appState.records.length > prior ? '已记入右侧实验表。' : '请先完成这轮测量。';
   } else if (action === 'clear' && inquiry.mode === 'trial') {
-    applyInquiryControl({ ...inquiry.standard, resetFault: true, stopTimer: true });
+    compareFaultRepair();
   } else if (action === 'next' && inquiry.mode === 'mystery') {
     openMystery((inquiry.caseIndex + 1) % currentCases().length);
     inquiryUi.panel.querySelector('[data-inquiry-guess]')?.focus({ preventScroll: true });
   } else if (action === 'replay' && isMysteryInspection()) {
     applyInquiryControl(engine === 'pendulum' ? { startTimer: true } : { start: true });
   } else if (action === 'repair' && isMysteryInspection() && inquiry.solved) {
-    inquiry.fixed = true;
-    inquiry.caseHistory.get(activeMystery().fault).fixed = true;
-    applyInquiryControl(faultRepairCommand(engine));
-    renderInquiry();
+    compareFaultRepair();
   }
 }
 
@@ -2281,6 +2334,12 @@ function bindEvents() {
     if (data.inquiryFault) runFaultTrial(data.inquiryFault);
     else if (data.inquiryGuess !== undefined) submitMysteryGuess(Number(data.inquiryGuess));
     else if (data.inquiryAction) handleInquiryAction(data.inquiryAction);
+  });
+  inquiryUi.camera.addEventListener('click', () => {
+    const { inquiry, activeScene } = appState;
+    if (inquiry.closeup) activeScene.resetCamera();
+    else if (inquiry.mode === 'mystery' && !inquiry.fixed) applyInquiryControl({ revealVisuals: true });
+    else activeScene.focusFault();
   });
   els.resetCameraBtn.addEventListener('click', () => {
     if (appState.activeScene && typeof appState.activeScene.resetCamera === 'function') {

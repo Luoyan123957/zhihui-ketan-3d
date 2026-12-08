@@ -495,6 +495,15 @@ button, input, select, textarea {
   border: 1px solid #86efac;
 }
 
+.lesson-tag.inquiry {
+  align-self: flex-start;
+  width: fit-content;
+  background: #fef3c7;
+  color: #78350f;
+  border: 1px solid #fbbf24;
+  font-weight: 750;
+}
+
 .lesson-card-desc {
   font-size: 12px;
   color: var(--text-muted);
@@ -899,6 +908,16 @@ button, input, select, textarea {
   background: #dbeafe;
   color: #173d85;
 }
+
+#faultCameraBtn {
+  color: #78350f;
+  background: #fffbeb;
+  border-color: #f5c04e;
+}
+
+#faultCameraBtn[aria-pressed="true"] {
+  background: #fef3c7;
+}
 .inquiry-notice {
   flex: none;
   padding: 9px 14px;
@@ -974,6 +993,12 @@ button, input, select, textarea {
   align-items: flex-start;
   pointer-events: none;
   gap: 10px;
+}
+
+.stage-viewport.fault-closeup .stage-hud {
+  top: auto;
+  bottom: 10px;
+  align-items: flex-end;
 }
 
 .hud-box {
