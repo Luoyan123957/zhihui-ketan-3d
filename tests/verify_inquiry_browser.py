@@ -233,20 +233,16 @@ with sync_playwright() as pw:
         expect(page.locator('#inquiryNotice')).to_contain_text('已修正')
         expect(page.locator('#faultCameraBtn')).to_be_hidden()
 
-    def whiteboard(target=page, embed=False, shareable=True):
+    def whiteboard(target=page, embed=False):
         expect(target.locator('#stepView3')).to_be_visible()
         for selector in ('.app-sidebar','#agentFloatingBar','.lab-copilot-col','.wizard-nav','#modeToggleBtn','#openSettingsBtn','#exportMdBtn',
-                         '#stageEngineTag','#stageDirectionTitle','#backToStep2Btn'):
+                         '#stageEmbedBtn','#stageDirections','#resetCameraBtn'):
             expect(target.locator(selector)).to_be_hidden()
         if embed:
             expect(target.locator('#whiteboardBtn')).to_be_hidden()
-            expect(target.locator('#stageEmbedBtn')).to_be_hidden()
         else:
             expect(target.locator('.stage-topbar #whiteboardBtn')).to_be_visible()
-            if shareable:
-                expect(target.locator('#stageEmbedBtn')).to_be_visible()
-            else:
-                expect(target.locator('#stageEmbedBtn')).to_be_hidden()
+        expect(target.locator('.stage-topbar #boardResetBtn')).to_be_visible()
         target.wait_for_function("""() => {
           const stage = document.querySelector('.stage-viewport');
           const canvas = stage.querySelector('canvas');
@@ -423,7 +419,7 @@ with sync_playwright() as pw:
     page.locator('#toggleDockBtn').click()
     expect(page.locator('#whiteboardControls')).to_be_hidden()
     expect(page.locator('#toggleDockBtn')).to_have_text('🎛️ 展开操控')
-    expect(page.locator('#stageHud')).to_be_hidden()
+    expect(page.locator('#stageHud .hud-metric:visible').first).to_be_visible()
     assert page.evaluate("""() => {
       const area = [...document.querySelectorAll('.stage-topbar button, #stageLessonTitle, #toggleDockBtn')]
         .reduce((sum, el) => { const box = el.getBoundingClientRect(); return sum + box.width * box.height; }, 0);
@@ -456,10 +452,12 @@ with sync_playwright() as pw:
         return cmd === 'copy';
       };
     }""")
+    expect(page.locator('#stageEmbedBtn')).to_be_hidden()
+    page.locator('#whiteboardBtn').click()
     page.locator('#stageEmbedBtn').click()
     expect(modal.locator('#pptStageCaptureTip')).to_be_visible()
     expect(link).to_have_value(ppt_url+'&inquiry=mystery')
-    download_pptx('摆的快慢',ppt_url+'&inquiry=mystery','大家来找错',[1280,720],exact_canvas=True,keep=True)
+    download_pptx('摆的快慢',ppt_url+'&inquiry=mystery','大家来找错',exact_canvas=True,keep=True)
     copy.click()
     expect(copy).to_have_text('✅ 已复制')
     assert page.evaluate('fallbackLink')==ppt_url+'&inquiry=mystery'
@@ -468,6 +466,7 @@ with sync_playwright() as pw:
     copy.click()
     page.mouse.click(5,5)
     expect(modal).to_be_hidden()
+    page.locator('#stageWhiteboardBtn').click()
     page.set_viewport_size({'width':1920,'height':1080})
     whiteboard()
     dock_fits()
@@ -590,7 +589,6 @@ with sync_playwright() as pw:
     expect(embed_page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 3/4 幕')
     expect(embed_page.locator('[data-inquiry-mode="mystery"]')).to_have_attribute('aria-pressed','true')
     expect(embed_page.locator('#repairExperimentBtn')).to_be_disabled()
-    expect(embed_page.locator('.board-key-hint')).to_be_visible()
     embed_page.keyboard.press('PageDown')
     expect(embed_page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 4/4 幕')
     expect(embed_page.locator('[data-inquiry-mode="standard"]')).to_have_attribute('aria-pressed','true')
@@ -611,7 +609,7 @@ with sync_playwright() as pw:
     embed_page.locator('#applyCustomTopicBtn').click()
     expect(embed_page.locator('#lessonEmbedBtn')).to_be_hidden()
     embed_page.locator('#directWhiteboardBtn').click()
-    whiteboard(embed_page,embed=False,shareable=False)
+    whiteboard(embed_page,embed=False)
     embed_page.close()
     print('PPT 直达链接、复制与兜底、16:9 跨域嵌入、全屏和沙盒入口保护通过',flush=True)
 
@@ -657,7 +655,7 @@ with sync_playwright() as pw:
     page.wait_for_function('labCamera.position.distanceTo(labTarget) < 2.1')
     page.wait_for_function("labScenes.at(-1).getObjectByName('⚡ + ⚔ + 正极相对，电压抵消！').visible")
     camera_control=page.locator('#faultCameraBtn')
-    expect(camera_control).to_have_text('🔭 回到全景')
+    expect(camera_control).to_have_accessible_name('回到全景')
     expect(page.locator('.stage-viewport')).to_have_class(re.compile('fault-closeup'))
     camera_control.click()
     page.wait_for_function('labCamera.position.distanceTo(labTarget) > 6')
@@ -666,7 +664,7 @@ with sync_playwright() as pw:
     canvas.hover()
     page.mouse.down()
     held=page.evaluate('labCamera.position.toArray()')
-    expect(camera_control).to_have_text('🎥 聚焦错误特写')
+    expect(camera_control).to_have_accessible_name('聚焦错误特写')
     page.wait_for_timeout(800)
     stationary=page.evaluate('labCamera.position.toArray()')
     assert math.dist(stationary,held)<1e-4,(held,stationary)
@@ -676,7 +674,7 @@ with sync_playwright() as pw:
     camera_control.click()
     canvas.hover()
     page.mouse.wheel(0,-50)
-    expect(camera_control).to_have_text('🎥 聚焦错误特写')
+    expect(camera_control).to_have_accessible_name('聚焦错误特写')
     expect(page.locator('[data-inquiry-fault]')).to_have_count(3)
     def battery():
         return page.evaluate("""() => {
@@ -957,7 +955,7 @@ with sync_playwright() as pw:
     modal.get_by_role('button',name='关闭').click()
     page.locator('#stageWhiteboardBtn').click()
     expect(page.locator('#sandboxFrame')).to_be_visible()
-    expect(page.locator('#whiteboardBtn')).to_have_text('📝 返回课前备课')
+    expect(page.locator('#whiteboardBtn')).to_have_text('退出白板')
     page.locator('#whiteboardBtn').click()
     if OFFLINE:
         assert all(url.startswith(BASE) for url in requested),requested
@@ -965,7 +963,7 @@ with sync_playwright() as pw:
     print('断网冷启动、错因案件及内置 WebGL 引擎通过' if OFFLINE else '错因案件、课例隔离及六个引擎交互，AI 请求的模拟防泄题和记录导出通过',flush=True)
 
     def change_direction(letter):
-        page.locator('#backToStep2Btn').click()
+        page.locator('[data-step-btn="2"]').click()
         cards=page.locator('.dir-card')
         expect(cards).to_have_count(3)
         assert len(set(cards.locator('.dir-template-preview').all_text_contents()))==3
@@ -1185,6 +1183,96 @@ with sync_playwright() as pw:
     expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(3)
     assert not errors,errors
     print('智能体一键备课、双端剧本联动、白板互排浮层及非内置课例保留通过',flush=True)
+
+    draft=browser.new_page(viewport={'width':1280,'height':720})
+    draft.on('pageerror',lambda e: errors.append(str(e)))
+    draft.on('console',lambda m: errors.append(m.text) if m.type=='error' else None)
+    if OFFLINE:
+        draft.route('**/*',lambda route: route.continue_() if route.request.url.startswith(BASE) else route.abort())
+    draft.goto(BASE)
+    circuit_tile=draft.locator('[data-template-id="4b-u2-l2"] .cover-open')
+    circuit_tile.click()
+    expect(draft.locator('.stage-viewport #resetCameraBtn')).to_be_visible()
+    draft.locator('[data-edit-playbook="add"]').click()
+    first=draft.locator('[data-playbook-card="0"]')
+    added=draft.locator('[data-playbook-card="4"]')
+    added.locator('[data-act-field="title"]').fill('小组交换证据')
+    added.locator('[data-act-field="goal"]').fill('比较两组测量条件')
+    added.locator('[data-act-field="teacherSay"]').fill('哪一组证据能解释灯泡不亮？')
+    expect(added.locator('h4')).to_have_text('第 5 幕 · 小组交换证据')
+    first.locator('summary').click()
+    first.locator('[data-act-field="title"]').fill('从灯泡观察开始')
+    draft.locator('#circuitRecordBtn').click()
+    draft.reload()
+    circuit_tile.click()
+    expect(first.locator('h4')).to_have_text('第 1 幕 · 从灯泡观察开始')
+    expect(added.locator('h4')).to_have_text('第 5 幕 · 小组交换证据')
+    expect(draft.locator('#recordsTabCount')).to_have_text('(1)')
+    with draft.expect_download() as saved_plan:
+        draft.locator('#prepExportBtn').click()
+    report_text=Path(saved_plan.value.path()).read_text(encoding='utf-8')
+    assert all(value in report_text for value in ('小组交换证据','比较两组测量条件','哪一组证据能解释灯泡不亮？','class="records"'))
+    draft.locator('#stageEmbedBtn').click()
+    with draft.expect_download(timeout=35000) as saved_deck:
+        draft.locator('#downloadPptxBtn').click()
+    with ZipFile(saved_deck.value.path()) as archive:
+        assert archive.testzip() is None
+        slide=archive.read('ppt/slides/slide6.xml').decode()
+        assert all(value in slide for value in ('小组交换证据','比较两组测量条件','哪一组证据能解释灯泡不亮？'))
+        rels=archive.read('ppt/slides/_rels/slide6.xml.rels').decode()
+        assert 'act=5' in rels
+        assert '课堂观察记录 · 最近实测' in archive.read('ppt/slides/slide7.xml').decode()
+    draft.locator('#pptExportModal').press('Escape')
+    draft.locator('#stageWhiteboardBtn').click()
+    expect(draft.locator('#boardKeyHint')).to_be_visible()
+    whiteboard(draft)
+    draft.locator('#toggleDockBtn').click()
+    expect(draft.locator('#stageHud .hud-metric').first).to_be_visible()
+    assert float(draft.locator('#stageHud .hud-metric').first.evaluate('(e) => parseFloat(getComputedStyle(e).fontSize)')) >= 24
+    draft.locator('#boardComparisonBtn').click()
+    assert draft.locator('#boardComparisonRows td').first.evaluate('(e) => getComputedStyle(e).fontSize') == '18px'
+    draft.locator('#boardCloseComparisonBtn').click()
+    draft.locator('#boardInkBtn').click()
+    ink=draft.locator('#boardInk')
+    expect(ink).to_be_visible()
+    draft.locator('[data-ink="#fde047"]').click()
+    draft.mouse.move(340,410)
+    draft.mouse.down()
+    draft.mouse.move(440,410,steps=10)
+    draft.mouse.up()
+    pixel='(canvas) => [...canvas.getContext("2d").getImageData(Math.round(canvas.width*390/1280), Math.round(canvas.height*410/720), 1, 1).data]'
+    assert ink.evaluate(pixel) == [253,224,71,255]
+    draft.locator('#boardInkBtn').click()
+    expect(ink).to_be_hidden()
+    assert ink.evaluate('(e) => getComputedStyle(e).pointerEvents') == 'none'
+    draft.locator('#boardInkBtn').click()
+    assert ink.evaluate(pixel) == [253,224,71,255]
+    draft.locator('#clearBoardInkBtn').click()
+    assert ink.evaluate(pixel)[3] == 0
+    draft.locator('#boardInkBtn').click()
+    draft.keyboard.press('PageDown')
+    expect(draft.locator('#boardActTitle')).to_contain_text('第 2/5 幕')
+    expect(draft.locator('#boardActBanner')).to_have_attribute('inert','',timeout=6000)
+    expect(draft.locator('#boardKeyHint')).to_be_hidden()
+    draft.locator('#boardPlaybookCueBtn').click()
+    draft.locator('[data-board-act="4"]').click()
+    expect(draft.locator('#boardActTitle')).to_have_text('第 5/5 幕 · 小组交换证据')
+    expect(draft.locator('#boardActQuestion')).to_have_text('哪一组证据能解释灯泡不亮？')
+    expect(draft.locator('#boardPlaybookCueBody')).to_contain_text('比较两组测量条件')
+    draft.locator('#pinActBannerBtn').click()
+    expect(draft.locator('#pinActBannerBtn')).to_have_attribute('aria-pressed','true')
+    draft.locator('#closeActBannerBtn').click()
+    expect(draft.locator('#boardActBanner')).to_have_attribute('inert','')
+    draft.locator('#whiteboardBtn').click()
+    added.locator('summary').click()
+    added.locator('[data-edit-playbook="delete"]').click()
+    expect(added).to_have_count(0)
+    draft.locator('[data-edit-playbook="reset"]').click()
+    expect(first.locator('h4')).to_contain_text('规范基准演示')
+    expect(draft.locator('#recordsTabCount')).to_have_text('(1)')
+    draft.close()
+    assert not errors,errors
+    print('v17 剧本自动暂存、A4 与逐幕 PPT 同步、白板批注、收起读数及切幕横幅通过',flush=True)
 
     # Check the rendered review desk without approving or publishing any template.
     review=browser.new_page(ignore_https_errors=True)

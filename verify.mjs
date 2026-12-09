@@ -175,6 +175,11 @@ async function testThreeScenesContract() {
   assert.match(sceneUtils, /controls\.addEventListener\('start', cancel\)/);
   assert.match(sceneUtils, /resetCamera\(animate = true\)/);
   assert.match(html, /id="faultCameraBtn"/);
+  assert.doesNotMatch(html, /id="backToStep2Btn"/);
+  for (const id of ['boardInk', 'boardInkBtn', 'boardKeyHint', 'boardActBanner', 'pinActBannerBtn']) {
+    assert.ok(html.includes(`id="${id}"`), `白板缺少 ${id}`);
+  }
+  assert.doesNotMatch(await read('style.css'), /\.inquiry-modes\s+\[aria-pressed="true"\]\)::after/);
   assert.match(app, /🔍 可双向试错/);
   assert.doesNotMatch(app, /lesson-card-foot/);
   assert.match(html, /<details class="anchor-details">/);

@@ -1141,7 +1141,7 @@ export function createCustomLesson(topicText, coreConceptId = 3, gradeBandId = '
     },
     unit: { id: 'custom-u', title: '自主拓展探究单元' },
     lesson: {
-      id: `custom-${Date.now()}`,
+      id: `custom-${gradeBandId}-${concept.id}-${cleanTitle}`,
       title: cleanTitle,
       coreConceptId: concept.id,
       crossConcept: '系统与模型',

@@ -1251,23 +1251,9 @@ button, input, select, textarea {
   flex-wrap: wrap;
 }
 
-.engine-badge {
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: var(--tag-bg);
-  color: #475569;
-}
-
 .stage-title-wrap h2 {
   margin: 0;
   font-size: 18px;
-}
-
-.stage-dir-name {
-  font-size: 12px;
-  color: var(--text-subtle);
 }
 
 .stage-top-btns {
@@ -1299,7 +1285,6 @@ button, input, select, textarea {
 .app-shell:not(.whiteboard-mode) .stage-controls { order: 1; flex: none; position: sticky; bottom: 0; z-index: 2; }
 .whiteboard-mode .stage-controls { background: transparent; justify-content: center; }
 .whiteboard-mode .stage-quick-actions { margin-inline-start: 0; }
-.board-key-hint { grid-row: 4; margin: 0; color: #3f4f65; font-size: 12px; }
 .ppt-qr { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--text-muted); }
 .ppt-qr canvas { width: 124px; height: 124px; border: 1px solid var(--border); image-rendering: pixelated; }
 
@@ -1422,6 +1407,27 @@ button, input, select, textarea {
   bottom: 10px;
   align-items: flex-end;
 }
+
+.stage-camera-tools {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 6;
+  display: flex;
+  gap: 6px;
+}
+
+.stage-camera-tools .btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 4px;
+  background: var(--glass);
+  backdrop-filter: blur(8px);
+  font-size: 16px;
+}
+
+.stage-viewport:not(.fault-closeup) > .stage-hud { right: var(--camera-clearance, 62px); }
+.stage-viewport:has(#anatomyToggleBtn:not(.hidden), #faultCameraBtn:not(.hidden)) { --camera-clearance: 108px; }
 
 .hud-box {
   background: rgba(255, 255, 255, 0.9);
@@ -1645,6 +1651,23 @@ button, input, select, textarea {
   border-color: var(--primary);
   color: #fff;
 }
+.playbook-act :is(h4, p) { overflow-wrap: anywhere; }
+.playbook-act-say span, .board-cue-say { white-space: pre-wrap; }
+.playbook-edit summary { cursor: pointer; color: var(--primary-hover); padding: 4px 0; }
+.playbook-edit label { display: grid; gap: 4px; margin-block: 8px; font-weight: 600; }
+.playbook-edit :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 14px;
+}
+.playbook-edit textarea { resize: vertical; }
+.playbook-edit :is(input, textarea):focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.playbook-edit-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lesson-plan-lead { background: var(--primary-soft); border-radius: var(--radius); padding: 16px; }
 .lesson-plan-flow { padding-left: 1.5em; margin: 10px 0 16px; }
 .lesson-plan-note { border-top: 1px solid var(--border); padding: 10px 0; }
@@ -1881,8 +1904,8 @@ button, input, select, textarea {
 .embed-mode :is(#lessonEmbedBtn, #stageEmbedBtn),
 .embed-mode :is(.app-sidebar, #agentFloatingBar),
 .whiteboard-mode.embed-mode #whiteboardBtn,
-.whiteboard-mode :is(.app-sidebar, #agentFloatingBar, .topbar, .lab-copilot-col, #stageEngineTag, #stageDirectionTitle, #backToStep2Btn,
-  #stageWhiteboardBtn, #stageDirections, #trialRecordStatus, .prep-hud) {
+.whiteboard-mode :is(.app-sidebar, #agentFloatingBar, .topbar, .lab-copilot-col, #stageEmbedBtn,
+  #stageWhiteboardBtn, #stageDirections, #resetCameraBtn, #trialRecordStatus, .prep-hud) {
   display: none;
 }
 
@@ -1954,6 +1977,9 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
   gap: 6px;
 }
 
+#whiteboardReadouts { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.whiteboard-mode .stage-camera-tools { position: static; pointer-events: auto; }
+
 .whiteboard-mode .inquiry-modes {
   padding: 3px;
   border: 0;
@@ -1996,7 +2022,7 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
   width: max-content;
   max-width: min(94vw, 1080px);
   max-height: calc(100% - 120px);
-  grid-template-rows: minmax(0, auto) auto minmax(0, auto) auto;
+  grid-template-rows: minmax(0, auto) auto minmax(0, auto);
   padding: 5px;
   border: 1px solid var(--glass-edge);
   border-radius: 20px;
@@ -2125,7 +2151,7 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 .board-comparison table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .board-comparison :is(th, td) { padding: 5px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .board-comparison th { position: sticky; top: 0; background: #edf5fd; }
-.board-comparison td { border-top: 1px solid #d7e4f1; }
+.board-comparison td { border-top: 1px solid #d7e4f1; font-size: 18px; }
 
 .whiteboard-mode #whiteboardControls {
   grid-row: 3;
@@ -2208,7 +2234,7 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 
 .whiteboard-mode .hud-box.hud-instruction,
 .whiteboard-mode .hud-box > :not(.hud-metric),
-.whiteboard-mode.dock-collapsed :is(.stage-hud, .inquiry-notice) {
+.whiteboard-mode.dock-collapsed .inquiry-notice {
   display: none;
 }
 
@@ -2218,8 +2244,96 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 }
 
 .whiteboard-mode .hud-metric {
-  font-size: clamp(16px, 1.6vw, 23px);
+  font-size: clamp(24px, 2.6vw, 36px);
 }
+
+#boardInk {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+#boardInk.hidden { pointer-events: none; }
+
+.board-ink-tools {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--glass);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--shadow);
+}
+
+#whiteboardDock:has(:is(#boardComparison, #boardPlaybookCue):not(.hidden)) .board-ink-tools { display: none; }
+.board-ink-tools .btn { min-height: 42px; white-space: nowrap; }
+.board-ink-tools [data-ink] { min-width: 42px; color: #0f172a; background: var(--ink-color); }
+.board-ink-tools [data-ink="#ef4444"] { --ink-color: #fca5a5; }
+.board-ink-tools [data-ink="#fde047"] { --ink-color: #fde047; }
+.board-ink-tools [data-ink="#ffffff"] { --ink-color: #fff; }
+.board-ink-tools [aria-pressed="true"], #whiteboardDock #boardInkBtn[aria-pressed="true"] {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.board-key-hint {
+  position: absolute;
+  z-index: 16;
+  right: 16px;
+  bottom: 16px;
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .9);
+  color: white;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.board-act-banner {
+  position: absolute;
+  z-index: 18;
+  top: clamp(138px, 24vh, 240px);
+  left: 50%;
+  width: min(90%, 760px);
+  display: flex;
+  align-items: flex-start;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, .95);
+  color: white;
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  transition: opacity .2s ease, transform .2s ease;
+  pointer-events: none;
+}
+
+.board-act-banner.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.board-act-banner button { border: 0; background: transparent; color: inherit; cursor: pointer; }
+#pinActBannerBtn {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 16px 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#pinActBannerBtn[aria-pressed="true"] { box-shadow: inset 4px 0 #60a5fa; border-radius: 16px 0 0 16px; }
+#boardActTitle { display: block; font-size: clamp(20px, 2.5vw, 32px); }
+#boardActQuestion { display: block; margin-top: 4px; font-size: clamp(16px, 1.6vw, 22px); }
+#boardActTitle, #boardActQuestion { max-height: 4.3em; overflow: auto; }
+#closeActBannerBtn { min-width: 44px; min-height: 44px; font-size: 18px; }
 
 .whiteboard-mode.dock-collapsed .stage-topbar {
   background: transparent;
@@ -2711,6 +2825,8 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 }
 
 @media (max-width: 760px) {
+  .stage-viewport:not(.fault-closeup) > .stage-hud { top: 62px; right: 12px; }
+  .board-key-hint { top: 29%; bottom: auto; }
   .app-shell:not(.whiteboard-mode, .embed-mode) { --rail-width: 60px; }
   .app-sidebar { padding: 12px 8px; }
   .app-sidebar:not(.rail-open) .sidebar-brand { flex-direction: column; }
