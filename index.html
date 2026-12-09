@@ -51,7 +51,7 @@
         </button>
         <button type="button" id="openSettingsBtn" class="tool-btn">⚙️ API 设置</button>
         <button type="button" id="whiteboardBtn" class="tool-btn" aria-pressed="false">🖥️ 切换课中白板</button>
-        <button type="button" id="exportMdBtn" class="tool-btn primary-outline" title="导出教案与实验记录 (.md)">📥 导出教案</button>
+        <button type="button" id="exportMdBtn" class="tool-btn primary-outline" title="导出 A4 打印版教案 (.html)">📥 导出教案</button>
       </div>
     </header>
 
@@ -63,14 +63,15 @@
           <div class="cascade-panel card">
             <div class="panel-head">
               <h2>小学科学实验选课</h2>
-              <div class="quick-demo-chips" role="group" aria-label="常用实验课">
-                <button type="button" class="quick-chip" data-quick-lesson="5a-u3-l3">⏱️ 五上·摆的快慢</button>
-                <button type="button" class="quick-chip" data-quick-lesson="4b-u2-l2">💡 四下·简易电路</button>
-                <button type="button" class="quick-chip" data-quick-lesson="5a-u2-l2">🌍 五上·地球的结构</button>
-                <button type="button" class="quick-chip" data-quick-lesson="5a-u1-l3">🔦 五上·光的反射</button>
-                <button type="button" class="quick-chip" data-quick-lesson="6a-u3-l2">⚖️ 六上·斜面</button>
-                <button type="button" class="quick-chip" data-quick-lesson="6b-u3-l1">🪐 六下·太阳系大家庭</button>
-              </div>
+            </div>
+            <p class="lesson-flow"><span>① 课前熟读教案与错因预演</span><span>② 一键切课中白板 / 导出互动 PPT</span><span>③ 3D 特写对比破案</span></p>
+            <div class="quick-demo-chips" role="group" aria-label="常用实验课">
+              <button type="button" class="quick-chip featured" data-quick-lesson="5a-u3-l3">🔍 摆的快慢</button>
+              <button type="button" class="quick-chip featured" data-quick-lesson="4b-u2-l2">🔍 简易电路</button>
+              <button type="button" class="quick-chip featured" data-quick-lesson="5a-u1-l3">🔍 光的反射</button>
+              <button type="button" class="quick-chip featured" data-quick-lesson="6a-u3-l2">🔍 斜面</button>
+              <button type="button" class="quick-chip" data-quick-lesson="5a-u2-l2">🌍 地球的结构</button>
+              <button type="button" class="quick-chip" data-quick-lesson="6b-u3-l1">🪐 太阳系大家庭</button>
             </div>
 
             <!-- 1. 教材版本 + 核心概念过滤 -->
@@ -243,15 +244,44 @@
             <section id="inquiryPanel" class="inquiry-panel hidden" aria-label="双向错因探究操作"></section>
             <div id="whiteboardTop" class="board-only"></div>
             <div id="whiteboardDock" class="board-only">
-              <button type="button" id="toggleDockBtn" class="btn secondary" aria-expanded="true" aria-controls="whiteboardControls">🎛️ 收起面板</button>
+              <section id="boardComparison" class="board-comparison hidden" aria-labelledby="boardComparisonTitle">
+                <header>
+                  <h3 id="boardComparisonTitle">实测对比</h3>
+                  <button type="button" id="boardClearRecordsBtn" class="btn secondary small" disabled>清空</button>
+                  <button type="button" id="boardCloseComparisonBtn" class="btn secondary small">收起</button>
+                </header>
+                <p id="boardComparisonEmpty">完成一次测量后，数据会自动记到这里用于全班对比</p>
+                <div class="board-comparison-scroll hidden" tabindex="0" aria-label="最近五条实测记录">
+                  <table id="boardComparisonTable">
+                    <thead><tr><th scope="col">实验条件</th><th scope="col">实测现象与读数</th></tr></thead>
+                    <tbody id="boardComparisonRows"></tbody>
+                  </table>
+                </div>
+              </section>
+              <div class="whiteboard-dock-actions">
+                <button type="button" id="boardComparisonBtn" class="btn secondary" aria-expanded="false" aria-controls="boardComparison" aria-live="polite">📊 实测对比 (0)</button>
+                <button type="button" id="toggleDockBtn" class="btn secondary" aria-expanded="true" aria-controls="whiteboardControls">🎛️ 收起面板</button>
+              </div>
               <div id="whiteboardControls" role="group" aria-label="白板实验操控"></div>
             </div>
           </div>
 
           <!-- 右侧智能协同栏（34% 宽度） -->
           <aside class="lab-copilot-col">
-            <!-- 上块：AI 课堂实验助教 + Agent 执行轨迹日志条 -->
-            <div class="copilot-card card">
+            <div class="prep-tabs" role="tablist" aria-label="课前备课工具">
+              <button type="button" id="lessonPlanTab" class="seg-btn" role="tab" aria-selected="true" aria-controls="lessonPlanPanel">📖 备课教案</button>
+              <button type="button" id="copilotTab" class="seg-btn" role="tab" aria-selected="false" aria-controls="copilotPanel" tabindex="-1">🤖 AI 助教</button>
+              <button type="button" id="recordsTab" class="seg-btn" role="tab" aria-selected="false" aria-controls="recordsPanel" tabindex="-1">📊 记录表<span id="recordsTabCount" class="records-tab-count">(0)</span></button>
+            </div>
+            <section id="lessonPlanPanel" class="lesson-plan-card card" role="tabpanel" aria-labelledby="lessonPlanTab">
+              <div id="lessonPlanContent" class="lesson-plan-content" tabindex="0" aria-label="本课备课教案"></div>
+              <div class="lesson-plan-actions">
+                <button type="button" id="prepExportBtn" class="btn primary small">📥 导出打印版教案</button>
+                <button type="button" id="prepPptBtn" class="btn secondary small hidden" aria-haspopup="dialog">📊 插入到 PPT</button>
+                <button type="button" id="prepWhiteboardBtn" class="btn secondary small">🖥️ 切到课中白板</button>
+              </div>
+            </section>
+            <div id="copilotPanel" class="copilot-card card hidden" role="tabpanel" aria-labelledby="copilotTab">
               <div class="copilot-head">
                 <div>
                   <h3>🤖 AI 课堂实验助教</h3>
@@ -279,8 +309,7 @@
               </form>
             </div>
 
-            <!-- 下块：《小学科学实验记录表》与规律归纳 -->
-            <div class="records-card card">
+            <div id="recordsPanel" class="records-card card hidden" role="tabpanel" aria-labelledby="recordsTab">
               <div class="records-head">
                 <div>
                   <h3>📋 《小学科学实验记录表》</h3>
@@ -394,6 +423,7 @@
         <h4>方式一：一键生成 16:9 互动课件页（推荐）</h4>
         <p>下载单页 .pptx 后直接复制粘贴进你的课件，放映时点 3D 画面即开满屏互动白板。</p>
         <button type="button" id="downloadPptxBtn" class="btn primary">📥 一键下载互动 PPT 页 (.pptx)</button>
+        <p id="pptStageCaptureTip" class="ppt-capture-tip hidden">提示：进入 3D 实验台调好视角后再导出，PPT 封面将自动截取真实 3D 画面。</p>
         <p id="pptExportStatus" role="status" class="hidden"></p>
       </section>
       <section class="ppt-option">
