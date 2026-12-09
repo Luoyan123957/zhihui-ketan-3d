@@ -281,7 +281,7 @@ export function createScene(container, callbacks = {}) {
     gaugeReading = gaugeIndication(incline && (state.running || state.canRecord) ? pullSample().force : 0, state.faultType);
     peakReading = Math.max(peakReading, gaugeReading);
     const needleReading = repairPose ? THREE.MathUtils.lerp(repairPose.reading, gaugeReading, repairProgress) : gaugeReading;
-    spring.scale.x = 0.22 + gaugeReading * 0.075;
+    spring.scale.x = 0.22 + needleReading * 0.075;
     needle.position.x = zeroX + Math.min(needleReading, 5.65) * newtonStep;
     errorBand.visible = showOffsetBand && state.faultType === 'unzeroed_gauge' && !state.running && !state.canRecord;
     gaugeBody.material.emissive.setHex(0xff243c);

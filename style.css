@@ -318,12 +318,6 @@ button, input, select, textarea {
   flex-wrap: wrap;
 }
 
-.chip-label {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
 .quick-chip {
   border: 1px solid #bfdbfe;
   background: #eff6ff;
@@ -429,7 +423,7 @@ button, input, select, textarea {
 
 .lesson-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   gap: 10px;
 }
 
@@ -459,14 +453,15 @@ button, input, select, textarea {
 
 .lesson-card-top {
   display: flex;
+  width: 100%;
   justify-content: space-between;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 8px;
 }
 
 .lesson-card-title {
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 750;
   color: var(--text);
 }
 
@@ -477,6 +472,7 @@ button, input, select, textarea {
   background: #e2e8f0;
   color: #334155;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .lesson-tag.sculpted {
@@ -489,15 +485,7 @@ button, input, select, textarea {
   color: #1e40af;
 }
 
-.lesson-tag.verified {
-  background: #dcfce7;
-  color: #166534;
-  border: 1px solid #86efac;
-}
-
 .lesson-tag.inquiry {
-  align-self: flex-start;
-  width: fit-content;
   background: #fef3c7;
   color: #78350f;
   border: 1px solid #fbbf24;
@@ -505,15 +493,13 @@ button, input, select, textarea {
 }
 
 .lesson-card-desc {
-  font-size: 12px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 13px;
   color: var(--text-muted);
-  line-height: 1.45;
-}
-
-.lesson-card-foot {
-  font-size: 11px;
-  color: var(--accent);
-  font-weight: 600;
+  line-height: 1.5;
 }
 
 .custom-topic-box {
@@ -537,7 +523,7 @@ button, input, select, textarea {
   gap: 8px;
 }
 
-/* 右侧课标锚点透视卡 */
+/* 课前备课速览 */
 .curriculum-inspector {
   padding: 18px;
   position: sticky;
@@ -547,31 +533,39 @@ button, input, select, textarea {
   gap: 12px;
 }
 
-.inspector-badge {
-  display: inline-block;
-  align-self: flex-start;
-  font-size: 11.5px;
+.inspector-heading {
+  font-size: 14px;
   font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--primary);
 }
 
 .curriculum-inspector h3 {
   margin: 0;
-  font-size: 20px;
+  font-size: 23px;
 }
 
 .inspector-meta {
-  font-size: 12.5px;
+  margin-top: 4px;
+  font-size: 13px;
   color: var(--text-muted);
+}
+
+.anchor-details {
+  border-block: 1px solid var(--border);
+}
+
+.anchor-details summary {
+  padding: 10px 0;
+  color: var(--primary);
+  font-size: 13px;
+  cursor: pointer;
 }
 
 .anchor-box {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding-bottom: 10px;
 }
 
 .anchor-item {
@@ -620,7 +614,7 @@ button, input, select, textarea {
 }
 
 .tip-title {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: #92400e;
   margin-bottom: 4px;
@@ -628,19 +622,14 @@ button, input, select, textarea {
 
 .pedagogy-tip p {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.6;
   color: #78350f;
 }
 
-.inspector-engine-preview {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: #f1f5f9;
-  font-size: 12.5px;
+.pedagogy-tip .prep-reminder:not(:empty) {
+  margin-top: 7px;
+  font-weight: 650;
 }
 
 /* ================= 步骤二：3D 构建方向规划与选择 ================= */
@@ -841,11 +830,11 @@ button, input, select, textarea {
   gap: 10px;
 }
 
-.lab-stage-col:has(> .inquiry-panel:not(.hidden)) {
+.app-shell:not(.whiteboard-mode) .lab-stage-col:has(> .inquiry-panel:not(.hidden)) {
   overflow-y: auto;
 }
 
-.lab-stage-col:has(> .inquiry-panel:not(.hidden)) .stage-viewport {
+.app-shell:not(.whiteboard-mode) .lab-stage-col:has(> .inquiry-panel:not(.hidden)) .stage-viewport {
   min-height: min(360px, 43vh);
 }
 
@@ -885,6 +874,7 @@ button, input, select, textarea {
 
 .stage-top-btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -948,6 +938,9 @@ button, input, select, textarea {
 }
 .inquiry-suspects button {
   flex: 1 1 165px;
+}
+#whiteboardHint {
+  display: none;
 }
 .inquiry-solved {
   padding: 12px;
@@ -1355,33 +1348,109 @@ button, input, select, textarea {
   margin-bottom: 4px;
 }
 
-/* ================= 教室白板全屏模式 ================= */
-.app-shell.whiteboard-mode .topbar {
-  padding: 7px 14px;
-}
-
-.app-shell.whiteboard-mode .brand-text p {
+/* ================= 课中白板 ================= */
+.whiteboard-mode :is(.topbar, .lab-copilot-col, #stageEngineTag, #stageDirectionTitle, #backToStep2Btn,
+  #stageWhiteboardBtn, #trialRecordStatus, [data-inquiry-action="record"], .hud-instruction,
+  #pendRecordBtn, #circuitRecordBtn, #earthRecordBtn, #newSceneRecord) {
   display: none;
 }
 
-.app-shell.whiteboard-mode .lab-workspace {
-  grid-template-columns: minmax(0, 70fr) minmax(350px, 30fr);
-  height: calc(100vh - 68px);
+.whiteboard-mode .main-stage {
+  padding: 0;
 }
 
-.app-shell.whiteboard-mode .control-deck {
-  padding: 12px 16px;
+.whiteboard-mode .lab-workspace {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  height: auto;
+  min-height: 0;
 }
 
-.app-shell.whiteboard-mode .seg-btn,
-.app-shell.whiteboard-mode .btn {
-  font-size: 14px;
+.whiteboard-mode .lab-stage-col {
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.whiteboard-mode .stage-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  justify-content: flex-start;
+  padding: 8px clamp(10px, 2vw, 28px);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.whiteboard-mode #stageLessonTitle {
+  font-size: clamp(19px, 2vw, 25px);
+}
+
+.whiteboard-mode .stage-top-btns {
+  margin-left: auto;
+}
+
+.whiteboard-mode .inquiry-modes {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  flex: 0 1 auto;
+}
+
+.whiteboard-mode .lab-stage-col .stage-viewport {
+  flex: none;
+  min-height: 68vh;
+  height: calc(100vh - 220px);
+  border: 0;
+  border-radius: 0;
+}
+
+.whiteboard-mode :is(.control-deck, .inquiry-panel) {
+  padding: 12px clamp(12px, 2vw, 28px);
+  border-radius: 0;
+  gap: 12px;
+}
+
+.whiteboard-mode :is(.deck-group, .inquiry-actions, .inquiry-suspects, .stage-top-btns) {
+  gap: 10px;
+}
+
+.whiteboard-mode :is(.stage-topbar, .control-deck, .inquiry-panel) :is(button, select) {
+  min-height: 44px;
+  font-size: 16px;
   padding: 8px 14px;
 }
 
-.app-shell.whiteboard-mode .deck-slider {
-  width: 175px;
-  height: 24px;
+.whiteboard-mode :is(.deck-label, .deck-val, .scene-range, .inquiry-notice, .inquiry-panel h3, .inquiry-solved dl) {
+  font-size: 16px;
+}
+
+.whiteboard-mode .deck-slider {
+  width: clamp(110px, 23vw, 220px);
+  height: 44px;
+  margin-block: 0;
+}
+
+.whiteboard-mode #whiteboardHint:not(:empty) {
+  display: block;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 16px;
+}
+
+.whiteboard-mode .hud-box {
+  padding: 6px 10px;
+  font-size: clamp(13px, 1.1vw, 15px);
+}
+
+.whiteboard-mode .hud-metric {
+  font-size: clamp(16px, 1.55vw, 22px);
 }
 
 /* ================= API 设置模态框 ================= */
@@ -1579,6 +1648,7 @@ button, input, select, textarea {
   .topbar { flex-wrap: wrap; }
   .topbar-actions { flex-wrap: wrap; }
   .wizard-nav { order: 3; width: 100%; justify-content: center; }
+  .whiteboard-mode .stage-topbar { position: static; }
 }
 
 @media (max-width: 1120px) {

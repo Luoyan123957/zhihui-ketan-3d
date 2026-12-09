@@ -215,7 +215,7 @@ export function createFaultVisuals(rig, shots, onViewChange, successText = '✅ 
     followAfter = performance.now() + 700;
     updatePoint();
     const { view, aim = 0 } = selected;
-    const lookAt = [point.x, point.y + aim, point.z];
+    const lookAt = selected.lookAt ?? [point.x, point.y + aim, point.z];
     move = rig.focusCamera(lookAt.map((value, axis) => value + view[axis]), lookAt);
     onViewChange?.(true);
     return move;

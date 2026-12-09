@@ -138,6 +138,8 @@ export function createScene(container, callbacks = {}) {
   }
   const directLamp = makeTarget(straight, 3, 0, true);
   const reflectLamp = makeTarget(reflect, mirrorX, targetZ, false);
+  mirror.name = 'reflection-mirror';
+  reflectLamp.name = 'reflection-target-lamp';
   const spot = mesh(new THREE.SphereGeometry(0.055, 16, 12), red);
   const spotGlow = new THREE.Sprite(new THREE.SpriteMaterial({
     map: createGlowTexture('rgba(255, 40, 74, 0.95)', 'rgba(255, 34, 64, 0)'), transparent: true, depthWrite: false, toneMapped: false
@@ -155,7 +157,8 @@ export function createScene(container, callbacks = {}) {
   const { apply: revealFault, update: updateFaultVisuals, resetCamera, focusFault, dispose: disposeFaultVisuals } = createFaultVisuals(rig, {
     misaligned_card: { point: [-0.196, height, 0.12], view: [-0.94, 0.49, 1.24], radius: 0.29, aim: 0.14, badgeY: 0.53,
       label: '🔴 2 号卡纸错位 2.4cm，光路被挡！' },
-    wrong_mirror_angle: { point: [mirrorX - 0.03, height, 0.18], view: [-1.36, 1.25, 1.56], radius: 0.31, aim: 0.19, badgeY: 0.71,
+    wrong_mirror_angle: { point: [mirrorX - 0.04, height, 0.05], lookAt: [mirrorX - 0.55, height + 0.14, targetZ * 0.54],
+      view: [-2.02, 2.65, -2.7], radius: 0.31, badgeY: 0.61,
       label: '📐 镜面偏斜，反射光偏离标靶！' }
   }, callbacks.onFaultViewChange);
 

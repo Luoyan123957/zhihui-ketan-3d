@@ -362,7 +362,7 @@ export function createScene(container, callbacks = {}) {
       nextTurnTime = advancePendulumCounter(state, nextTurnTime);
       for (let swing = count + state.countPerHalfSwing; swing <= state.swingCount; swing += state.countPerHalfSwing) {
         const wrong = state.faultType === 'half_as_one';
-        if (!wrong && !Number.isInteger(swing)) continue;
+        if (wrong ? !showReference : !Number.isInteger(swing)) continue;
         const right = !wrong || swing % 2 === 0;
         const flash = flashes[wrong ? Number(right) : 2];
         const len = cmToWorldLength(state.effectiveLengthCm);
@@ -392,11 +392,11 @@ export function createScene(container, callbacks = {}) {
     const phase = animTime * 2 * Math.PI / state.periodSec;
     pendulumPivot.rotation.z = amplitude * Math.cos(phase);
     originalHeight.visible = showReference && (state.faultType === 'shortened_knot' || Boolean(repairPose?.knot));
-    angleDial.visible = state.faultType === 'push_release';
+    angleDial.visible = showReference && state.faultType === 'push_release';
 
     for (const { group, ring, badge, started } of flashes) {
       const t = (now - started) / 520;
-      group.visible = t < 1;
+      group.visible = t < 1 && (showReference || group === flashes[2].group);
       if (!group.visible) continue;
       ring.quaternion.copy(camera.quaternion);
       ring.updatePulse(now / 1000);

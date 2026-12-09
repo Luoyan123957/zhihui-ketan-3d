@@ -23,7 +23,7 @@
         <div class="brand-logo" aria-hidden="true">3D</div>
         <div class="brand-text">
           <h1>智绘科探 3D</h1>
-          <p>2022 新课标 · 3D 科学实验与双向错因探究智能体</p>
+          <p>小学科学 3D 备课与白板实验台</p>
         </div>
       </div>
 
@@ -50,7 +50,7 @@
           <span id="modeToggleText">演示兜底模式</span>
         </button>
         <button type="button" id="openSettingsBtn" class="tool-btn">⚙️ API 设置</button>
-        <button type="button" id="whiteboardBtn" class="tool-btn" title="教室白板全屏">🖥️ 白板全屏</button>
+        <button type="button" id="whiteboardBtn" class="tool-btn" aria-pressed="false">🖥️ 切换课中白板</button>
         <button type="button" id="exportMdBtn" class="tool-btn primary-outline" title="导出教案与实验记录 (.md)">📥 导出教案</button>
       </div>
     </header>
@@ -62,12 +62,8 @@
         <div class="step1-layout">
           <div class="cascade-panel card">
             <div class="panel-head">
-              <div>
-                <h2>小学科学实验选课</h2>
-                <p class="sub-desc">按年级、单元或 2022 新课标核心概念浏览实验课</p>
-              </div>
-              <div class="quick-demo-chips">
-                <span class="chip-label">精雕与示范速达：</span>
+              <h2>小学科学实验选课</h2>
+              <div class="quick-demo-chips" role="group" aria-label="常用实验课">
                 <button type="button" class="quick-chip" data-quick-lesson="5a-u3-l3">⏱️ 五上·摆的快慢</button>
                 <button type="button" class="quick-chip" data-quick-lesson="4b-u2-l2">💡 四下·简易电路</button>
                 <button type="button" class="quick-chip" data-quick-lesson="5a-u2-l2">🌍 五上·地球的结构</button>
@@ -84,9 +80,9 @@
                 <label class="built-in-filter"><input id="builtInOnly" type="checkbox" /> ⚡ 仅看内置 3D 实验课</label>
               </div>
               <div class="field-group">
-                <label for="conceptFilterSelect">学科核心概念快捷筛选（1–13）</label>
+                <label for="conceptFilterSelect">核心概念</label>
                 <select id="conceptFilterSelect">
-                  <option value="all">全部 13 个学科核心概念（按年级册次浏览）</option>
+                  <option value="all">全部核心概念</option>
                 </select>
               </div>
             </div>
@@ -111,7 +107,7 @@
 
             <!-- 底部紧凑折叠自定义课题 -->
             <details id="customTopicDetails" class="custom-topic-box">
-              <summary>➕ 教材外主题？展开输入「自定义科学课题」</summary>
+              <summary>➕ 自定义科学课题</summary>
               <div class="custom-topic-form">
                 <input id="customTopicInput" type="text" placeholder="例如：探究降落伞下降快慢与伞面面积的关系" />
                 <select id="customConceptSelect" aria-label="选择所属学科核心概念"></select>
@@ -125,42 +121,42 @@
             </details>
           </div>
 
-          <!-- 右侧：2022 版新课标锚点透视卡 -->
-          <aside class="curriculum-inspector card">
-            <div class="inspector-badge">2022 版新课标锚点透视</div>
-            <h3 id="inspectorLessonTitle">摆的快慢</h3>
-            <div id="inspectorLessonMeta" class="inspector-meta">教科版 · 五年级上 · 第三单元 计量时间</div>
-
-            <div class="anchor-box">
-              <div class="anchor-item">
-                <span class="anchor-tag core">学科核心概念</span>
-                <strong id="inspectorCoreConcept">3. 物质的运动与相互作用</strong>
-                <p id="inspectorCoreFocus"></p>
-              </div>
-              <div class="anchor-item">
-                <span class="anchor-tag cross">跨学科概念</span>
-                <strong id="inspectorCrossConcept">稳定与变化</strong>
-                <p id="inspectorCrossDesc"></p>
-              </div>
-              <div class="anchor-item">
-                <span class="anchor-tag band">学段进阶目标</span>
-                <strong id="inspectorGradeBand">5–6 年级 · 制定完整探究方案与系统建模</strong>
-                <p id="inspectorGradeDetail"></p>
-              </div>
-              <div id="inspectorPedagogyBox" class="pedagogy-tip">
-                <div class="tip-title">🎓 课型适配与师范教学提示（<span id="inspectorLessonType">器材实验类</span>）</div>
-                <p id="inspectorPedagogyTip"></p>
-              </div>
+          <aside class="curriculum-inspector card" aria-labelledby="inspectorHeading">
+            <div id="inspectorHeading" class="inspector-heading">📝 课前备课速览</div>
+            <div>
+              <h3 id="inspectorLessonTitle">摆的快慢</h3>
+              <div id="inspectorLessonMeta" class="inspector-meta">五年级上 · 第三单元 计量时间</div>
             </div>
 
-            <div class="inspector-engine-preview">
-              <span>预计匹配引擎：</span>
-              <strong id="inspectorEngineBadge">精雕 3D 物理母版</strong>
+            <div id="inspectorPedagogyBox" class="pedagogy-tip">
+              <div class="tip-title">💡 本课备课要点</div>
+              <p id="inspectorPedagogyTip"></p>
+              <p id="inspectorPitfall" class="prep-reminder"></p>
             </div>
 
-            <button type="button" id="generateDirectionsBtn" class="btn primary large full-width">
-              🧠 依据 2022 课标生成 3 个 3D 构建方向
-            </button>
+            <details class="anchor-details">
+              <summary>📚 查看 2022 新课标依据（点击展开）</summary>
+              <div class="anchor-box">
+                <div class="anchor-item">
+                  <span class="anchor-tag core">学科核心概念</span>
+                  <strong id="inspectorCoreConcept"></strong>
+                  <p id="inspectorCoreFocus"></p>
+                </div>
+                <div class="anchor-item">
+                  <span class="anchor-tag cross">跨学科概念</span>
+                  <strong id="inspectorCrossConcept"></strong>
+                  <p id="inspectorCrossDesc"></p>
+                </div>
+                <div class="anchor-item">
+                  <span class="anchor-tag band">学段进阶目标</span>
+                  <strong id="inspectorGradeBand"></strong>
+                  <p id="inspectorGradeDetail"></p>
+                </div>
+              </div>
+            </details>
+
+            <button type="button" id="generateDirectionsBtn" class="btn primary large full-width">📝 开始课前备课</button>
+            <button type="button" id="directWhiteboardBtn" class="btn secondary large full-width hidden">🖥️ 直接进课中白板</button>
           </aside>
         </div>
       </section>
@@ -205,15 +201,16 @@
               </div>
               <div class="stage-top-btns">
                 <button type="button" id="faultCameraBtn" class="btn small secondary hidden" aria-pressed="false">🎥 聚焦错误特写</button>
-                <button type="button" id="resetCameraBtn" class="btn small secondary">🎯 重置视角</button>
+                <button type="button" id="resetCameraBtn" class="btn small secondary" aria-label="重置视角">🎯 重置视角</button>
                 <button type="button" id="backToStep2Btn" class="btn small secondary">🧭 换方向</button>
+                <button type="button" id="stageWhiteboardBtn" class="btn small primary">🖥️ 切到课中白板</button>
               </div>
             </div>
 
             <div id="inquiryModes" class="inquiry-modes hidden" role="group" aria-label="实验探究模式">
-              <button type="button" data-inquiry-mode="standard" class="seg-btn active" aria-pressed="true">✅ 标准探究</button>
-              <button type="button" data-inquiry-mode="trial" class="seg-btn" aria-pressed="false">⚠️ 正向试错（做错会怎样）</button>
-              <button type="button" data-inquiry-mode="mystery" class="seg-btn" aria-pressed="false">🔍 逆向溯源（翻车找真凶）</button>
+              <button type="button" data-inquiry-mode="standard" data-whiteboard-label="✅ 动手实验" class="seg-btn active" aria-pressed="true">✅ 标准探究</button>
+              <button type="button" data-inquiry-mode="trial" data-whiteboard-label="⚠️ 模拟做错" class="seg-btn" aria-pressed="false">⚠️ 正向试错（做错会怎样）</button>
+              <button type="button" data-inquiry-mode="mystery" data-whiteboard-label="🔍 大家来找错" class="seg-btn" aria-pressed="false">🔍 逆向溯源（翻车找真凶）</button>
             </div>
             <div id="inquiryNotice" class="inquiry-notice hidden" role="status"></div>
 

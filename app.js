@@ -125,10 +125,10 @@ const els = {
   inspectorGradeBand: document.getElementById('inspectorGradeBand'),
   inspectorGradeDetail: document.getElementById('inspectorGradeDetail'),
   inspectorPedagogyBox: document.getElementById('inspectorPedagogyBox'),
-  inspectorLessonType: document.getElementById('inspectorLessonType'),
   inspectorPedagogyTip: document.getElementById('inspectorPedagogyTip'),
-  inspectorEngineBadge: document.getElementById('inspectorEngineBadge'),
+  inspectorPitfall: document.getElementById('inspectorPitfall'),
   generateDirectionsBtn: document.getElementById('generateDirectionsBtn'),
+  directWhiteboardBtn: document.getElementById('directWhiteboardBtn'),
   // Step 2
   step2LessonBadge: document.getElementById('step2LessonBadge'),
   step2SubDesc: document.getElementById('step2SubDesc'),
@@ -141,6 +141,7 @@ const els = {
   stageEngineTag: document.getElementById('stageEngineTag'),
   stageLessonTitle: document.getElementById('stageLessonTitle'),
   stageDirectionTitle: document.getElementById('stageDirectionTitle'),
+  stageWhiteboardBtn: document.getElementById('stageWhiteboardBtn'),
   resetCameraBtn: document.getElementById('resetCameraBtn'),
   backToStep2Btn: document.getElementById('backToStep2Btn'),
   threeContainer: document.getElementById('threeContainer'),
@@ -224,6 +225,7 @@ function getSelectedDirection() {
 }
 
 function goToStep(stepNum) {
+  if (stepNum !== 3 && els.appShell.classList.contains('whiteboard-mode')) setWhiteboardMode(false);
   if (stepNum !== 1) {
     const ctx = getCurrentContext();
     if (appState.directionLesson !== ctx.lesson) {
@@ -477,7 +479,7 @@ function initStep1Selectors() {
   const conceptOptions = CORE_CONCEPTS
     .map((c) => `<option value="${c.id}">${c.id}. ${escapeHtml(c.name)}</option>`)
     .join('');
-  els.conceptFilterSelect.innerHTML = `<option value="all">全部 13 个学科核心概念（按年级册次浏览）</option>${conceptOptions}`;
+  els.conceptFilterSelect.innerHTML = `<option value="all">全部核心概念</option>${conceptOptions}`;
   els.customConceptSelect.innerHTML = conceptOptions;
   els.customConceptSelect.value = '3';
 }
@@ -517,7 +519,7 @@ function renderUnitsAndLessons() {
     renderVolumePills();
     const concept = getCoreConceptById(cid);
     els.unitTabs.innerHTML = `<div class="unit-tab active">核心概念 ${cid}. ${escapeHtml(concept.name)}（跨年级共 ${matchingLessons.length} 课）</div>`;
-    els.lessonGrid.innerHTML = matchingLessons.map(({ volume, lesson }) => renderLessonCardHtml(lesson, volume.label)).join('') || '<p class="sub-desc">该筛选条件下暂无匹配课文。</p>';
+    els.lessonGrid.innerHTML = matchingLessons.map(({ lesson }) => renderLessonCardHtml(lesson)).join('') || '<p class="sub-desc">该筛选条件下暂无匹配课文。</p>';
     renderCurriculumInspector();
     return;
   }
@@ -553,52 +555,48 @@ function renderUnitsAndLessons() {
   renderCurriculumInspector();
 }
 
-function getEngineLabel(engine, lesson = null) {
-  if (isVerifiedTemplateLesson(lesson)) {
-    return '⚡ 已验证 3D 模板（免 Key 即玩）';
-  }
-  return engine === 'ai_sandbox' ? '✨ 实时 AI 3D 沙箱' : '⚡ 内置精雕 3D（免 Key 即玩）';
-}
-
-function renderLessonCardHtml(lesson, extraVolLabel = '') {
+function renderLessonCardHtml(lesson) {
   const active = !appState.customLessonEntry && lesson.id === appState.lessonId ? 'active' : '';
   const concept = getCoreConceptById(lesson.coreConceptId);
-  const verified = isVerifiedTemplateLesson(lesson);
-  const tagCls = verified ? 'verified' : (lesson.presetEngine === 'ai_sandbox' ? 'ai' : 'sculpted');
-  const tagText = getEngineLabel(lesson.presetEngine, lesson);
   const mode = getFallbackDirections(lesson, concept)[0].initialPreset?.mode;
   const inquiry = supportsFaultInquiry(lesson.presetEngine, mode);
+  const sandbox = lesson.presetEngine === 'ai_sandbox';
+  const tagClass = inquiry ? 'inquiry' : sandbox ? 'ai' : 'sculpted';
+  const tagText = inquiry ? '🔍 可双向试错' : sandbox ? '✨ AI 实验' : '⚡ 精雕 3D';
 
   return `<button type="button" class="lesson-card ${active}" data-lesson-id="${lesson.id}">
     <div class="lesson-card-top">
       <span class="lesson-card-title">${escapeHtml(lesson.title)}</span>
-      <span class="lesson-tag ${tagCls}">${escapeHtml(tagText)}</span>
+      <span class="lesson-tag ${tagClass}">${tagText}</span>
     </div>
-    ${inquiry ? '<span class="lesson-tag inquiry">🔍 支持双向错因试错</span>' : ''}
     <div class="lesson-card-desc">${escapeHtml(lesson.summary)}</div>
-    <div class="lesson-card-foot">${extraVolLabel ? `${escapeHtml(extraVolLabel)} · ` : ''}核心概念 ${concept.id}. ${escapeHtml(concept.name)}</div>
   </button>`;
 }
 
 function renderCurriculumInspector() {
-  const { edition, volume, unit, lesson, coreConcept, crossConcept, gradeBand } = getCurrentContext();
+  const { volume, unit, lesson, coreConcept, crossConcept, gradeBand } = getCurrentContext();
   els.inspectorLessonTitle.textContent = lesson.title;
-  els.inspectorLessonMeta.textContent = `${edition.shortName} · ${volume.label} · ${unit.title}`;
+  els.inspectorLessonMeta.textContent = `${volume.label} · ${unit.title}`;
   els.inspectorCoreConcept.textContent = `${coreConcept.id}. ${coreConcept.name}`;
   els.inspectorCoreFocus.textContent = coreConcept.focus;
   els.inspectorCrossConcept.textContent = crossConcept.name;
   els.inspectorCrossDesc.textContent = crossConcept.desc;
   els.inspectorGradeBand.textContent = `${gradeBand.label} · ${gradeBand.goal}`;
   els.inspectorGradeDetail.textContent = gradeBand.detail;
-  els.inspectorLessonType.textContent = lesson.lessonType;
   els.inspectorPedagogyTip.textContent = lesson.pedagogyTip;
+  const engine = lesson.presetEngine;
+  const mode = getFallbackDirections(lesson, coreConcept)[0].initialPreset?.mode;
+  const cases = engine === 'optics' && mode === 'reflect' ? REFLECTION_CASES : FAULT_CASES[engine];
+  const pitfall = supportsFaultInquiry(engine, mode) ? FAULTS[engine][cases[0].fault] : null;
+  els.inspectorPitfall.textContent = pitfall ? `易错提醒：${pitfall.correction}` : '';
   els.inspectorPedagogyBox.classList.toggle('observation-warn', lesson.lessonType === '观察记录类');
-  els.inspectorEngineBadge.textContent = getEngineLabel(lesson.presetEngine, lesson);
+  els.directWhiteboardBtn.classList.toggle('hidden', els.generateDirectionsBtn.disabled || lesson.presetEngine === 'ai_sandbox');
 }
 
 // ==================== 步骤二：规划与选择 3 个 3D 构建方向 ====================
 async function generateDirectionsAndGoStep2() {
   const ctx = getCurrentContext();
+  const labRun = appState.labRun;
   const btn = els.generateDirectionsBtn;
   const origText = btn.textContent;
   btn.disabled = true;
@@ -668,7 +666,7 @@ async function generateDirectionsAndGoStep2() {
 
   btn.disabled = false;
   btn.textContent = origText;
-  if (getCurrentContext().lesson !== ctx.lesson) return;
+  if (getCurrentContext().lesson !== ctx.lesson || appState.labRun !== labRun || els.appShell.classList.contains('whiteboard-mode')) return;
   appState.directionLesson = ctx.lesson;
   appState.directions = directions;
   const rec = directions.find((d) => d.recommended) || directions[0];
@@ -859,7 +857,6 @@ function syncInquiryAvailability(state) {
     inquiry.mode = 'standard';
     inquiry.standard = null;
     inquiry.repairing = false;
-    inquiry.comparedTrial = false;
     inquiry.visit++;
   }
   inquiry.opticsMode = opticsMode;
@@ -885,15 +882,16 @@ function activeMystery() {
   return currentCases()[appState.inquiry.caseIndex];
 }
 
-function syncFaultCameraButton(state = appState.activeScene?.getState()) {
+function syncFaultCameraButton(state = appState.activeScene?.getState?.()) {
   const inquiry = appState.inquiry;
-  const visible = inquiry?.available && (inquiry.mode === 'trial' && (state?.faultType !== 'none' || inquiry.comparedTrial)
-    || inquiry.mode === 'mystery' && inquiry.solved);
+  const visible = inquiry?.available && (inquiry.repairing || (state?.faultType && state.faultType !== 'none'
+    && (inquiry.mode === 'trial' || inquiry.mode === 'mystery' && inquiry.solved)));
   inquiryUi.camera.classList.toggle('hidden', !visible);
   inquiryUi.camera.disabled = Boolean(inquiry?.repairing);
   inquiryUi.camera.setAttribute('aria-pressed', String(Boolean(inquiry?.closeup)));
   inquiryUi.viewport.classList.toggle('fault-closeup', Boolean(inquiry?.closeup));
-  inquiryUi.camera.textContent = inquiry?.closeup ? '🔭 回到全景' : '🎥 聚焦错误特写';
+  inquiryUi.camera.textContent = inquiry?.closeup ? '🔭 回到全景'
+    : els.appShell.classList.contains('whiteboard-mode') ? '🎥 看特写' : '🎥 聚焦错误特写';
 }
 
 function renderInquiry() {
@@ -948,7 +946,8 @@ function renderInquiry() {
   } else {
     inquiryUi.panel.innerHTML = `<h3>哪一步可能出错？</h3>
       <div class="inquiry-suspects">${mystery.suspects.map((suspect, index) =>
-        `<button type="button" class="seg-btn" data-inquiry-guess="${index}">${escapeHtml(suspect)}</button>`).join('')}</div>`;
+        `<button type="button" class="seg-btn" data-inquiry-guess="${index}">${escapeHtml(suspect)}</button>`).join('')}</div>
+      <p id="whiteboardHint" role="status"></p>`;
   }
   const replayLabel = engine === 'pendulum' ? '重计 15 秒' : engine === 'mechanics' ? '重演拉动' : '';
   inquiryUi.panel.insertAdjacentHTML('beforeend', `<div class="inquiry-actions">
@@ -986,7 +985,7 @@ function applyInquiryControl(control) {
 function openMystery(caseIndex) {
   const inquiry = appState.inquiry;
   const engine = appState.activeEngine;
-  Object.assign(inquiry, { caseIndex, solved: false, fixed: false, repairing: false, comparedTrial: false, attempts: 0, visit: inquiry.visit + 1 });
+  Object.assign(inquiry, { caseIndex, solved: false, fixed: false, repairing: false, attempts: 0, visit: inquiry.visit + 1 });
   const { fault } = activeMystery();
   const autoCount = fault === 'half_as_one';
   applyInquiryControl({
@@ -1011,7 +1010,6 @@ function changeInquiryMode(mode) {
   inquiry.mode = mode;
   inquiry.visit++;
   inquiry.repairing = false;
-  inquiry.comparedTrial = false;
   if (mode === 'mystery') {
     openMystery(0);
   } else {
@@ -1028,7 +1026,6 @@ function runFaultTrial(faultType) {
   const fault = currentFaults()[faultType];
   changeInquiryMode('trial');
   appState.inquiry.trialHistory.set(faultType, fault);
-  appState.inquiry.comparedTrial = false;
   applyInquiryControl({
     faultType,
     revealVisuals: true,
@@ -1057,6 +1054,7 @@ async function submitMysteryGuess(guess) {
     renderInquiry();
     inquiryUi.panel.querySelector('.inquiry-solved')?.focus({ preventScroll: true });
   } else {
+    inquiryUi.panel.querySelector('#whiteboardHint').textContent = hint;
     inquiryUi.panel.querySelectorAll('[data-inquiry-guess]').forEach((button) => {
       button.classList.toggle('active', mystery.suspects[Number(button.dataset.inquiryGuess)] === studentGuess);
     });
@@ -1096,6 +1094,7 @@ async function compareFaultRepair() {
   const { inquiry, activeScene: scene, activeEngine: engine } = appState;
   if (inquiry.repairing || scene.getState().faultType === 'none') return;
   const visit = inquiry.visit;
+  if (els.appShell.classList.contains('whiteboard-mode')) window.scrollTo(0, 0);
   inquiry.repairing = true;
   renderInquiry();
   applyInquiryControl({ revealVisuals: true });
@@ -1107,7 +1106,6 @@ async function compareFaultRepair() {
     inquiry.fixed = true;
     inquiry.caseHistory.get(activeMystery().fault).fixed = true;
   } else {
-    inquiry.comparedTrial = true;
     Object.assign(control, { start: false, startTimer: false, stopTimer: true });
   }
   applyInquiryControl({ ...control, revealVisuals: true });
@@ -1142,14 +1140,14 @@ function renderPendulumHud(s) {
   if (recordBtn) recordBtn.disabled = !s.canRecord;
   els.stageHud.innerHTML = `
     <div class="hud-box">
-      <div><strong>单摆实时参数</strong>（T = 2π√(L/g)）</div>
+      <div><strong>单摆实时参数</strong><span class="hud-instruction">（T = 2π√(L/g)）</span></div>
       <div class="hud-metric">模型周期 T = ${s.periodSec.toFixed(2)} s</div>
       <div>摆长 <b>${s.lengthCm} cm</b> · ${escapeHtml(s.massLabel)} · ${escapeHtml(s.gravityLabel)}</div>
       ${s.faultType === 'push_release' && !isMysteryInspection() ? '<div>⚠️ 摆幅过大产生明显误差</div>' : ''}
     </div>
     <div class="hud-box">
       <div><strong>15 秒标准计时器</strong>（${s.speed}x 速度）</div>
-      <div>点击 3D 摆锤开始或重计</div>
+      <div class="hud-instruction">点击 3D 摆锤开始或重计</div>
       <div class="hud-metric">${s.timerElapsed.toFixed(1)}s / 15.0s · 已摆 ${s.swingCount} 次</div>
       <div style="height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:4px;">
         <div style="width:${pct}%;height:100%;background:#1d4ed8;transition:width 0.08s;"></div>
@@ -1232,7 +1230,7 @@ function renderCircuitHud(s) {
       <div>${investigating ? `${s.batteries} 节电池 · 开关${s.switchClosed ? '闭合' : '断开'}，可旋转或放大观察` : escapeHtml(s.statusText)}</div>
       ${s.mode === 'test' ? '<div>测试样品：' + (appState.sceneModule.TEST_MATERIALS[s.material]?.name || '未放入') + ' · 开关' + (s.switchClosed ? '闭合' : '断开') + '</div>' : ''}
     </div>
-    <div class="hud-box">
+    <div class="hud-box hud-instruction">
       <div><strong>3D 直接交互提示</strong></div>
       <div>${investigating ? '拖动旋转，滚轮缩放，沿两根导线观察接点。' : '点击开关切换通断，点击电池盒切换节数，点击灯座切换接点故障。'}</div>
     </div>`;
@@ -1488,7 +1486,8 @@ function syncNewSceneControls(s) {
       if (s.faultType === 'jerky_pull' && s.canRecord) hint += ' · 本次峰值 ' + s.peakReading.toFixed(2) + ' N';
     }
   }
-  els.stageHud.innerHTML = `<div class="hud-box"><strong>${title}</strong><div class="hud-metric">${metric}</div><div>${hint}</div></div>`;
+  const comparingForces = s.mode === 'inclined_plane' && (s.running || s.canRecord);
+  els.stageHud.innerHTML = `<div class="hud-box"><strong>${title}</strong><div class="hud-metric">${metric}</div><div class="${comparingForces ? '' : 'hud-instruction'}">${hint}</div></div>`;
 }
 
 function showSandboxBlueprint(lesson, message = '') {
@@ -2190,6 +2189,37 @@ function downloadLessonMarkdown() {
 }
 
 // ==================== 事件绑定与初始化 ====================
+const inquiryModeButtons = [...inquiryUi.modes.querySelectorAll('[data-inquiry-mode]')];
+const prepModeLabels = inquiryModeButtons.map((button) => button.textContent);
+
+function setWhiteboardMode(active) {
+  els.appShell.classList.toggle('whiteboard-mode', active);
+  els.whiteboardBtn.textContent = active ? '📝 返回课前备课' : '🖥️ 切换课中白板';
+  els.whiteboardBtn.setAttribute('aria-pressed', String(active));
+  els.resetCameraBtn.textContent = active ? '🎯 重置' : '🎯 重置视角';
+  inquiryModeButtons.forEach((button, index) => {
+    button.textContent = active ? button.dataset.whiteboardLabel : prepModeLabels[index];
+  });
+
+  if (active) {
+    const stageButtons = els.stageWhiteboardBtn.parentElement;
+    stageButtons.before(inquiryUi.modes);
+    stageButtons.append(els.whiteboardBtn);
+    if (appState.step !== 3) goToStep(3);
+    window.scrollTo(0, 0);
+  } else {
+    els.exportMdBtn.before(els.whiteboardBtn);
+    inquiryUi.notice.before(inquiryUi.modes);
+  }
+  syncFaultCameraButton();
+  window.dispatchEvent(new Event('resize'));
+  (active ? els.whiteboardBtn : els.stageWhiteboardBtn).focus({ preventScroll: true });
+}
+
+function toggleWhiteboardMode() {
+  setWhiteboardMode(!els.appShell.classList.contains('whiteboard-mode'));
+}
+
 function bindEvents() {
   els.stepBtns.forEach((btn) => {
     btn.addEventListener('click', () => goToStep(Number(btn.dataset.stepBtn)));
@@ -2209,19 +2239,8 @@ function bindEvents() {
     addAgentTrace('模式切换', appState.liveMode ? '已切换至实时大模型模式' : '已切换至演示兜底模式', 'info');
   });
 
-  els.whiteboardBtn.addEventListener('click', async () => {
-    const active = els.appShell.classList.toggle('whiteboard-mode');
-    els.whiteboardBtn.textContent = active ? '🖥️ 退出白板' : '🖥️ 白板全屏';
-    try {
-      if (active && !document.fullscreenElement && document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
-      } else if (!active && document.fullscreenElement && document.exitFullscreen) {
-        await document.exitFullscreen();
-      }
-    } catch {
-      // 无用户全屏权限时仅使用页面级大屏适配模式
-    }
-  });
+  els.whiteboardBtn.addEventListener('click', toggleWhiteboardMode);
+  els.stageWhiteboardBtn.addEventListener('click', toggleWhiteboardMode);
 
   els.exportMdBtn.addEventListener('click', downloadLessonMarkdown);
 
@@ -2304,6 +2323,13 @@ function bindEvents() {
   });
 
   els.generateDirectionsBtn.addEventListener('click', generateDirectionsAndGoStep2);
+  els.directWhiteboardBtn.addEventListener('click', () => {
+    if (appState.directionLesson === getCurrentContext().lesson) {
+      const directions = appState.directions;
+      appState.selectedDirectionId = (directions.find((dir) => dir.recommended) || directions[0]).id;
+    }
+    setWhiteboardMode(true);
+  });
 
   // 步骤二交互
   els.regenDirectionsBtn.addEventListener('click', generateDirectionsAndGoStep2);
@@ -2331,8 +2357,9 @@ function bindEvents() {
   inquiryUi.panel.addEventListener('click', (event) => {
     const data = event.target.closest('button')?.dataset;
     if (!data) return;
-    if (data.inquiryFault) runFaultTrial(data.inquiryFault);
-    else if (data.inquiryGuess !== undefined) submitMysteryGuess(Number(data.inquiryGuess));
+    if (data.inquiryFault) {
+      if (runFaultTrial(data.inquiryFault) && els.appShell.classList.contains('whiteboard-mode')) window.scrollTo(0, 0);
+    } else if (data.inquiryGuess !== undefined) submitMysteryGuess(Number(data.inquiryGuess));
     else if (data.inquiryAction) handleInquiryAction(data.inquiryAction);
   });
   inquiryUi.camera.addEventListener('click', () => {
