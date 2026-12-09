@@ -3,6 +3,7 @@ import {
   createRendererAndControls,
   setupStudioLighting,
   createEarthSurfaceTexture,
+  createPrincipleLayer,
   createMantleTexture,
   bindScenePicking,
   disposeSceneResources
@@ -52,7 +53,7 @@ export const EARTH_LAYERS_INFO = {
 };
 
 export function createScene(container, callbacks = {}) {
-  const { scene, camera, renderer, controls, resetCamera, destroyResize } = createRendererAndControls(
+  const { scene, camera, renderer, controls, resetCamera, focusCamera, destroyResize } = createRendererAndControls(
     container,
     {
       cameraPos: [-2.3, 1.8, 7.4],
@@ -102,7 +103,7 @@ export function createScene(container, callbacks = {}) {
 
   const RADII = {
     crust: 2.45,
-    mantle: 2.34,
+    mantle: 2.4435,
     outer_core: 1.32,
     inner_core: 0.68
   };
@@ -183,6 +184,12 @@ export function createScene(container, callbacks = {}) {
   const capMoving = buildCapFace();
   capMoving.group.rotation.y = Math.PI;
   earthGroup.add(capFixed.group, capMoving.group);
+  const principle = callbacks.anatomy ? createPrincipleLayer(capMoving.group, [
+    ['地壳', [2.42, 0.37, 0.01], [2.91, 0.96, 0.05], 0.68],
+    ['地幔', [1.65, 0.65, 0.01], [1.93, 1.48, 0.05], 0.68],
+    ['外核', [0.9, 0.35, 0.01], [1.04, 1.25, 0.05], 0.68],
+    ['内核', [0.3, 0.1, 0.01], [0.18, 0.85, 0.05], 0.68]
+  ]) : null;
 
   // 微弱大气光晕圈
   const atmo = new THREE.Mesh(
@@ -323,6 +330,11 @@ export function createScene(container, callbacks = {}) {
     getState,
     applyControl,
     recordCurrent,
+    setAnatomyVisible(visible) {
+      if (principle) principle.visible = visible;
+    },
+    focusAnatomy: () => focusCamera([-1.32, 0.95, 6.35], [0.65, 0.15, 0]),
+    focusChallenge: () => focusCamera([1.15, 1.15, 3.65], [1.65, 0.3, 0]),
     resetCamera,
     dispose() {
       disposed = true;

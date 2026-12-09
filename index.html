@@ -10,12 +10,22 @@
   {
     "imports": {
       "three": "./vendor/three-r160/three.module.min.js",
-      "three/addons/controls/OrbitControls.js": "./vendor/three-r160/OrbitControls.js"
+      "three/addons/controls/OrbitControls.js": "./vendor/three-r160/OrbitControls.js",
+      "./data/agent_planner.js": "./data/agent_planner.js?v=abc-templates",
+      "./data/fault_inquiry.js": "./data/fault_inquiry.js?v=abc-templates",
+      "./data/sandbox_presets.js": "./data/sandbox_presets.js?v=abc-templates",
+      "./data/textbook_2022.js": "./data/textbook_2022.js?v=abc-templates",
+      "./scenes/circuit.js": "./scenes/circuit.js?v=abc-templates",
+      "./scenes/earth.js": "./scenes/earth.js?v=abc-templates",
+      "./scenes/mechanics.js": "./scenes/mechanics.js?v=abc-templates",
+      "./scenes/optics.js": "./scenes/optics.js?v=abc-templates",
+      "./scenes/pendulum.js": "./scenes/pendulum.js?v=abc-templates",
+      "./scenes/scene_utils.js": "./scenes/scene_utils.js?v=abc-templates"
     }
   }
   </script>
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=abc-templates" />
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -235,6 +245,7 @@
                 <span id="stageDirectionTitle" class="stage-dir-name">方向 A：单摆等时性与摆长控制变量实测台</span>
               </div>
               <div class="stage-top-btns">
+                <button type="button" id="anatomyToggleBtn" class="btn small secondary hidden" aria-pressed="false">🧩 原理标注</button>
                 <button type="button" id="faultCameraBtn" class="btn small secondary hidden" aria-pressed="false">🎥 聚焦错误特写</button>
                 <button type="button" id="resetCameraBtn" class="btn small secondary" aria-label="重置视角">🎯 重置视角</button>
                 <button type="button" id="backToStep2Btn" class="btn small secondary">🧭 换方向</button>
@@ -490,6 +501,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=abc-templates"></script>
 </body>
 </html>

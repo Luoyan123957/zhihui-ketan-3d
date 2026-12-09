@@ -9,6 +9,7 @@ import {
   createBoardPlaqueTexture,
   createGlowTexture,
   createFaultVisuals,
+  createPrincipleLayer,
   createPulseRing,
   bindScenePicking,
   disposeSceneResources
@@ -34,7 +35,7 @@ export function createScene(container, callbacks = {}) {
   const rig = createRendererAndControls(
     container,
     {
-      cameraPos: [0, 4.6, 5.2],
+      cameraPos: callbacks.mysteryLayout ? [1.85, 5.25, 6.35] : [0, 4.6, 5.2],
       targetPos: [0, 0.35, 0],
       bgColor: 0xeef5fc,
       maxDistance: 13
@@ -214,6 +215,11 @@ export function createScene(container, callbacks = {}) {
   );
   screwCollar.position.y = 0.28;
   bulbGroup.add(screwCollar);
+  const bottomContact = new THREE.Mesh(new THREE.SphereGeometry(0.095, 18, 12),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.27 }));
+  bottomContact.scale.y = 0.36;
+  bottomContact.position.y = 0.17;
+  bulbGroup.add(bottomContact);
 
   const filamentMat = new THREE.MeshStandardMaterial({
     color: 0x64748b,
@@ -379,6 +385,15 @@ export function createScene(container, callbacks = {}) {
   ], true);
 
   const particleCount = 26;
+  const principle = callbacks.anatomy ? createPrincipleLayer(bulbGroup, [
+    ['钨丝发光点', [0, 0.72, 0.03], [-0.65, 1.11, 0.02], 0.95],
+    ['侧壁金属点', [-0.36, 0.19, 0.27], [-0.82, 0.53, 0.28], 0.95],
+    ['底端锡点', [0, 0.17, 0], [0.68, 0.22, 0.58], 0.9]
+  ]) : null;
+  const pathLine = principle ? createPrincipleLayer(scene, [], [
+    loopCurve.getPoints(80).map((point) => [point.x, point.y + 0.035, point.z])
+  ]) : null;
+
   const electronGroup = new THREE.Group();
   scene.add(electronGroup);
   const electronMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
@@ -396,6 +411,7 @@ export function createScene(container, callbacks = {}) {
   }
 
   function syncCircuitState() {
+    if (pathLine) pathLine.visible = principle.visible && isLampLit();
     const testing = state.mode === 'test';
     testSlot.visible = testReturnLeft.mesh.visible = testReturnRight.mesh.visible = testing;
     wireGreen.mesh.visible = !testing;
@@ -432,11 +448,12 @@ export function createScene(container, callbacks = {}) {
     const isLit = isLampLit() && !repair;
     const brightness = isLit ? (state.batteries === 2 ? 1.0 : 0.56) : 0;
 
-    filamentMat.emissiveIntensity = brightness * 4.5;
+    const closeStudy = Boolean(principle?.visible);
+    filamentMat.emissiveIntensity = brightness * (closeStudy ? 1.85 : 4.5);
     filamentMat.color.setHex(isLit ? 0xfef08a : 0x64748b);
-    bulbLight.intensity = brightness * 4.6;
-    glowSpriteMat.opacity = brightness * 0.85;
-    glowSprite.scale.setScalar(1.3 + brightness * 1.1);
+    bulbLight.intensity = brightness * (closeStudy ? 1.4 : 4.6);
+    glowSpriteMat.opacity = brightness * (closeStudy ? 0.16 : 0.85);
+    glowSprite.scale.setScalar(closeStudy ? 0.78 : 1.3 + brightness * 1.1);
 
   }
 
@@ -625,6 +642,16 @@ export function createScene(container, callbacks = {}) {
     getState,
     applyControl,
     recordCurrent,
+    setAnatomyVisible(visible) {
+      if (!principle) return;
+      principle.visible = visible;
+      pathLine.visible = visible && isLampLit();
+      socketBase.material.transparent = visible;
+      socketBase.material.opacity = visible ? 0.27 : 1;
+      socketBase.material.depthWrite = !visible;
+      updateLamp();
+    },
+    focusAnatomy: () => rig.focusCamera([3.28, 1.93, 2.68], [1.31, 0.6, -0.03]),
     resetCamera,
     focusFault,
     dispose() {

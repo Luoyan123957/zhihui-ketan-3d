@@ -9,6 +9,7 @@ import {
   createBadgeSprite,
   createPulseRing,
   createFaultVisuals,
+  createPrincipleLayer,
   bindScenePicking,
   disposeSceneResources
 } from './scene_utils.js';
@@ -38,7 +39,7 @@ export function createScene(container, callbacks = {}) {
   const rig = createRendererAndControls(
     container,
     {
-      cameraPos: [0.3, 2.75, 5.9],
+      cameraPos: callbacks.mysteryLayout ? [-2.05, 3.55, 6.3] : [0.3, 2.75, 5.9],
       targetPos: [0, 1.85, 0],
       bgColor: 0xeef5fc,
       maxDistance: 13
@@ -161,6 +162,14 @@ export function createScene(container, callbacks = {}) {
   bobMesh.castShadow = true;
   pendulumPivot.add(bobMesh);
 
+  const principle = callbacks.anatomy ? createPrincipleLayer(pendulumPivot, [
+    ['悬点（摆长起点）', [0, 0, 0], [0.88, 0.18, 0.15], 1.3]
+  ]) : null;
+  const lengthGuide = principle && createPrincipleLayer(principle, [], [[[0.25, 0, 0.09], [0.25, -1, 0.09]]]);
+  const centerGuide = principle && createPrincipleLayer(principle, [
+    ['摆锤重心（终点）', [0, 0, 0], [0.91, -0.15, 0.17], 1.3]
+  ], [[[0, 0, 0.05], [0.25, 0, 0.09]]]);
+
   const originalHeight = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
     new THREE.Vector3(-0.47, 0, 0.06), new THREE.Vector3(0.83, 0, 0.06)
   ]), new THREE.LineDashedMaterial({ color: 0x8c4d23, dashSize: 0.075, gapSize: 0.045 }));
@@ -229,6 +238,10 @@ export function createScene(container, callbacks = {}) {
     const massSpec = MASS_MAP[state.mass] || MASS_MAP.medium;
 
     setRopeLength(len);
+    if (principle) {
+      lengthGuide.scale.y = len;
+      centerGuide.position.y = -len;
+    }
 
     bobMesh.scale.setScalar(massSpec.radius);
     bobMat.color.setHex(massSpec.color);
@@ -420,6 +433,11 @@ export function createScene(container, callbacks = {}) {
     applyControl,
     start15sTimer,
     recordCurrent,
+    setAnatomyVisible(visible) {
+      if (principle) principle.visible = visible;
+    },
+    focusAnatomy: () => rig.focusCamera([0.1, 2.97, 4.35], [0.55, 2.58, 0]),
+    focusChallenge: () => rig.focusCamera([-2.15, 2.9, 4.8], [0, 1.95, 0]),
     resetCamera,
     focusFault,
     dispose() {

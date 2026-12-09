@@ -11,7 +11,7 @@ import {
   getFallbackDirections
 } from './data/textbook_2022.js';
 import {
-  getSolarSandboxHtml,
+  getLocalSolarSandboxHtml,
   injectSandboxErrorBridge,
   extractHtmlFromResponse,
   SANDBOX_SYSTEM_PROMPT,
@@ -63,6 +63,8 @@ const appState = {
   sceneModule: null,
   inquiry: null,
   verifiedTemplateIds: new Set(),
+  solarControls: null,
+  anatomyEnabled: false,
   sandboxSource: 'none',
   sandboxHtml: '',
   sandboxBuildId: '',
@@ -75,6 +77,7 @@ const appState = {
   agentLogs: [],
   playbook: null,
   activeActIndex: -1,
+  agentRun: 0,
   agentRunning: false
 };
 
@@ -252,6 +255,7 @@ function getSelectedDirection() {
 }
 
 function goToStep(stepNum) {
+  if (stepNum === 1) clearAgentRun();
   if (stepNum !== 3 && els.appShell.classList.contains('whiteboard-mode')) setWhiteboardMode(false);
   if (stepNum !== 1) {
     const ctx = getCurrentContext();
@@ -631,6 +635,13 @@ function delayMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function clearAgentRun() {
+  appState.agentRun++;
+  appState.agentRunning = false;
+  els.agentRunPanel?.classList.add('hidden');
+  if (els.runAgentPrepBtn) els.runAgentPrepBtn.disabled = false;
+}
+
 function renderAgentRunSteps(statuses, toolSteps = []) {
   if (!els.agentRunPanel) return;
   els.agentRunPanel.classList.remove('hidden');
@@ -664,6 +675,7 @@ async function runAgentPrepFlow(rawGoal) {
     return;
   }
 
+  const run = ++appState.agentRun;
   appState.agentRunning = true;
   if (els.runAgentPrepBtn) els.runAgentPrepBtn.disabled = true;
 
@@ -676,17 +688,22 @@ async function runAgentPrepFlow(rawGoal) {
     }).then((res) => {
       resolvedPlan = res;
       return res;
-    });
+    }).catch((error) => ({ error }));
 
     renderAgentRunSteps(['running', 'pending', 'pending', 'pending']);
     await delayMs(300);
+    if (run !== appState.agentRun) return;
     renderAgentRunSteps(['done', 'running', 'pending', 'pending'], resolvedPlan?.toolSteps);
     await delayMs(300);
+    if (run !== appState.agentRun) return;
     renderAgentRunSteps(['done', 'done', 'running', 'pending'], resolvedPlan?.toolSteps);
 
     const [plan] = await Promise.all([planPromise, delayMs(300)]);
+    if (run !== appState.agentRun) return;
+    if (plan.error) throw plan.error;
     renderAgentRunSteps(['done', 'done', 'done', 'running'], plan.toolSteps);
     await delayMs(300);
+    if (run !== appState.agentRun) return;
     renderAgentRunSteps(['done', 'done', 'done', 'done'], plan.toolSteps);
 
     appState.conceptFilter = 'all';
@@ -725,11 +742,14 @@ async function runAgentPrepFlow(rawGoal) {
 
     await buildAndEnterLab({ preservePlaybook: true });
   } catch (err) {
+    if (run !== appState.agentRun) return;
     addAgentTrace('智能备课', err?.message || '规划失败', 'error');
     showPageFeedback('智能备课执行失败，请重试。');
   } finally {
-    appState.agentRunning = false;
-    if (els.runAgentPrepBtn) els.runAgentPrepBtn.disabled = false;
+    if (run === appState.agentRun) {
+      appState.agentRunning = false;
+      if (els.runAgentPrepBtn) els.runAgentPrepBtn.disabled = false;
+    }
   }
 }
 
@@ -850,8 +870,9 @@ function renderStep2() {
       </div>
       <div class="dir-category">${escapeHtml(dir.category)}</div>
       <h3>${escapeHtml(dir.title)}</h3>
+      <p class="dir-template-preview">${escapeHtml(dir.templatePreview)}</p>
       <p class="dir-desc">${escapeHtml(dir.description)}</p>
-      <div class="dir-blueprint">${lessonBlueprintHtml(ctx.lesson)}</div>
+      ${dir.engineType === 'ai_sandbox' ? `<div class="dir-blueprint">${lessonBlueprintHtml(ctx.lesson)}</div>` : ''}
       <div class="dir-vars">${varsHtml}</div>
       <div class="dir-align">📌 ${escapeHtml(dir.standardAlignment)}</div>
     </div>`;
@@ -875,6 +896,8 @@ async function buildAndEnterLab(opts = {}) {
   appState.labLesson = ctx.lesson;
   appState.labDirection = dir;
   appState.sandboxSource = 'none';
+  appState.solarControls = null;
+  appState.anatomyEnabled = dir.templateType === 'anatomy';
   appState.sandboxBuildId = '';
   appState.sandboxHtml = '';
   appState.isGeneratingSandbox = false;
@@ -882,6 +905,7 @@ async function buildAndEnterLab(opts = {}) {
   els.blueprintCard.classList.add('hidden');
   els.controlDeck.replaceChildren();
   appState.inquiry = null;
+  disposeActiveScene();
   renderInquiry();
 
   // 先切到 Step 3 视图，确保容器有真实宽高
@@ -889,7 +913,6 @@ async function buildAndEnterLab(opts = {}) {
   els.stepBtns.forEach((btn) => btn.classList.toggle('active', Number(btn.dataset.stepBtn) === 3));
   els.stepViews.forEach((view, idx) => view.classList.toggle('active', idx === 2));
 
-  disposeActiveScene();
   els.stageHud.innerHTML = '';
   els.sandboxStatusOverlay.classList.add('hidden');
   els.stageLessonTitle.textContent = ctx.lesson.title;
@@ -928,7 +951,7 @@ async function buildAndEnterLab(opts = {}) {
     els.threeContainer.classList.add('hidden');
     els.threeContainer.innerHTML = '';
     els.sandboxFrame.classList.remove('hidden');
-    await mountSandboxScene(engine, dir, ctx);
+    await mountSandboxScene(engine, dir, ctx, run);
   }
 
   if (run === appState.labRun) {
@@ -938,8 +961,8 @@ async function buildAndEnterLab(opts = {}) {
 }
 
 async function mountSculptedScene(engine, dir, ctx, run, opts = {}) {
-  const preset = { ...dir.initialPreset };
-  if (!opts?.preservePlaybook) {
+  const { inquiryMode, ...preset } = dir.initialPreset || {};
+  if (!opts?.preservePlaybook && dir.templateType === 'standard') {
     const reqText = appState.customRequirement;
     if (engine === 'pendulum' && /月球/.test(reqText)) preset.gravity = 'moon';
     if (engine === 'circuit' && preset.mode !== 'test' && /短路/.test(reqText)) preset.mode = 'short';
@@ -951,6 +974,8 @@ async function mountSculptedScene(engine, dir, ctx, run, opts = {}) {
 
   appState.sceneModule = sceneModule;
   appState.activeScene = sceneModule.createScene(els.threeContainer, {
+    anatomy: appState.anatomyEnabled,
+    mysteryLayout: inquiryMode === 'mystery',
     canManipulate: () => !isMysteryInspection(),
     onRecordExperiment: appendExperimentRecord,
     onHudUpdate: renderPendulumHud,
@@ -983,6 +1008,10 @@ async function mountSculptedScene(engine, dir, ctx, run, opts = {}) {
     appState.inquiry = { mode: 'standard', caseIndex: 0, solved: false, fixed: false, visit: 0, attempts: 0, trialHistory: new Map(), caseHistory: new Map() };
     syncInquiryAvailability(appState.activeScene.getState());
   }
+  if (inquiryMode === 'mystery') changeInquiryMode('mystery');
+  else if (appState.anatomyEnabled) appState.activeScene.focusAnatomy?.();
+  else if (dir.templateType === 'challenge') appState.activeScene.focusChallenge?.();
+  renderInquiry();
   addAgentTrace('构建就绪', ctx.lesson.title + ' 3D 实验台已就绪', 'ok');
 }
 
@@ -991,6 +1020,7 @@ const inquiryUi = {
   notice: document.getElementById('inquiryNotice'),
   panel: document.getElementById('inquiryPanel'),
   camera: document.getElementById('faultCameraBtn'),
+  anatomy: document.getElementById('anatomyToggleBtn'),
   viewport: els.threeContainer.closest('.stage-viewport'),
   standardChatPlaceholder: els.chatInput.placeholder
 };
@@ -1048,6 +1078,16 @@ function syncFaultCameraButton(state = appState.activeScene?.getState?.()) {
     : els.appShell.classList.contains('whiteboard-mode') ? '🎥 看特写' : '🎥 聚焦错误特写';
 }
 
+function syncAnatomy() {
+  const { activeScene, labDirection, anatomyEnabled, inquiry } = appState;
+  const available = Boolean(activeScene?.setAnatomyVisible && labDirection?.templateType === 'anatomy' &&
+    (!inquiry || inquiry.mode === 'standard') && !inquiry?.repairing);
+  const visible = available && anatomyEnabled;
+  activeScene?.setAnatomyVisible?.(visible);
+  inquiryUi.anatomy.classList.toggle('hidden', !available);
+  inquiryUi.anatomy.setAttribute('aria-pressed', String(visible));
+}
+
 function renderInquiry() {
   const inquiry = appState.inquiry;
   inquiryUi.modes.classList.toggle('hidden', !inquiry?.available);
@@ -1057,6 +1097,12 @@ function renderInquiry() {
   inquiryUi.panel.classList.add('hidden');
   inquiryUi.panel.replaceChildren();
   syncFaultCameraButton();
+  syncAnatomy();
+  const prompt = appState.labDirection?.challengePrompt;
+  if (prompt && (!inquiry || inquiry.mode === 'standard')) {
+    inquiryUi.notice.textContent = prompt;
+    inquiryUi.notice.classList.remove('hidden');
+  }
   const inspecting = isMysteryInspection();
   els.controlDeck.classList.toggle('hidden', inspecting);
   els.quickPromptsBar.classList.toggle('hidden', inspecting);
@@ -1243,25 +1289,34 @@ async function submitMysteryGuess(guess) {
   }
 }
 
-async function compareFaultRepair() {
+async function compareFaultRepair(standardControl) {
   const { inquiry, activeScene: scene, activeEngine: engine } = appState;
-  if (inquiry.repairing || scene.getState().faultType === 'none') return;
+  if (!inquiry?.available || inquiry.repairing || scene.getState().faultType === 'none') return false;
   const visit = inquiry.visit;
   inquiry.repairing = true;
   renderInquiry();
   applyInquiryControl({ revealVisuals: true });
   await scene.focusFault();
-  if (appState.inquiry !== inquiry || inquiry.visit !== visit || appState.activeScene !== scene) return;
-  inquiry.repairing = false;
+  if (appState.inquiry !== inquiry || inquiry.visit !== visit || appState.activeScene !== scene) return false;
   const control = faultRepairCommand(engine);
   if (inquiry.mode === 'mystery') {
     inquiry.fixed = true;
-    inquiry.caseHistory.get(activeMystery().fault).fixed = true;
+    const recap = inquiry.caseHistory.get(activeMystery().fault);
+    if (recap) recap.fixed = true;
   } else {
     Object.assign(control, { start: false, startTimer: false, stopTimer: true });
   }
+  if (standardControl) {
+    const { reset: _reset, ...measuredControl } = standardControl;
+    Object.assign(control, measuredControl);
+  }
   applyInquiryControl({ ...control, revealVisuals: true });
+  inquiry.repairing = false;
+  if (standardControl) {
+    Object.assign(inquiry, { mode: 'standard', standard: null, visit: visit + 1 });
+  }
   renderInquiry();
+  return true;
 }
 
 function handleInquiryAction(action) {
@@ -1724,14 +1779,27 @@ async function loadVerifiedTemplateIntoSandbox(ctx) {
   }
 }
 
-async function mountSandboxScene(engine, dir, ctx) {
+async function mountSandboxScene(engine, dir, ctx, run = appState.labRun) {
   appState.sandboxRepairAttempts = 0;
   if (engine === 'solar_sandbox') {
-    appState.sandboxBuildId = String(++appState.sandboxBuildSequence);
+    const buildId = String(++appState.sandboxBuildSequence);
+    appState.sandboxBuildId = buildId;
     appState.activeScene = { applyControl: applySandboxControl };
-    loadHtmlIntoSandbox(getSolarSandboxHtml(ctx.lesson.id));
     appState.sandboxSource = 'solar';
-    renderSandboxDeck(engine);
+    appState.solarControls = [];
+    els.sandboxStatusOverlay.classList.remove('hidden');
+    els.sandboxStatusText.textContent = '正在加载 3D 天体模型…';
+    try {
+      const html = await getLocalSolarSandboxHtml(ctx.lesson.id, dir.initialPreset, buildId);
+      if (run !== appState.labRun || buildId !== appState.sandboxBuildId) return;
+      loadHtmlIntoSandbox(html);
+      renderSandboxDeck(engine);
+    } catch (error) {
+      if (run !== appState.labRun || buildId !== appState.sandboxBuildId) return;
+      appState.solarControls = null;
+      showSandboxBlueprint(ctx.lesson, error.message);
+      els.sandboxStatusOverlay.classList.add('hidden');
+    }
   } else if (isVerifiedTemplateLesson(ctx.lesson)) {
     await loadVerifiedTemplateIntoSandbox(ctx);
   } else if (appState.liveMode) {
@@ -1846,7 +1914,8 @@ function renderSandboxDeck(engine) {
 }
 
 function applySandboxControl(command) {
-  if (appState.sandboxHtml) {
+  if (appState.solarControls) appState.solarControls.push(command);
+  else if (appState.sandboxHtml) {
     els.sandboxFrame.contentWindow.postMessage({ type: 'SANDBOX_CONTROL', command }, '*');
   }
 }
@@ -1861,6 +1930,19 @@ window.addEventListener('message', async (event) => {
   const buildId = appState.sandboxBuildId;
   let repairedId;
   if (msg.buildId !== buildId) return;
+  if (msg.type === 'SOLAR_READY' && appState.activeEngine === 'solar_sandbox' && appState.solarControls) {
+    const commands = appState.solarControls;
+    appState.solarControls = null;
+    els.sandboxStatusOverlay.classList.add('hidden');
+    commands.forEach(applySandboxControl);
+    return;
+  }
+  if (msg.type === 'SANDBOX_ERROR' && appState.activeEngine === 'solar_sandbox') {
+    appState.solarControls = null;
+    els.sandboxStatusOverlay.classList.add('hidden');
+    showSandboxBlueprint(appState.labLesson, '无法启动 3D 天体模型，请检查浏览器的 WebGL 支持。');
+    return;
+  }
   if (msg.type === 'SANDBOX_READY') {
     addAgentTrace('沙箱校验', '已检测到 3D 画布', 'ok');
     return;
@@ -2486,10 +2568,11 @@ function syncPlaybookUi() {
   });
 }
 
-function playPlaybookAct(actIndex) {
+async function playPlaybookAct(actIndex) {
   const acts = appState.playbook?.acts;
   if (!Array.isArray(acts) || actIndex < 0 || actIndex >= acts.length) return false;
   const act = acts[actIndex];
+  if (appState.inquiry?.repairing) return false;
   appState.activeActIndex = actIndex;
   syncPlaybookUi();
 
@@ -2500,6 +2583,7 @@ function playPlaybookAct(actIndex) {
       (appState.activeEngine === 'optics' || appState.activeEngine === 'mechanics')
       && presetMode
       && state?.mode !== presetMode
+      && !((act.repairDemo || act.inquiryMode === 'standard') && state?.faultType && state.faultType !== 'none')
       && (appState.inquiry.available || act.inquiryMode === 'trial' || act.inquiryMode === 'mystery')
     ) {
       appState.activeScene.applyControl({ mode: presetMode });
@@ -2508,7 +2592,10 @@ function playPlaybookAct(actIndex) {
 
   if (appState.inquiry?.available) {
     const inquiry = appState.inquiry;
-    if (act.inquiryMode === 'standard') {
+    const fault = appState.activeScene.getState().faultType;
+    if ((act.repairDemo || act.inquiryMode === 'standard') && fault && fault !== 'none') {
+      if (!await compareFaultRepair(act.control || {})) return false;
+    } else if (act.inquiryMode === 'standard' || act.repairDemo) {
       if (inquiry.mode !== 'standard') changeInquiryMode('standard');
       applyInquiryControl({ resetFault: true, revealVisuals: false, ...(act.control || {}) });
       if (act.control?.reset && typeof appState.activeScene?.resetCamera === 'function') {
@@ -2938,12 +3025,14 @@ function bindEvents() {
 
   // 步骤一交互
   els.builtInOnly.addEventListener('change', () => {
+    clearAgentRun();
     appState.builtInOnly = els.builtInOnly.checked;
     appState.customLessonEntry = null;
     renderUnitsAndLessons();
   });
 
   els.conceptFilterSelect.addEventListener('change', () => {
+    clearAgentRun();
     appState.conceptFilter = els.conceptFilterSelect.value;
     appState.customLessonEntry = null;
     renderUnitsAndLessons();
@@ -2952,6 +3041,7 @@ function bindEvents() {
   els.volumePills.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-vol-id]');
     if (!btn) return;
+    clearAgentRun();
     appState.customLessonEntry = null;
     appState.conceptFilter = 'all';
     els.conceptFilterSelect.value = 'all';
@@ -2966,6 +3056,7 @@ function bindEvents() {
   els.unitTabs.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-unit-id]');
     if (!btn) return;
+    clearAgentRun();
     appState.customLessonEntry = null;
     appState.unitId = btn.dataset.unitId;
     const vol = getVolumeById(appState.volumeId);
@@ -2977,6 +3068,7 @@ function bindEvents() {
   els.lessonGrid.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-lesson-id]');
     if (!btn) return;
+    clearAgentRun();
     appState.customLessonEntry = null;
     appState.lessonId = btn.dataset.lessonId;
     const loc = getLessonLocationById(appState.lessonId);
@@ -3009,6 +3101,7 @@ function bindEvents() {
   els.applyCustomTopicBtn.addEventListener('click', () => {
     const topic = els.customTopicInput.value.trim();
     if (!topic) return;
+    clearAgentRun();
     appState.customLessonEntry = createCustomLesson(
       topic,
       Number(els.customConceptSelect.value),
@@ -3064,6 +3157,10 @@ function bindEvents() {
     if (inquiry.closeup) activeScene.resetCamera();
     else if (inquiry.mode === 'mystery' && !inquiry.fixed) applyInquiryControl({ revealVisuals: true });
     else activeScene.focusFault();
+  });
+  inquiryUi.anatomy.addEventListener('click', () => {
+    appState.anatomyEnabled = !appState.anatomyEnabled;
+    syncAnatomy();
   });
   els.resetCameraBtn.addEventListener('click', () => {
     if (appState.activeScene && typeof appState.activeScene.resetCamera === 'function') {

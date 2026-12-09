@@ -997,6 +997,12 @@ button, input, select, textarea {
   line-height: 1.35;
 }
 
+.dir-template-preview {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+  color: #155e75;
+}
+
 .dir-category {
   font-size: 12px;
   font-weight: 700;
