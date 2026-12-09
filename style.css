@@ -385,7 +385,8 @@ button, input, select, textarea {
   width: min(100%, 1580px);
   height: 100dvh;
   margin-inline: auto;
-  padding: 22px var(--gallery-padding) 116px;
+  position: relative;
+  padding: 22px var(--gallery-padding) 0;
   display: flex;
   flex-direction: column;
 }
@@ -394,10 +395,21 @@ button, input, select, textarea {
   flex: 1;
   min-height: 0;
   margin-inline: calc(-1 * var(--gallery-padding));
-  padding: 4px var(--gallery-padding) 18px;
+  padding: 4px var(--gallery-padding) 148px;
+  scroll-padding-bottom: 96px;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: #d6dde5 transparent;
+}
+
+.template-gallery::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  height: 104px;
+  background: linear-gradient(transparent, rgba(255, 255, 255, 0.52) 76%, #fff);
+  pointer-events: none;
 }
 
 .template-gallery h2 {
@@ -491,7 +503,7 @@ button, input, select, textarea {
 
 .cover-open:focus-visible { outline-offset: -4px; }
 
-.cover-badge, .cover-acts, .cover-switch {
+.cover-badge, .cover-switch {
   position: absolute;
   top: 10px;
   padding: 5px 9px;
@@ -507,14 +519,7 @@ button, input, select, textarea {
   background: rgba(15, 23, 42, 0.66);
 }
 
-.cover-acts {
-  right: 8px;
-  color: #eef2f7;
-  font-weight: 650;
-  text-shadow: 0 1px 4px #0f172a, 0 0 10px #0f172a;
-}
-
-.cover-badge, .cover-acts { pointer-events: none; }
+.cover-badge { pointer-events: none; }
 
 .cover-switch {
   right: 8px;
@@ -557,8 +562,6 @@ button, input, select, textarea {
   transform: none;
   pointer-events: auto;
 }
-
-.template-card:is(:hover, :focus-within) .cover-acts { opacity: 0; }
 
 .template-card h3 {
   margin: 11px 0 4px;
@@ -644,21 +647,16 @@ button, input, select, textarea {
 }
 
 .agent-demo-chips {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 5px;
-}
-
-.agent-extra-chips {
-  display: flex;
+  display: none;
   flex-wrap: wrap;
   justify-content: center;
   gap: 5px;
 }
 
-.agent-floating:not(:focus-within) .agent-extra-chips,
-.agent-floating:has(#agentRunPanel:not(.hidden)) .agent-demo-chips { display: none; }
+#agentFloatingBar:focus-within:not(:has(#agentRunPanel:not(.hidden))) .agent-demo-chips {
+  display: flex;
+  animation: apple-rise 220ms var(--ease-apple) both;
+}
 
 .agent-demo-chip {
   border: 1px solid var(--border);
@@ -785,6 +783,7 @@ button, input, select, textarea {
 }
 
 .step1-layout {
+  padding-bottom: 148px;
   max-width: 1280px;
   margin: 0 auto;
   width: 100%;
@@ -2859,7 +2858,7 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 }
 
 @media (max-width: 640px) {
-  .template-gallery { --gallery-padding: 14px; padding-block: 22px 106px; }
+  .template-gallery { --gallery-padding: 14px; }
   .template-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .template-filters { gap: 3px; margin-bottom: 14px; }
   .template-filters button { padding: 5px 7px; font-size: 12px; }
@@ -2870,7 +2869,6 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 
 @media (hover: none) {
   .template-card :is(.cover-actions, .cover-switch) { opacity: 1; transform: none; pointer-events: auto; }
-  .template-card .cover-acts { opacity: 0; }
 }
 
 @media (max-width: 1120px) {

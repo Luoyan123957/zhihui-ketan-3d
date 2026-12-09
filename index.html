@@ -25,7 +25,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=atom-loader" />
+  <link rel="stylesheet" href="./style.css?v=gallery-12" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -99,22 +99,6 @@
           </div>
           <div class="template-gallery-scroll" role="region" aria-label="实验模板" tabindex="0">
             <div id="templateGrid" class="template-grid"></div>
-          </div>
-          <div id="agentFloatingBar" class="agent-floating">
-            <div class="agent-demo-chips" role="group" aria-label="示范备课场景">
-              <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">试试：摆的快慢 · 半摆当一摆 ↗</button>
-              <div class="agent-extra-chips">
-                <button type="button" class="agent-demo-chip" data-agent-demo="circuit">简易电路 · 电池反接</button>
-                <button type="button" class="agent-demo-chip" data-agent-demo="optics">光的反射 · 镜面偏斜</button>
-                <button type="button" class="agent-demo-chip" data-agent-demo="mechanics">斜面 · 测力计归零</button>
-              </div>
-            </div>
-            <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
-            <div class="agent-input-bar">
-              <label for="agentGoalInput" class="agent-composer-label">✨ AI 备课</label>
-              <input id="agentGoalInput" type="text" placeholder="一句话生成 3D 实验与错因剧本，如：备一节五上《摆的快慢》，重点突破半摆当一摆…" aria-label="输入备课需求" />
-              <button type="button" id="runAgentPrepBtn" class="btn primary" aria-label="发送备课需求" title="发送备课需求">↑</button>
-            </div>
           </div>
         </section>
 
@@ -210,6 +194,20 @@
             <button type="button" id="directWhiteboardBtn" class="btn secondary large full-width hidden">🖥️ 直接进课中白板</button>
             <button type="button" id="lessonEmbedBtn" class="btn secondary full-width hidden" aria-haspopup="dialog">📊 插入到 PPT</button>
           </aside>
+        </div>
+        <div id="agentFloatingBar" class="agent-floating">
+          <div class="agent-demo-chips" role="group" aria-label="示范备课场景">
+            <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">试试：摆的快慢 · 半摆当一摆 ↗</button>
+            <button type="button" class="agent-demo-chip" data-agent-demo="circuit">简易电路 · 电池反接</button>
+            <button type="button" class="agent-demo-chip" data-agent-demo="optics">光的反射 · 镜面偏斜</button>
+            <button type="button" class="agent-demo-chip" data-agent-demo="mechanics">斜面 · 测力计归零</button>
+          </div>
+          <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
+          <div class="agent-input-bar">
+            <label for="agentGoalInput" class="agent-composer-label">✨ AI 备课</label>
+            <input id="agentGoalInput" type="text" placeholder="一句话生成 3D 实验与错因剧本，如：备一节五上《摆的快慢》，重点突破半摆当一摆…" aria-label="输入备课需求" />
+            <button type="button" id="runAgentPrepBtn" class="btn primary" aria-label="发送备课需求" title="发送备课需求">↑</button>
+          </div>
         </div>
       </section>
 
@@ -509,6 +507,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=atom-loader"></script>
+  <script type="module" src="./app.js?v=gallery-12"></script>
 </body>
 </html>

@@ -21,7 +21,7 @@ import {
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS } from './data/agent_planner.js';
-import { FEATURED_TEMPLATES } from './data/template_covers.js';
+import { FEATURED_TEMPLATES } from './data/template_covers.js?v=gallery-12';
 
 const SCENE_LOADERS = {
   pendulum: () => import('./scenes/pendulum.js'),
@@ -260,15 +260,13 @@ function renderTemplateGallery() {
   if (templateGrid.childElementCount) return;
   templateGrid.innerHTML = FEATURED_TEMPLATES.map((template, index) => {
     const { lesson, volume } = getLessonLocationById(template.id);
-    const title = escapeHtml(lesson.title);
     const { id, category, flagship, badge, detail } = template;
-    const acts = getDefaultPlaybookForLesson(lesson).acts.length;
+    const title = escapeHtml(template.title || lesson.title);
     return `<article class="template-card" data-template-id="${id}" data-category="${category}" data-flagship="${Boolean(flagship)}">
       <div class="template-cover">
-        <img src="./assets/covers/${id}.webp" alt="" width="1280" height="720" ${index > 2 ? 'loading="lazy"' : ''} decoding="async">
+        <img src="./assets/covers/${id}.webp?v=gallery-12" alt="" width="1280" height="720" ${index > 2 ? 'loading="lazy"' : ''} decoding="async">
         <button type="button" class="cover-open" data-template-action="prep" aria-label="备课 · ${title}"></button>
         <span class="cover-badge">${badge}</span>
-        <span class="cover-acts">${acts} 幕剧本</span>
         <button type="button" class="cover-switch" data-template-action="directions" aria-label="换模板 · ${title}">换模板 ↗</button>
         <div class="cover-actions">
           <button type="button" data-template-action="prep">📝 课前备课</button>
@@ -3360,7 +3358,8 @@ function bindWorkbench() {
     const nav = event.target.closest('[data-home-view]');
     const start = event.target.closest('#newAgentPrepBtn');
     if (!nav && !start) return;
-    openHomeView(nav?.dataset.homeView || 'gallery');
+    if (nav) openHomeView(nav.dataset.homeView);
+    else if (appState.step !== 1) goToStep(1);
     sidebar.classList.remove('rail-open');
     syncRailToggle();
     if (start) els.agentGoalInput.focus({ preventScroll: true });

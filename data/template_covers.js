@@ -8,5 +8,7 @@ export const FEATURED_TEMPLATES = [
   { id: '4a-u3-l1', category: 'forces', badge: '⚡ 精雕 3D', detail: '拉力、摩擦与运动快慢' },
   { id: '6a-u3-l3', category: 'forces', badge: '⚡ 精雕 3D', detail: '支点与省力费力平衡' },
   { id: '5a-u2-l2', category: 'space', badge: '🌍 3D 剖切', detail: '0°–180° 四圈层立体剖面' },
-  { id: '6b-u3-l1', category: 'space', badge: '🪐 3D 宇宙', detail: '八大行星轨道与公转' }
+  { id: '6b-u3-l1', category: 'space', badge: '🪐 3D 宇宙', detail: '八大行星轨道与公转' },
+  { id: '3b-u3-l1', title: '影子的秘密', category: 'light', badge: '🔦 光学', detail: '调节太阳方位，观察影长' },
+  { id: '6b-u3-l3', category: 'space', badge: '🌍 地球与宇宙', detail: '日地月对齐与月球影区' }
 ];
