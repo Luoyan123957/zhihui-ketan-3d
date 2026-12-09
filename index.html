@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>智绘科探 3D · 3D 科学实验与双向错因探究智能体</title>
+  <title>小科智教 · 小学科学 3D 实验智能体</title>
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <script type="importmap">
   {
     "imports": {
@@ -12,7 +14,7 @@
     }
   }
   </script>
-  <link rel="icon" href="data:," />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -20,10 +22,16 @@
     <!-- 顶部向导与全局工具栏 -->
     <header class="topbar">
       <div class="brand">
-        <div class="brand-logo" aria-hidden="true">3D</div>
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3 4.5 7.3v9.4L12 21l7.5-4.3V7.3L12 3Z" />
+            <path d="M4.5 7.3 12 11.6l7.5-4.3" />
+            <path d="M12 11.6V21" />
+          </svg>
+        </div>
         <div class="brand-text">
-          <h1>智绘科探 3D</h1>
-          <p>小学科学 3D 备课与白板实验台</p>
+          <h1>小科智教</h1>
+          <p>小学科学 3D 实验智能体</p>
         </div>
       </div>
 
@@ -57,21 +65,46 @@
 
     <!-- 主体视图区 -->
     <main class="main-stage">
-      <!-- ================= 步骤一：电子教材级联选课页 ================= -->
+      <!-- ================= 步骤一：Agent-First 备课工作台与级联选课 ================= -->
       <section id="stepView1" class="step-view active">
+        <!-- Layer 1: 一句话智能体备课 Hero -->
+        <section id="agentHero" class="agent-hero card">
+          <span class="hero-eyebrow">✨ AI 智能备课工作台</span>
+          <h2>一句话，生成可上课的 3D 实验与错因剧本</h2>
+          <div class="agent-input-bar">
+            <input id="agentGoalInput" type="text" placeholder="例如：给五年级备一节《摆的快慢》，重点突破“半摆当一摆”计数错误，生成 4 幕课堂白板剧本" aria-label="输入备课需求" />
+            <button type="button" id="runAgentPrepBtn" class="btn primary">✨ 智能体一键备课</button>
+          </div>
+          <div class="agent-demo-chips" role="group" aria-label="示范备课场景">
+            <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">⏱️ 五上《摆的快慢》· 突破“半摆当一摆”计数误区</button>
+            <button type="button" class="agent-demo-chip" data-agent-demo="circuit">💡 四下《简易电路》· 演练电池反接与短路警报</button>
+            <button type="button" class="agent-demo-chip" data-agent-demo="optics">🔦 五上《光的反射》· 镜面偏斜特写纠偏</button>
+            <button type="button" class="agent-demo-chip" data-agent-demo="mechanics">⚖️ 六上《斜面》· 排查测力计未归零与拉动不匀速</button>
+          </div>
+          <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
+        </section>
+
+        <!-- Layer 2: 核心能力一览 -->
+        <section class="core-features-strip" aria-label="核心能力一览">
+          <article class="feature-card">
+            <h3>🔍 双向错因探究</h3>
+            <p>正向模拟做错，逆向特写破案</p>
+          </article>
+          <article class="feature-card">
+            <h3>🎬 智能体课堂剧本</h3>
+            <p>一键编排教案与 4 幕 3D 演练</p>
+          </article>
+          <article class="feature-card">
+            <h3>📊 白板与 PPT 直出</h3>
+            <p>16:9 纯净白板，导出单页互动 PPT</p>
+          </article>
+        </section>
+
+        <!-- Layer 3: 按教材年级浏览选课 -->
         <div class="step1-layout">
           <div class="cascade-panel card">
             <div class="panel-head">
-              <h2>小学科学实验选课</h2>
-            </div>
-            <p class="lesson-flow"><span>① 课前熟读教案与错因预演</span><span>② 一键切课中白板 / 导出互动 PPT</span><span>③ 3D 特写对比破案</span></p>
-            <div class="quick-demo-chips" role="group" aria-label="常用实验课">
-              <button type="button" class="quick-chip featured" data-quick-lesson="5a-u3-l3">🔍 摆的快慢</button>
-              <button type="button" class="quick-chip featured" data-quick-lesson="4b-u2-l2">🔍 简易电路</button>
-              <button type="button" class="quick-chip featured" data-quick-lesson="5a-u1-l3">🔍 光的反射</button>
-              <button type="button" class="quick-chip featured" data-quick-lesson="6a-u3-l2">🔍 斜面</button>
-              <button type="button" class="quick-chip" data-quick-lesson="5a-u2-l2">🌍 地球的结构</button>
-              <button type="button" class="quick-chip" data-quick-lesson="6b-u3-l1">🪐 太阳系大家庭</button>
+              <h2>按教材年级浏览选课</h2>
             </div>
 
             <!-- 1. 教材版本 + 核心概念过滤 -->
@@ -258,8 +291,21 @@
                   </table>
                 </div>
               </section>
+              <section id="boardPlaybookCue" class="board-playbook-cue hidden" aria-labelledby="boardPlaybookCueTitle">
+                <header>
+                  <h3 id="boardPlaybookCueTitle">🎬 课堂剧本</h3>
+                  <button type="button" id="boardPlaybookCloseBtn" class="btn secondary small">收起</button>
+                </header>
+                <div id="boardPlaybookCueBody" class="board-playbook-cue-body"></div>
+                <div id="boardPlaybookActPills" class="board-playbook-act-pills" role="group" aria-label="选择幕次"></div>
+              </section>
               <div class="whiteboard-dock-actions">
                 <button type="button" id="boardComparisonBtn" class="btn secondary" aria-expanded="false" aria-controls="boardComparison" aria-live="polite">📊 实测对比 (0)</button>
+                <div id="boardPlaybookNav" class="board-playbook-nav hidden" role="group" aria-label="课堂剧本翻幕">
+                  <button type="button" id="boardPlaybookPrevBtn" class="btn secondary" aria-label="上一幕">◀</button>
+                  <button type="button" id="boardPlaybookCueBtn" class="btn secondary" aria-expanded="false" aria-controls="boardPlaybookCue">🎬 1/4 幕</button>
+                  <button type="button" id="boardPlaybookNextBtn" class="btn secondary" aria-label="下一幕">▶</button>
+                </div>
                 <button type="button" id="toggleDockBtn" class="btn secondary" aria-expanded="true" aria-controls="whiteboardControls">🎛️ 收起面板</button>
               </div>
               <div id="whiteboardControls" role="group" aria-label="白板实验操控"></div>

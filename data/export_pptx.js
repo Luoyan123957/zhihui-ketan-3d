@@ -106,24 +106,25 @@ function buildSlide({ title, meta, modeLabel }, width, height) {
     <p:spPr>${box(x + Math.round((w - imageW) / 2), y + Math.round((h - imageH) / 2), imageW, imageH)}
     <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
   return `<p:sld ${namespaces}><p:cSld>
-    <p:bg><p:bgPr>${solid('F4F8FC')}<a:effectLst/></p:bgPr></p:bg><p:spTree>${rootGroup}
+    <p:bg><p:bgPr>${solid('F8FAFC')}<a:effectLst/></p:bgPr></p:bg><p:spTree>${rootGroup}
     ${shape({ id: 2, name: '课名', bounds: [320000, 190000, 9320000, 490000], text: `${title} · 3D 互动实验`, size: titleSize, color: '142844', bold: true })}
     ${shape({ id: 3, name: '年级和单元', bounds: [324000, 720000, 9200000, 250000], text: meta, size: 1450, color: '435D78' })}
-    ${shape({ id: 4, name: '探究模式', bounds: [9880000, 305000, 2040000, 450000], text: modeLabel, size: 1650, color: '174681', background: 'DBEBFF', align: 'ctr', bold: true })}
+    ${shape({ id: 4, name: '探究模式', bounds: [9880000, 305000, 2040000, 450000], text: modeLabel, size: 1650, color: '1D4ED8', background: 'EFF6FF', align: 'ctr', bold: true })}
     ${shape({ id: 5, name: '实验画面背景', bounds: imageArea, background: 'E8F0F8', link: true })}
     ${picture}
-    ${shape({ id: 7, name: '打开互动白板', bounds: [1736000, 6100000, 8720000, 513000], text: '▶ 放映时点击此处或上方 3D 画面，直达 16:9 互动白板', size: 1860, color: 'FFFFFF', background: '1858BB', align: 'ctr', bold: true, link: true })}
+    ${shape({ id: 7, name: '打开互动白板', bounds: [1736000, 6100000, 8720000, 513000], text: '▶ 放映时点击此处或上方 3D 画面，直达 16:9 互动白板', size: 1860, color: 'FFFFFF', background: '2563EB', align: 'ctr', bold: true, link: true })}
+    ${shape({ id: 8, name: '品牌标识', bounds: [10620000, 6160000, 1300000, 400000], text: '小科智教', size: 1350, color: '2563EB', align: 'r', bold: true })}
     </p:spTree></p:cSld>${colorMapOverride}</p:sld>`;
 }
 
 const themeColors = {
-  dk1: '142844', lt1: 'FFFFFF', dk2: '435D78', lt2: 'F4F8FC',
-  accent1: '1858BB', accent2: '097C78', accent3: 'D28621', accent4: '7858B4', accent5: '0785A1', accent6: 'D54E5E',
-  hlink: '1858BB', folHlink: '7858B4'
+  dk1: '142844', lt1: 'FFFFFF', dk2: '435D78', lt2: 'F8FAFC',
+  accent1: '2563EB', accent2: '097C78', accent3: 'D28621', accent4: '7858B4', accent5: '0785A1', accent6: 'D54E5E',
+  hlink: '2563EB', folHlink: '7858B4'
 };
 const themeFill = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
 const themeFont = `<a:latin typeface="${font}"/><a:ea typeface="${font}"/><a:cs typeface=""/>`;
-const theme = `<a:theme xmlns:a="${A}" name="智绘科探 3D"><a:themeElements>
+const theme = `<a:theme xmlns:a="${A}" name="小科智教"><a:themeElements>
   <a:clrScheme name="科学课堂">${Object.entries(themeColors).map(([name, color]) => `<a:${name}><a:srgbClr val="${color}"/></a:${name}>`).join('')}</a:clrScheme>
   <a:fontScheme name="课堂字体"><a:majorFont>${themeFont}</a:majorFont><a:minorFont>${themeFont}</a:minorFont></a:fontScheme>
   <a:fmtScheme name="课堂样式"><a:fillStyleLst>${themeFill.repeat(3)}</a:fillStyleLst>

@@ -7,6 +7,7 @@ export function buildLessonMarkdown({
   gradeBand,
   direction,
   customNote,
+  playbook = null,
   records = [],
   inquiryTrials = [],
   inquiryCases = [],
@@ -17,7 +18,7 @@ export function buildLessonMarkdown({
   const now = new Date().toLocaleString('zh-CN', { hour12: false });
   const lines = [];
 
-  lines.push(`# 智绘科探 3D · 小学科学教案与课堂实验记录`);
+  lines.push(`# 小科智教 · 小学科学教案与课堂实验记录`);
   lines.push('');
   lines.push(`> 导出时间：${now} | 依据：《义务教育科学课程标准（2022年版）》`);
   lines.push('');
@@ -46,6 +47,19 @@ export function buildLessonMarkdown({
     lines.push(`- **教师补充个性化要求**：${customNote}`);
   }
   lines.push('');
+
+  if (playbook && Array.isArray(playbook.acts) && playbook.acts.length > 0) {
+    lines.push('## 智能体课堂 3D 演练剧本');
+    if (playbook.goalSummary) {
+      lines.push(`- **剧本概述**：${playbook.goalSummary}`);
+    }
+    playbook.acts.forEach((act, idx) => {
+      lines.push(`${idx + 1}. **${act.title || `第 ${idx + 1} 幕`}**（${act.stageActionLabel || act.inquiryMode || '3D 演练'}）`);
+      if (act.goal) lines.push(`   - **环节目标**：${act.goal}`);
+      if (act.teacherSay) lines.push(`   - **讲授话术**：${act.teacherSay}`);
+    });
+    lines.push('');
+  }
 
   lines.push('## 三、《小学科学实验记录表》');
   if (records.length === 0) {

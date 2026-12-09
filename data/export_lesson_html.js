@@ -1,4 +1,5 @@
 import { buildLessonNotes, CLASSROOM_FLOW } from './lesson_plan.js';
+import { getDefaultPlaybookForLesson } from './agent_planner.js';
 
 function text(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -15,9 +16,18 @@ function link(value, label) {
 
 export function buildLessonHtml({
   lesson, volume, unit, edition, coreConcept, crossConcept, gradeBand, direction, customNote,
-  records = [], inquiryTrials = [], inquiryCases = [], summaryText = '', whiteboardUrl, embedUrl
+  playbook = null, records = [], inquiryTrials = [], inquiryCases = [], summaryText = '', whiteboardUrl, embedUrl
 }) {
   const notes = buildLessonNotes(lesson, direction);
+  const resolvedPlaybook = (playbook && Array.isArray(playbook.acts) && playbook.acts.length)
+    ? playbook
+    : getDefaultPlaybookForLesson(lesson, direction);
+  const playbookRows = (resolvedPlaybook?.acts || []).map((act) => `<tr>
+    <td>${text(act.title)}</td>
+    <td>${text(act.goal)}</td>
+    <td>${text(act.teacherSay)}</td>
+    <td>${text(act.stageActionLabel || act.inquiryMode)}</td>
+  </tr>`).join('');
   const anchors = [
     ['教材与单元', [edition?.name, volume?.label, unit?.title].filter(Boolean).join(' · ')],
     ['课例类型', lesson.lessonType],
@@ -43,19 +53,19 @@ export function buildLessonHtml({
   body { margin: 0; background: #ecf1f6; }
   main { max-width: 210mm; margin: 16px auto 28px; padding: 12mm 14mm; background: white; }
   .toolbar { position: sticky; top: 0; text-align: right; background: #ecf1f6; padding: 8px max(16px, calc((100vw - 210mm) / 2)); }
-  button { min-height: 42px; padding: 6px 14px; border: 0; border-radius: 8px; background: #1858bb; color: white; font: inherit; cursor: pointer; }
-  header { padding-bottom: 10px; border-bottom: 2px solid #1858bb; }
+  button { min-height: 42px; padding: 6px 14px; border: 0; border-radius: 8px; background: #2563eb; color: white; font: inherit; cursor: pointer; }
+  header { padding-bottom: 10px; border-bottom: 2px solid #2563eb; }
   h1 { font-size: 27px; margin: 4px 0 8px; }
   h2 { font-size: 18px; margin: 18px 0 8px; }
   h3 { font-size: 15px; margin: 0 0 4px; }
   p, li, td, th { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
   p { margin: 5px 0; } ul, ol { margin: 4px 0; padding-left: 1.7em; }
   dl { margin: 0; } dt { font-weight: 700; } dd { margin: 0 0 3px; }
-  a { color: #1858bb; } section { margin-top: 15px; }
+  a { color: #2563eb; } section { margin-top: 15px; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   th, td { border: 1px solid #bbcbdc; padding: 5px 8px; text-align: left; vertical-align: top; }
-  th { background: #eef4fb; }
-  .anchors th { width: 22%; } .records th:first-child { width: 10%; }
+  th { background: #eff6ff; }
+  .anchors th { width: 22%; } .records th:first-child { width: 10%; } .playbook-table th:first-child { width: 21%; } .playbook-table th:last-child { width: 16%; }
   .note { border-left: 3px solid #b4d0eb; padding: 3px 10px; margin: 9px 0; }
   .summary { white-space: pre-line; }
   @page { size: A4; margin: 15mm; }
@@ -71,7 +81,7 @@ export function buildLessonHtml({
 </style></head><body>
 <div class="toolbar"><button type="button" onclick="window.print()">🖨️ 打印 / 存为 PDF</button></div>
 <main>
-  <header><p>智绘科探 3D · 小学科学备课教案</p><h1>${text(lesson.title)}</h1>
+  <header><p>小科智教 · 小学科学备课教案</p><h1>${text(lesson.title)}</h1>
   <p>依据《义务教育科学课程标准（2022 年版）》</p></header>
   <section><h2>一、课标与教材锚点</h2><table class="anchors"><tbody>
   ${anchors.map(([key, value]) => `<tr><th scope="row">${key}</th><td>${text(value)}</td></tr>`).join('')}
@@ -80,6 +90,8 @@ export function buildLessonHtml({
   <ol>${CLASSROOM_FLOW.map((step) => `<li>${step}</li>`).join('')}</ol>
   ${direction ? `<p><strong>实验操作</strong> · ${text(direction.description)}</p>` : ''}
   ${customNote ? `<p><strong>备课补充</strong> · ${text(customNote)}</p>` : ''}</section>
+  <section><h2>🎬 智能体课堂 3D 演练剧本</h2>
+  <table class="playbook-table"><thead><tr><th>幕次</th><th>环节目标</th><th>推荐讲授话术</th><th>3D 舞台动作</th></tr></thead><tbody>${playbookRows}</tbody></table></section>
   <section><h2>三、高频易错点与课堂追问</h2>
   ${notes.length ? notes.map(({ label, effect, question, correction }) => `<article class="note">
     <h3>${text(label)}</h3><dl>${effect ? `<dt>翻车现象</dt><dd>${text(effect)}</dd>` : ''}
@@ -95,6 +107,6 @@ export function buildLessonHtml({
   ${cases ? `<h3>逆向溯源</h3><ul>${cases}</ul>` : ''}
   ${!trials && !cases ? '<p>本轮尚无试错或破案记录。</p>' : ''}</section>
   <section><h2>六、课中白板 / PPT 嵌入直达链接</h2>
-  ${launchLinks ? `<ul>${launchLinks}</ul>` : '<p>本课通过智绘科探 3D 备课页打开实验台。</p>'}</section>
+  ${launchLinks ? `<ul>${launchLinks}</ul>` : '<p>本课通过小科智教备课页打开实验台。</p>'}</section>
 </main></body></html>`;
 }

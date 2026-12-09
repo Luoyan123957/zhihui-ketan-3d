@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="topFace" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#dbeafe"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  <circle cx="256" cy="256" r="176" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="6" stroke-dasharray="14 14"/>
+  <g transform="translate(256 260)">
+    <polygon points="0,-128 112,-64 0,0 -112,-64" fill="url(#topFace)"/>
+    <polygon points="-112,-64 0,0 0,128 -112,64" fill="#bfdbfe"/>
+    <polygon points="112,-64 0,0 0,128 112,64" fill="#93c5fd"/>
+    <polyline points="-112,-64 0,0 112,-64" fill="none" stroke="#1e40af" stroke-width="6" stroke-linejoin="round" opacity="0.25"/>
+    <line x1="0" y1="0" x2="0" y2="128" stroke="#1e40af" stroke-width="6" opacity="0.25"/>
+    <circle cx="0" cy="-64" r="14" fill="#2563eb"/>
+    <circle cx="88" cy="-120" r="14" fill="#fde047"/>
+  </g>
+</svg>
