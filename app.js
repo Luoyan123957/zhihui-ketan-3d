@@ -3438,3 +3438,12 @@ function init() {
 }
 
 init();
+
+const appLoader = document.getElementById('appLoader');
+const appLoaderFallback = setTimeout(() => appLoader?.style.setProperty('display', 'none'), 2500);
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    clearTimeout(appLoaderFallback);
+    appLoader?.classList.add('done');
+  }, 350);
+}, { once: true });

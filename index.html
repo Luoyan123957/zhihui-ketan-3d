@@ -24,21 +24,20 @@
     }
   }
   </script>
-  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=template-gallery" />
+  <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
+  <link rel="stylesheet" href="./style.css?v=atom-loader" />
 </head>
 <body>
+<div id="appLoader" role="status" aria-label="正在加载">
+  <img src="./icon.svg?v=atom-loader" alt="">
+  <div class="loader-bar"><i></i></div>
+  <p>正在打开科教工作台…</p>
+</div>
   <div id="appShell" class="app-shell gallery-home">
     <aside id="appSidebar" class="app-sidebar" aria-label="工作台导航">
       <div class="sidebar-brand">
       <div class="brand">
-        <div class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3 4.5 7.3v9.4L12 21l7.5-4.3V7.3L12 3Z" />
-            <path d="M4.5 7.3 12 11.6l7.5-4.3" />
-            <path d="M12 11.6V21" />
-          </svg>
-        </div>
+        <img class="brand-logo" src="./icon.svg?v=atom-loader" alt="" width="36" height="36">
         <div class="brand-text">
           <h1>小科智教</h1>
           <p>科学 3D 工作台</p>
@@ -510,6 +509,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=template-gallery"></script>
+  <script type="module" src="./app.js?v=atom-loader"></script>
 </body>
 </html>
