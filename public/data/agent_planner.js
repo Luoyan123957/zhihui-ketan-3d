@@ -6,7 +6,8 @@ import {
   getCrossConceptByName,
   getLessonLocationById,
   createCustomLesson,
-  getFallbackDirections
+  getFallbackDirections,
+  isLunarLesson
 } from './textbook_2022.js';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES } from './fault_inquiry.js';
 import { lessonFaults, lessonCases } from './lesson_plan.js';
@@ -75,15 +76,17 @@ const KEYWORD_LESSON_RULES = [
   { lessonId: '4b-u2-l4', pattern: /导体.*绝缘体|绝缘体/ },
   { lessonId: '4b-u2-l3', pattern: /电路出故障/ },
   { lessonId: '4b-u2-l1', pattern: /点亮小灯泡/ },
-  { lessonId: '4b-u2-l2', pattern: /简易电路|电路|小灯泡|短路|反接|电池装反/ },
+  { lessonId: '4b-u2-l2', pattern: /简易电路|电路|小灯泡|短路|反接|电池装反|灯座|接点|接触不良|虚接|导线松脱/ },
   { lessonId: '5a-u1-l3', pattern: /光的反射|平面镜|镜面偏斜|镜面角度/ },
   { lessonId: '5a-u1-l2', pattern: /光是怎样传播|直线传播|带孔卡纸|卡纸错位/ },
   { lessonId: '3b-u3-l1', pattern: /阳光下物体的影子|日晷/ },
   { lessonId: '6a-u3-l3', pattern: /杠杆|支点/ },
-  { lessonId: '4a-u3-l2', pattern: /运动与摩擦力|摩擦力/ },
-  { lessonId: '4a-u3-l1', pattern: /让小车运动起来/ },
+  { lessonId: '6a-u3-l2', pattern: /斜面/ },
   { lessonId: '3b-u1-l3', pattern: /比较相同距离内运动的快慢/ },
-  { lessonId: '6a-u3-l2', pattern: /斜面|测力计|归零|不匀速|匀速拉动/ },
+  { lessonId: '4a-u3-l1', pattern: /小车|运动(?:的)?快慢/ },
+  { lessonId: '4a-u3-l2', pattern: /运动与摩擦力|摩擦力/ },
+  { lessonId: '6a-u3-l2', pattern: /测力计|归零|不匀速|匀速拉动/ },
+  { lessonId: '4a-u3-l1', pattern: /拉力/ },
   { lessonId: '6a-u2-l1', pattern: /地球模型/ },
   { lessonId: '5a-u2-l2', pattern: /地球的结构|地球结构|地壳|地幔|地核/ },
   { lessonId: '6b-u3-l3', pattern: /日食/ },
@@ -108,6 +111,9 @@ const CONTROL_WHITELISTS = {
   optics: {
     keys: ['mode', 'offset', 'mirrorAngle', 'laserAngle', 'sunAltitude', 'sunAzimuth', 'resetFault', 'reset'],
     defaults: { mode: 'straight', offset: 0, laserAngle: 0 }
+  },
+  solar_sandbox: {
+    keys: ['reset', 'focusPlanet', 'speed', 'moonAngle', 'lunarView', 'record']
   },
   earth: {
     keys: ['cutAngle', 'highlightLayer', 'autoRotate'],
@@ -176,21 +182,11 @@ function pickTrialAndMysteryFaults(engine, mode, goalText = '', focusFaultId = n
   const caseFaultIds = cases.map((c) => c.fault).filter((id) => availableIds.includes(id));
   const matched = matchFaultIds(engine, mode, goalText, focusFaultId);
 
-  const defaultCaseFault = caseFaultIds[0] || availableIds[0] || null;
-  if (matched.length >= 2) {
-    const nonCaseFault = matched.find((id) => !caseFaultIds.includes(id));
-    if (nonCaseFault) {
-      const caseFault = matched.find((id) => caseFaultIds.includes(id)) || defaultCaseFault;
-      return { trialFault: nonCaseFault, mysteryFault: caseFault };
-    }
-    const trialFault = matched[0];
-    const mysteryFault = matched.find((id, idx) => idx > 0 && caseFaultIds.includes(id)) || defaultCaseFault;
-    return { trialFault, mysteryFault };
-  }
-
-  const primary = matched[0] || defaultCaseFault;
-  const mysteryFault = caseFaultIds.includes(primary) ? primary : defaultCaseFault;
-  return { trialFault: primary, mysteryFault };
+  const trialFault = matched.find((id) => !caseFaultIds.includes(id)) || matched[0] || caseFaultIds[0] || availableIds[0] || null;
+  const mysteryFault = matched.find((id) => id !== trialFault && caseFaultIds.includes(id))
+    || caseFaultIds.find((id) => id !== trialFault)
+    || caseFaultIds[0] || trialFault;
+  return { trialFault, mysteryFault };
 }
 
 function buildFaultTrialControl(engine, mode, faultId) {
@@ -368,6 +364,7 @@ function buildFaultEnginePlaybook(lesson, engine, mode, focusFaultId, goalText) 
       teacherSay: copy.repairSay,
       inquiryMode: 'standard',
       faultType: null,
+      repairDemo: true,
       control: buildStandardControl(engine, mode, lesson, true),
       stageActionLabel: '✅ 修复并对照归纳'
     }
@@ -375,6 +372,25 @@ function buildFaultEnginePlaybook(lesson, engine, mode, focusFaultId, goalText) 
 }
 
 function buildNonFaultPlaybook(lesson, engine, mode) {
+  if (engine === 'solar_sandbox') {
+    const eclipse = lesson.id === '6b-u3-l3';
+    const scenes = isLunarLesson(lesson.id)
+      ? [
+          ['日地月初始位置', eclipse ? '观察三者接近一线时，月球在太阳和地球的哪一侧？' : '月球位于 0° 时，从地球看到的是哪一面？', { moonAngle: 0, reset: true }],
+          ['90° 对照观察', eclipse ? '把月球移到侧面，看看它还能不能挡住太阳，并记表。' : '把月球移到 90°，观察上弦月亮面的大小并记表。', { moonAngle: 90, lunarView: 'near', record: true }],
+          ['180° 位置归纳', eclipse ? '月球在 180° 时还能挡住太阳吗？请用三者位置解释。' : '把满月与刚才的上弦月对照，解释受光面为什么不同。', { moonAngle: 180, lunarView: 'ground', record: true }]
+        ]
+      : [
+          ['公转轨道全景', '找出太阳和八颗行星，观察它们围绕什么公转。', { reset: true, speed: 1 }],
+          ['跟随地球公转', '看地球所在轨道，比较地球和它内侧行星离太阳的远近。', { focusPlanet: 'earth', speed: 1.5 }],
+          ['土星与外侧轨道', '观察土星环，再比较土星与地球轨道的位置和公转速度。', { focusPlanet: 'saturn', speed: 2 }]
+        ];
+    return scenes.map(([title, teacherSay, control], index) => ({
+      id: 'act-' + (index + 1), title: '第 ' + (index + 1) + ' 幕 · ' + title,
+      goal: title, teacherSay, inquiryMode: 'standard', faultType: null,
+      control: sanitizeControl(engine, control), stageActionLabel: '▶ ' + title
+    }));
+  }
   if (engine === 'earth') {
     return [
       {
@@ -644,7 +660,6 @@ function matchTextbookLesson(goalText) {
       });
       return { location: candidates[0], focusFaultId: null };
     }
-    return null;
   }
 
   const titleMatches = entries.filter(({ lesson }) => text.includes(lesson.title));

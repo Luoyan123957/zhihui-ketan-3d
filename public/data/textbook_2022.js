@@ -1156,200 +1156,119 @@ export function createCustomLesson(topicText, coreConceptId = 3, gradeBandId = '
   };
 }
 
+export function isLunarLesson(lessonId) {
+  return lessonId === '6b-u3-l3' || lessonId === '3b-u3-l2';
+}
+
+function lessonDefaultMode(lesson) {
+  if (lesson.presetEngine === 'circuit') return lesson.id === '4b-u2-l4' ? 'test' : 'closed';
+  if (lesson.presetEngine === 'optics') {
+    if (/反射|平面镜/.test(lesson.title)) return 'reflect';
+    return /影子|日晷/.test(lesson.title) ? 'shadow' : 'straight';
+  }
+  if (lesson.presetEngine === 'mechanics') {
+    if (/杠杆|支点/.test(lesson.title)) return 'lever';
+    return ['3b-u1-l3', '4a-u3-l1'].includes(lesson.id) || /小车/.test(lesson.title) ? 'cart' : 'inclined_plane';
+  }
+}
+
 export function getFallbackDirections(lesson, coreConcept, gradeBand) {
   const engine = lesson.presetEngine || 'ai_sandbox';
   const bandGoal = gradeBand?.goal || '围绕单一变量寻找实证';
   const conceptLabel = `${coreConcept.id}. ${coreConcept.name}`;
 
-  if (engine === 'optics' || engine === 'mechanics' ||
-      lesson.id === '4b-u2-l4' || ['6b-u3-l3', '3b-u3-l2'].includes(lesson.id)) {
-    const mode = {
-      '5a-u1-l3': 'reflect',
-      '3b-u3-l1': 'shadow',
-      '6a-u3-l2': 'inclined_plane',
-      '6a-u3-l3': 'lever',
-      '4a-u3-l1': 'cart',
-      '4a-u3-l2': 'inclined_plane',
-      '3b-u1-l3': 'cart',
-      '4b-u2-l4': 'test'
-    }[lesson.id] || (engine === 'optics' ? 'straight' : 'inclined_plane');
-    const title = '《' + lesson.title + '》';
-    const specs = [
-      ['A', '控制变量', '对照实验台', lesson.interactionBlueprint],
-      ['B', '空间模型', '3D 器材观察台', '先旋转观察器材的空间位置，再进行操作：' + lesson.interactionBlueprint],
-      ['C', '猜想验证', '预测与验证台', '请同学先写下猜想，再操作器材验证：' + lesson.interactionBlueprint]
-    ];
-    return specs.map(([id, category, name, description]) => ({
-      id, category, title: title + name, description, variables: lesson.keyVariables,
-      standardAlignment: '对应「' + conceptLabel + '」与学段目标（' + bandGoal + '）。',
-      engineType: engine,
-      engineLabel: engine === 'solar_sandbox' ? '内置 3D 日地月模型' : '内置精雕 3D 实验台',
-      recommended: id === 'A',
-      initialPreset: { mode, ...(id === 'B' && mode === 'reflect' ? { mirrorAngle: 0 } : {}),
-        ...(id === 'C' && mode === 'straight' ? { offset: 0.48 } : {}),
-        ...(id === 'C' && mode === 'lever' ? { leftWeights: 3 } : {}) }
-    }));
+  const mode = lessonDefaultMode(lesson);
+  const alignment = `对应「${conceptLabel}」与学段目标（${bandGoal}）。`;
+  const label = engine === 'solar_sandbox' ? '内置 3D 天体模型' : '内置精雕 3D 实验台';
+  const title = lesson.title;
+  const build = (specs) => specs.map(([name, description, initialPreset, challengePrompt], index) => ({
+    id: ['A', 'B', 'C'][index],
+    templateType: ['standard', 'anatomy', 'challenge'][index],
+    templatePreview: ['全景实测', engine === 'solar_sandbox' ? '聚焦观察' : '特写剖析 + 3D 结构标注',
+      initialPreset.inquiryMode === 'mystery' ? '翻车现场 · 逆向破案' : '情境挑战'][index],
+    category: ['控制变量实验台', '结构原理观察台', '情境挑战台'][index],
+    title: name, description, initialPreset, challengePrompt,
+    variables: lesson.keyVariables, standardAlignment: alignment, engineType: engine, engineLabel: label,
+    recommended: index === 0
+  }));
+  const mystery = { inquiryMode: 'mystery' };
+
+  if (engine === 'circuit') {
+    const sample = mode === 'test' ? { material: 'copper' } : {};
+    return build([
+      ['闭合电路全景实测', '在全景木板上操作开关，比较通断状态和灯泡亮度。', { mode, batteries: 1, showFlow: true }],
+      ['透明灯泡与导电触点', '双节电池供电，近看透明灯泡的钨丝、两个接点与电流路径。', { mode, batteries: 2, showFlow: true, ...sample }],
+      ['闭合开关后为何不亮？', '直接进入第 1 案。自由旋转观察异常电路，根据证据选择嫌疑步骤。', { mode, ...mystery }]
+    ]);
   }
 
   if (engine === 'pendulum') {
-    return [
-      {
-        id: 'A',
-        category: '控制变量器材实验台',
-        title: '单摆等时性与摆长控制变量实测台',
-        description: '完整呈现金属铁架台、动态伸缩摆绳、可换轻中重摆锤与高清标尺；严格遵循 T=2π√(L/g) 物理规律，一键开启 15 秒标准计时并自动录入实验数据表。',
-        variables: ['摆绳长度 (15–60 cm)', '摆锤重量 (轻/中/重)', '15 秒标准计时与 2 倍速'],
-        standardAlignment: `对齐「${conceptLabel}」与学段目标（${bandGoal}），根据改变单一变量后取得的计数，引导学生自行比较。`,
-        engineType: 'pendulum',
-        engineLabel: '精雕 3D 物理母版',
-        recommended: true,
-        initialPreset: { lengthCm: 30, mass: 'medium', gravity: 'earth', speed: 1 }
-      },
-      {
-        id: 'B',
-        category: '3D 结构剖切与原理可视化模型',
-        title: '单摆周期公式动态标尺与视角剖析仪',
-        description: '聚焦摆长起点（悬点至摆锤重心）与刻度标尺游标的精准对应关系，支持自由旋转俯仰观察摆角振幅保持与周期稳定性。',
-        variables: ['摆长精确标尺读数', '摆锤尺寸与重心观察', '多角度 3D 视角锁定'],
-        standardAlignment: `强化跨学科概念「${lesson.crossConcept}」，帮助学生建立摆长—周期物理模型。`,
-        engineType: 'pendulum',
-        engineLabel: '精雕 3D 物理母版',
-        recommended: false,
-        initialPreset: { lengthCm: 45, mass: 'heavy', gravity: 'earth', speed: 1 }
-      },
-      {
-        id: 'C',
-        category: '故障排查 / 生活情境互动探究',
-        title: '地球 vs 月球重力对比与“校准秒摆”挑战',
-        description: '模拟宇航员把单摆带到月球表面（g=1.62 m/s²）的跨情境反直觉对比，并挑战调出“15 秒正好摆动 15 次”的精准机械钟摆。',
-        variables: ['重力切换 (地球 / 月球)', '25 cm 秒摆校准挑战', '实时 15s 偏差对比'],
-        standardAlignment: `深化「稳定与变化」思维，检验学生能否迁移控制变量规律解决实际校准问题。`,
-        engineType: 'pendulum',
-        engineLabel: '精雕 3D 物理母版',
-        recommended: false,
-        initialPreset: { lengthCm: 25, mass: 'medium', gravity: 'moon', speed: 1 }
-      }
-    ];
+    const lunar = ['5a-u3-l3', '5a-u3-l4'].includes(lesson.id) || /月球|重力|秒摆/.test(title);
+    return build([
+      ['单摆控制变量实测', '从全景观察铁架台，用 30 cm 摆长和中等摆锤建立 15 秒基准。', { lengthCm: 30, mass: 'medium', gravity: 'earth', speed: 1 }],
+      ['悬点、有效摆长与重心', '用 45 cm 摆长和重摆锤，在标尺特写中追踪悬点至摆锤重心的距离。', { lengthCm: 45, mass: 'heavy', gravity: 'earth', speed: 1 }],
+      lunar
+        ? ['月球上的 25 cm 摆', '先在月球计时，再切回地球校准，挑战 15 秒摆动约 15 次。', { lengthCm: 25, mass: 'medium', gravity: 'moon', speed: 1 }, '🌙 月球校准挑战 · 先给 25 cm 的摆计时 15 秒，再切回地球比较。']
+        : ['同样摆长，为何计数不同？', '直接进入第 1 案。观察摆锤往返和计时器，判断哪一步出了问题。', { ...mystery }]
+    ]);
   }
 
-  if (engine === 'circuit') {
-    return [
-      {
-        id: 'A',
-        category: '控制变量器材实验台',
-        title: '木质串联电路拼装与单刀开关实操台',
-        description: '1:1 复刻小学实验室木质实验板、1/2 节电池盒、可点击上下闭合的 3D 单刀开关与透明钨丝小灯泡，直观观察电子粒子沿闭合回路流动与亮度差异。',
-        variables: ['1 节 / 2 节电池串联切换', '3D 鼠标点击开关通断', '电子粒子流速可视化'],
-        standardAlignment: `紧扣「${conceptLabel}」与（${bandGoal}），实证闭合回路与电压对灯泡亮度的影响。`,
-        engineType: 'circuit',
-        engineLabel: '精雕 3D 物理母版',
-        recommended: true,
-        initialPreset: { mode: 'closed', batteries: 1, showFlow: true }
-      },
-      {
-        id: 'B',
-        category: '3D 结构剖切与原理可视化模型',
-        title: '小灯泡透明玻璃泡与闭合回路电流透视仪',
-        description: '放大透明玻璃泡内部钨丝与两个金属连接点，清晰展示电流从电池正极出发流经开关、灯丝回到负极的完整空间路径。',
-        variables: ['双节电池高亮强流', '透明玻璃泡钨丝特写', '电流方向粒子开关'],
-        standardAlignment: `落实跨学科概念「${lesson.crossConcept}」，破除“电流只进灯泡一条线”的前概念迷思。`,
-        engineType: 'circuit',
-        engineLabel: '精雕 3D 物理母版',
-        recommended: false,
-        initialPreset: { mode: 'closed', batteries: 2, showFlow: true }
-      },
-      {
-        id: 'C',
-        category: '故障排查 / 生活情境互动探究',
-        title: '电池正负极短路警报与电路故障排故实验室',
-        description: '安全模拟小学课堂绝对不可真实久试的“正负极直接短路”（触发电池红光脉冲警报）以及灯座接触不良故障，训练有序排查思路。',
-        variables: ['正常通路 / 开关断开 / 短路警报 / 接点故障', '安全红光脉冲警告', '排故结果记表'],
-        standardAlignment: `培养科学探究与安全用电意识，落实 ${gradeBand?.label || '3-4年级'} 实证分析能力。`,
-        engineType: 'circuit',
-        engineLabel: '精雕 3D 物理母版',
-        recommended: false,
-        initialPreset: { mode: 'short', batteries: 1, showFlow: true }
-      }
-    ];
+  if (engine === 'optics') {
+    if (mode === 'reflect') return build([
+      ['镜面角度与标靶实测', '从全景旋转镜面，观察反射光斑如何移动并尝试命中标靶。', { mode, mirrorAngle: 25 }],
+      ['镜面法线与两侧光路', '45° 镜面点亮标靶。在特写里沿虚线法线比较入射角、反射角。', { mode, mirrorAngle: 45 }],
+      ['绿灯不亮，反射光去哪了？', '直接进入第 1 案。沿实验台上的光束追踪反射光斑，选出嫌疑步骤。', { mode, ...mystery }]
+    ]);
+    if (mode === 'shadow') return build([
+      ['太阳高度与影长实测', '在全景台面调太阳高度与方位，测量影长。', { mode, sunAltitude: 50, sunAzimuth: 35 }],
+      ['俯看方向与影子', '在高处观察立杆、太阳方位和背光侧的影子。', { mode, sunAltitude: 65, sunAzimuth: 90 }],
+      ['傍晚长影挑战', '从偏低的傍晚太阳开始，预测太阳升高后影子如何变化。', { mode, sunAltitude: 30, sunAzimuth: 265 }, '🌇 先记下傍晚的影长和方位，再把太阳升高对照。']
+    ]);
+    return build([
+      ['带孔卡纸全景实测', '调节卡纸与激光笔，测出怎样排列才能点亮标靶。', { mode, offset: 0 }],
+      ['三孔同轴原理特写', '沿三张卡纸的小孔看过去，用辅助线核对三个孔心是否共线。', { mode, offset: 0, laserAngle: 0 }],
+      ['三张卡纸中，光停在哪？', '直接进入第 1 案。旋转观察红色光斑落点，选择异常发生在哪一步。', { mode, ...mystery }]
+    ]);
   }
 
-  if (engine === 'earth') {
-    return [
-      {
-        id: 'A',
-        category: '控制变量器材实验台',
-        title: '地球内部四圈层参数测控与对比实验台',
-        description: '通过 0°–180° 平滑剖切滑块定量对比地壳、地幔、外核、内核的厚度比例、温度区间与物质状态并一键录入结构观察表。',
-        variables: ['剖切角度 (0°–180°)', '圈层逐级高亮开关', '各层厚度数据记表'],
-        standardAlignment: `对应「${conceptLabel}」与（${bandGoal}），建立地球内部圈层比例的定量认知。`,
-        engineType: 'earth',
-        engineLabel: '精雕 3D 物理母版',
-        recommended: false,
-        initialPreset: { cutAngle: 90, highlightLayer: 'none', autoRotate: false }
-      },
-      {
-        id: 'B',
-        category: '3D 结构剖切与原理可视化模型',
-        title: '地球海陆外表与四圈层立体剖切模型',
-        description: '深空星空背景下的程序化海陆地球，支持 0°–180° 零破面实心封口剖切与地壳/地幔/外核/内核高亮，自带各圈层百科浮卡与自转切换。',
-        variables: ['0°–180° 实心切面滑块', '地壳/地幔/外核/内核高亮', '地球自转与科普浮卡'],
-        standardAlignment: `完美契合跨学科概念「${lesson.crossConcept}」和「系统与模型」，透视肉眼不可见的地下结构。`,
-        engineType: 'earth',
-        engineLabel: '精雕 3D 物理母版',
-        recommended: true,
-        initialPreset: { cutAngle: 105, highlightLayer: 'mantle', autoRotate: true }
-      },
-      {
-        id: 'C',
-        category: '故障排查 / 生活情境互动探究',
-        title: '“鸡蛋比喻地球”辨析与地壳薄度震撼对比',
-        description: '直击常见教学误区：切开地球后聚焦仅占半径不到 1% 的“地壳”，对比“煮鸡蛋壳”模型与真实比例差异，启发学生寻找模型局限性。',
-        variables: ['地壳超薄高亮对比', '全剖 180° 半球透视', '模型局限性探究提问'],
-        standardAlignment: `引导高学段学生批判性审视科学模型边界，达成（${bandGoal}）课标要求。`,
-        engineType: 'earth',
-        engineLabel: '精雕 3D 物理母版',
-        recommended: false,
-        initialPreset: { cutAngle: 150, highlightLayer: 'crust', autoRotate: false }
-      }
-    ];
+  if (engine === 'mechanics') {
+    if (mode === 'lever') return build([
+      ['等臂杠杆实测', '从全景操作左右钩码，观察杠杆平衡。', { mode, pivot: 0, leftWeights: 2, rightWeights: 2 }],
+      ['支点与两条力臂', '近看支点和两侧力臂，边移动支点边数格。', { mode, pivot: -0.4, leftWeights: 3, rightWeights: 2 }],
+      ['把失衡杠杆调平', '从左重右轻的杠杆开始，只移动支点让杠杆重新水平。', { mode, pivot: 0, leftWeights: 4, rightWeights: 2 }, '⚖️ 平衡挑战 · 钩码数固定，只移动支点让杠杆重新水平。']
+    ]);
+    if (mode === 'cart') return build([
+      ['小车拉力计时台', '在全景记录木板上小车的行驶时间，对照不同拉力。', { mode, surface: 'wood', pullForce: 1.0 }],
+      ['牵引装置与轮轴特写', '从侧上方看牵引线、滑轮与轮胎接触处，两条标注指认拉力和滚动摩擦。', { mode, surface: 'wood', pullForce: 1.6 }],
+      ['同一拉力，粗糙赛道计时', '换成毛巾面发车；与木板读数对比时保持牵引力相同。', { mode, surface: 'towel', pullForce: 1.0 }, '🏁 赛道挑战 · 在毛巾和木板上用相同拉力各跑一次，对比 2 米用时。']
+    ]);
+    return build([
+      ['斜面拉力与竖直提力实测', '用全景测量台调倾角与表面，比较斜面拉力与直接提力。', { mode, angle: 30, surface: 'wood' }],
+      ['30° 斜面的受力方向', '近看木块与测力计，沿辅助线辨认上坡拉力和下坡摩擦力。', { mode, angle: 30, surface: 'wood' }],
+      ['测力计读数为何异常？', '直接进入第 1 案。先观察静止的指针，再检查拉动读数。', { mode, ...mystery }]
+    ]);
   }
+
+  if (engine === 'earth') return build([
+    ['地球全景剖切实验台', '从全景手动调节剖切角，记录四圈层厚度和物质状态。', { cutAngle: 90, highlightLayer: 'none', autoRotate: false }],
+    ['地幔特写与四圈层图解', '105° 剖切面突出地幔，逐条引线指向地壳、地幔、外核、内核。', { cutAngle: 105, highlightLayer: 'mantle', autoRotate: false }],
+    ['鸡蛋壳能代表地壳厚度吗？', '160° 剖切后定格地球，推近看不足地球半径 1% 的薄边。', { cutAngle: 160, highlightLayer: 'crust', autoRotate: false }, '🥚 模型辨析 · 地壳厚度不到地球半径的 1%，观察薄边，想想鸡蛋壳比喻的局限。']
+  ]);
 
   if (engine === 'solar_sandbox') {
-    return [
-      {
-        id: 'A',
-        category: '控制变量器材实验台',
-        title: '八大行星轨道半径与公转速度调控实验台',
-        description: '通过公转速度倍率滑块观察“离太阳越近公转越快、离太阳越远公转越慢”的规律，支持逐一点击行星记录轨道特征。',
-        variables: ['公转速度倍率 (0x–4x)', '行星点击数据采样', '轨道清晰高亮'],
-        standardAlignment: `服务「${conceptLabel}」与（${bandGoal}），定量归纳行星距离与公转周期的秩序。`,
-        engineType: 'solar_sandbox',
-        engineLabel: '内置 3D 太阳系引擎',
-        recommended: false
-      },
-      {
-        id: 'B',
-        category: '3D 结构剖切与原理可视化模型',
-        title: '太阳系大家庭 3D 公转全景演示仪',
-        description: '沉浸式深空舞台呈现中心发光太阳与水、金、地、火、木、土（含斜向行星环）、天、海八大行星绕日公转，点击任意天体弹出科普名片。',
-        variables: ['360° 轨道全景俯仰', '八大行星点击科普卡', '土星环与自转细节'],
-        standardAlignment: `强化跨学科概念「系统与模型」，构建太阳系宏观空间尺度认知。`,
-        engineType: 'solar_sandbox',
-        engineLabel: '内置 3D 太阳系引擎',
-        recommended: true
-      },
-      {
-        id: 'C',
-        category: '故障排查 / 生活情境互动探究',
-        title: '“地球为什么宜居”类地与巨行星对比探究',
-        description: '点击对比水星（过近炙烤）、金星（浓厚温室）、火星与地球的位置条件，探讨“如果地球公转轨道换到木星位置会发生什么”。',
-        variables: ['暂停瞬时定格比对', '类地行星对比弹窗', '宜居带情境提问'],
-        standardAlignment: `联动「人类活动与环境」，引导高段学生基于太空模型推演生命存在条件。`,
-        engineType: 'solar_sandbox',
-        engineLabel: '内置 3D 太阳系引擎',
-        recommended: false
-      }
-    ];
+    if (isLunarLesson(lesson.id)) {
+      const eclipse = lesson.id === '6b-u3-l3';
+      return build([
+        ['日地月位置全景', '从 0° 全景观察日地月的位置，拖动滑块记录变化。', { moonAngle: 0 }],
+        ['直角位置的日地月结构', '90° 近看地球和月球，比较受光面与地球观察方向。', { moonAngle: 90, lunarView: 'near' }],
+        [eclipse ? '180° 还能挡住太阳吗？' : '满月位置挑战', eclipse ? '从 180° 的近侧视角判断为什么这时看不到日食。' : '用贴近地球的视角观察 180° 满月，再比较 90° 的半月。', { moonAngle: 180, lunarView: 'ground' }]
+      ]);
+    }
+    return build([
+      ['八颗行星公转全景', '在完整轨道图中观察八颗行星，调节公转倍率并点选记录。', { reset: true, speed: 1 }],
+      ['土星与环带近观', '镜头跟随土星，近看环带和慢速外轨道，公转倍率开至 1.5 倍。', { focusPlanet: 'saturn', speed: 1.5 }],
+      ['地球宜居条件对比', '镜头跟随地球，以半速观察地球与太阳的位置，点选内外行星比较。', { focusPlanet: 'earth', speed: 0.5 }]
+    ]);
   }
 
   const isObservation = lesson.lessonType === '观察记录类';
@@ -1360,6 +1279,9 @@ export function getFallbackDirections(lesson, coreConcept, gradeBand) {
   return [
     {
       id: 'A',
+      templateType: 'standard',
+      templatePreview: '全景实测设计',
+      initialPreset: {},
       category: '控制变量器材实验台',
       title: `《${lesson.title}》单一变量控制 3D 实验台`,
       description: isObservation
@@ -1373,6 +1295,9 @@ export function getFallbackDirections(lesson, coreConcept, gradeBand) {
     },
     {
       id: 'B',
+      templateType: 'anatomy',
+      templatePreview: '结构特写设计',
+      initialPreset: {},
       category: '3D 结构剖切与原理可视化模型',
       title: `《${lesson.title}》微观/剖面结构 3D 可视化模型`,
       description: isObservation
@@ -1386,6 +1311,9 @@ export function getFallbackDirections(lesson, coreConcept, gradeBand) {
     },
     {
       id: 'C',
+      templateType: 'challenge',
+      templatePreview: '情境挑战设计',
+      initialPreset: {},
       category: '故障排查 / 生活情境互动探究',
       title: `《${lesson.title}》反直觉情境与误区辨析沙箱`,
       description: `围绕学生学习《${lesson.title}》时最容易混淆的前概念或安全/操作误区，设置“错误操作 vs 规范操作”对照互动触发器。`,

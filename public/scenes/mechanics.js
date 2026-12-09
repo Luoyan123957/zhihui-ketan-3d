@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FAULTS } from '../data/fault_inquiry.js';
 import { gaugeIndication, inclineSample } from './fault_physics.js';
-import { bindScenePicking, createRendererAndControls, createWoodTexture, createFaultVisuals, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
+import { bindScenePicking, createRendererAndControls, createWoodTexture, createFaultVisuals, createPrincipleLayer, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
 
 const { clamp, degToRad } = THREE.MathUtils;
 const g = 9.8;
@@ -26,13 +26,13 @@ export function computePullForce(angle, friction) {
 
 export function createScene(container, callbacks = {}) {
   const rig = createRendererAndControls(container, {
-    cameraPos: [2.8, 4.2, 8.7], targetPos: [0, 0.85, 0], bgColor: 0xe9f0f6, maxDistance: 15
+    cameraPos: callbacks.mysteryLayout ? [-3.25, 4.6, 8.6] : [2.8, 4.2, 8.7], targetPos: [0, 0.85, 0], bgColor: 0xe9f0f6, maxDistance: 15
   });
   const { scene, camera, renderer, controls, destroyResize } = rig;
   setupStudioLighting(scene, { keyIntensity: 2.05 });
   const state = {
     engine: 'mechanics', mode: 'inclined_plane', faultType: 'none', angle: 30, surface: 'wood', pullForce: 1.4,
-    pivot: 0, leftWeights: 2, rightWeights: 2, running: false, elapsed: 0, canRecord: false
+    pivot: 0, leftWeights: 2, rightWeights: 2, running: false, paused: false, elapsed: 0, canRecord: false
   };
 
   const slate = new THREE.MeshStandardMaterial({ color: 0x243447, roughness: 0.6 });
@@ -231,6 +231,36 @@ export function createScene(container, callbacks = {}) {
     return { group: pan, weights, tray };
   });
 
+  const angleGuide = callbacks.anatomy ? createPrincipleLayer(track, [
+    ['坡度角 30° 基准', [0.12, 0.02, 0.71], [0.3, 0.26, 1.06], 1.37]
+  ]) : null;
+  const principle = callbacks.anatomy ? {
+    inclined_plane: createPrincipleLayer(block, [
+      ['拉力方向 →', [0.56, 0.11, 0.23], [1.28, 0.52, 0.28], 1.22],
+      ['← 摩擦力方向', [-0.35, 0.05, 0.28], [-0.25, 0.63, 0.36], 1.28]
+    ], [
+      [[0.15, 0.13, 0.23], [0.84, 0.13, 0.23], [0.68, 0.22, 0.23]],
+      [[-0.08, 0.04, 0.31], [-0.68, 0.04, 0.31], [-0.54, 0.13, 0.31]]
+    ]),
+    lever: createPrincipleLayer(arm, [
+      ['支点', [0, 0, 0.14], [0, -0.44, 0.48], 0.86],
+      ['阻力臂', [-1.11, 0, 0.16], [-1.25, 0.45, 0.1], 1.1],
+      ['动力臂', [1.11, 0, 0.16], [1.25, 0.45, 0.1], 1.1]
+    ], [[[-2, 0.17, 0.18], [0, 0.17, 0.18]], [[0, 0.24, 0.18], [2, 0.24, 0.18]]]),
+    cart: createPrincipleLayer(car, [
+      ['拉力方向 →', [0.43, 0.25, 0], [0.65, 0.66, 0.16]],
+      ['← 滚动摩擦', [0, 0.04, 0.28], [-0.48, 0.4, 0.46], 1.2]
+    ], [[[0.35, 0.29, 0.06], [0.92, 0.29, 0.06]]])
+  } : null;
+  let anatomyVisible = Boolean(principle);
+  function setAnatomyVisible(visible) {
+    anatomyVisible = visible;
+    if (principle) {
+      angleGuide.visible = visible && state.mode === 'inclined_plane' && state.angle === 30;
+      for (const [mode, layer] of Object.entries(principle)) layer.visible = visible && state.mode === mode;
+    }
+  }
+
   const getState = () => ({
     ...state,
     directForce: mass * g,
@@ -263,6 +293,7 @@ export function createScene(container, callbacks = {}) {
     const cart = state.mode === 'cart';
     const repairProgress = repairPose ? THREE.MathUtils.smoothstep(now - repairPose.started, 0, 460) : 1;
     track.visible = incline || cart;
+    setAnatomyVisible(anatomyVisible);
     lever.visible = state.mode === 'lever';
     deck.material = state.surface === 'wood' ? wood : towel;
     const angle = repairPose ? THREE.MathUtils.lerp(repairPose.angle, state.angle, repairProgress) : state.angle;
@@ -363,13 +394,18 @@ export function createScene(container, callbacks = {}) {
       state.angle = cmd.faultType === 'steep_rough' ? 55 : 30;
       state.surface = cmd.faultType === 'steep_rough' ? 'towel' : 'wood';
     }
-    if (condition !== [state.mode, state.angle, state.surface, state.pullForce, state.faultType].join() || selectedFault || (cmd.start && state.mode !== 'lever')) {
+    if (condition !== [state.mode, state.angle, state.surface, state.pullForce, state.faultType].join() || selectedFault || cmd.restart || (cmd.start && state.mode !== 'lever')) {
       repairPose = cmd.revealVisuals && previousFault !== 'none' && state.faultType === 'none' && state.mode === 'inclined_plane'
         ? { angle: previousAngle, reading: gaugeReading, started: performance.now(), start: cmd.start } : null;
       state.running = Boolean(cmd.start && state.mode !== 'lever' && !repairPose);
+      state.paused = false;
       state.canRecord = false;
       peakReading = traveled = state.elapsed = 0;
       movementStart = performance.now();
+    }
+    if (state.running && typeof cmd.paused === 'boolean' && cmd.paused !== state.paused) {
+      state.paused = cmd.paused;
+      if (!state.paused) movementStart = performance.now() - state.elapsed * 1000;
     }
     if (typeof cmd.revealVisuals === 'boolean') showOffsetBand = cmd.revealVisuals;
     if (cmd.reset || wasCart !== (state.mode === 'cart')) resetView();
@@ -403,7 +439,7 @@ export function createScene(container, callbacks = {}) {
         if (start) applyControl({ start: true });
       }
     }
-    if (state.running) {
+    if (state.running && !state.paused) {
       const cart = state.mode === 'cart';
       const acceleration = (state.pullForce - SURFACES[state.surface].rolling * mass * g) / mass;
       const duration = cart ? (acceleration <= 0 ? 1.2 : Math.sqrt(2 * distance / acceleration)) : inclineDuration;
@@ -432,6 +468,13 @@ export function createScene(container, callbacks = {}) {
   });
   return {
     getState, applyControl, recordCurrent, focusFault, resetCamera: resetView,
+    setAnatomyVisible,
+    focusAnatomy() {
+      if (state.mode === 'lever') return rig.focusCamera([0.4, 2.65, 5.2], [0, 1.25, 0]);
+      if (state.mode === 'cart') return rig.focusCamera([1.2, 2.35, 4.56], [-0.78, 0.49, 0]);
+      return rig.focusCamera([1.05, 3.25, 4.5], [-0.78, 1.05, 0]);
+    },
+    focusChallenge: () => rig.focusCamera([0, 2.75, 5.75], [0, 0.77, 0]),
     dispose() {
       renderer.setAnimationLoop(null);
       unbindPicking();

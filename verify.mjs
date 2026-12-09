@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -25,9 +26,11 @@ import {
   extractHtmlFromResponse
 } from './public/data/sandbox_presets.js';
 import { buildLessonMarkdown } from './public/data/export_md.js';
-import { buildLessonHtml } from './public/data/export_lesson_html.js';
+import { buildLessonHtml, buildStudentWorksheetHtml } from './public/data/export_lesson_html.js';
+import { encodeClassroomQr } from './public/data/classroom_qr.js';
 import { buildLessonNotes } from './public/data/lesson_plan.js';
 import { AGENT_DEMO_PROMPTS, getDefaultPlaybookForLesson, planLessonWithAgent } from './public/data/agent_planner.js';
+import { FEATURED_TEMPLATES } from './public/data/template_covers.js';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './public/data/fault_inquiry.js';
 import {
   advancePendulumCounter, circuitSupply, firstObstructedCard, gaugeIndication,
@@ -128,6 +131,34 @@ async function testJavaScriptSyntax(dir = __dirname) {
   }
 }
 
+async function testTemplateGallery() {
+  const ids = ['5a-u3-l3', '4b-u2-l2', '5a-u1-l3', '6a-u3-l2', '5a-u1-l2', '4b-u2-l4', '4a-u3-l1', '6a-u3-l3', '5a-u2-l2', '6b-u3-l1', '3b-u3-l1', '6b-u3-l3'];
+  assert.deepEqual(FEATURED_TEMPLATES.map(({ id }) => id), ids);
+  assert.equal(FEATURED_TEMPLATES.filter(({ flagship }) => flagship).length, 5);
+  const engines = new Set();
+  let coverBytes = 0;
+  for (const { id, detail, category, badge } of FEATURED_TEMPLATES) {
+    const { lesson } = getLessonLocationById(id);
+    assert.ok(detail && badge && ['forces', 'light', 'space'].includes(category));
+    assert.notEqual(lesson.presetEngine, 'ai_sandbox');
+    engines.add(lesson.presetEngine);
+    const cover = await fs.readFile(path.join(__dirname, 'public/assets/covers', `${id}.webp`));
+    assert.equal(cover.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(cover.toString('ascii', 8, 12), 'WEBP');
+    assert.equal(cover.readUInt32LE(4) + 8, cover.length);
+    coverBytes += cover.length;
+  }
+  assert.deepEqual([...engines].sort(), Object.keys(ENGINE_LESSONS).sort());
+  assert.ok(coverBytes < 512 * 1024, '十二张首页封面应合计小于 512 KB');
+  const html = await fs.readFile(path.join(__dirname, 'public/index.html'), 'utf8');
+  for (const id of ['appSidebar', 'templateGallery', 'templateFilters', 'templateGrid', 'textbookCatalog', 'agentFloatingBar', 'agentGoalInput', 'agentRunPanel']) {
+    assert.ok(html.includes(`id="${id}"`), `工作台缺少 ${id}`);
+  }
+  assert.match(html, /<textarea id="agentGoalInput"/);
+  assert.equal((html.match(/data-agent-demo=/g) || []).length, 5);
+  console.log('✔ 实验广场十二张本地封面、六类内置引擎、筛选分类与首页 AI 入口校验通过');
+}
+
 async function testThreeScenesContract() {
   const read = (file) => fs.readFile(path.join(__dirname, 'public', file), 'utf8');
   const app = await read('app.js');
@@ -159,7 +190,7 @@ async function testThreeScenesContract() {
   assert.doesNotMatch(app, /from '\.\/scenes\//, '场景必须在进入实验台后才加载');
   for (const name of SCENES) {
     const code = await read('scenes/' + name + '.js');
-    assert.ok(app.includes(name + ": () => import('./scenes/" + name + ".js')"), name + ' 未接入路由');
+    assert.ok(app.includes(name + ": () => import('./scenes/" + name + ".js"), name + ' 未接入路由');
     for (const method of ['createScene', 'applyControl', 'resetCamera', 'dispose', 'recordCurrent', 'bindScenePicking']) {
       assert.ok(code.includes(method), name + ' 缺少 ' + method);
     }
@@ -197,9 +228,9 @@ async function testThreeScenesContract() {
   console.log('✔ 小车滑轮与砝码、斜面和杠杆记录、毛巾资源清理及影子方位标校验通过');
   assert.match(app, /other\.series === row\.series && other\.condition !== row\.condition/);
   assert.match(app, /comparisons\.length < 2/);
-  assert.equal(app.match(/loadHtmlIntoSandbox\(getSolarSandboxHtml\(/g)?.length, 1);
-  assert.match(app, /if \(engine === 'solar_sandbox'\) \{[^}]*\};\s+loadHtmlIntoSandbox\(getSolarSandboxHtml/);
-  assert.match(app, /async function fetchConfigStatus\(\) \{[\s\S]+?location\.hostname[\s\S]+?return;[\s\S]+?fetch\('\/api\/config-status'/);
+  assert.match(app, /async function fetchConfigStatus\(\) \{[\s\S]+?location\.hostname[\s\S]+?return;[\s\S]+?fetch\('\.?\/api\/config-status'/);
+  assert.match(app, /await getLocalSolarSandboxHtml\(ctx\.lesson\.id, dir\.initialPreset, buildId\)/);
+  assert.ok(app.includes("msg.type === 'SOLAR_READY'"));
   assert.match(getSolarSandboxHtml('6b-u3-l3'), /data-model="eclipse"/);
   assert.match(getSolarSandboxHtml('3b-u3-l2'), /data-model="phase"/);
   assert.match(SOLAR_SYSTEM_SANDBOX_HTML, /function applyControl\(cmd\)/);
@@ -411,6 +442,46 @@ async function testAgentPlanner() {
   assertToolSteps(customPlan);
 
   // 3. 实时 AI 润色兜底与白名单约束校验
+  const stressPrompts = [
+    ['单摆半摆当一摆', '5a-u3-l3', 'half_as_one'],
+    ['摆绳打结怎么演示', '5a-u3-l3', 'shortened_knot'],
+    ['释放时推一把摆锤', '5a-u3-l3', 'push_release'],
+    ['电路接触不良', '4b-u2-l2', 'fault'],
+    ['简易电路导线松脱虚接，灯座没接好', '4b-u2-l2', 'fault'],
+    ['电路电池装反', '4b-u2-l2', 'reverse_battery'],
+    ['电路正负极短路', '4b-u2-l2', 'short'],
+    ['测力计未归零的斜面', '6a-u3-l2', 'unzeroed_gauge'],
+    ['斜面拉动不匀速', '6a-u3-l2', 'jerky_pull'],
+    ['小车运动快慢和拉力的关系', '4a-u3-l1', null],
+    ['摩擦力小车', '4a-u3-l1', null],
+    ['运动快慢和拉力', '4a-u3-l1', null],
+    ['太阳系行星对比', '6b-u3-l1', null],
+    ['观察月相变化', '3b-u3-l2', null]
+  ];
+  for (const [prompt, lessonId, fault] of stressPrompts) {
+    const plan = await planLessonWithAgent(prompt);
+    assert.equal(plan.lesson.id, lessonId, prompt);
+    const [, trial, mystery, repair] = plan.playbook.acts;
+    if (fault) {
+      assert.equal(trial.faultType, fault, prompt);
+      assert.notEqual(trial.faultType, mystery.faultType, prompt);
+      assert.equal(repair.repairDemo, true, prompt);
+    }
+    if (lessonId === '4a-u3-l1') {
+      assert.equal(plan.direction.engineType, 'mechanics');
+      assert.ok(plan.playbook.acts.every((act) => act.control.mode === 'cart'));
+    }
+    if (lessonId === '6b-u3-l1') {
+      assert.deepEqual(plan.playbook.acts.map((act) => act.control), [
+        { reset: true, speed: 1 }, { focusPlanet: 'earth', speed: 1.5 }, { focusPlanet: 'saturn', speed: 2 }
+      ]);
+    }
+    if (lessonId === '3b-u3-l2') {
+      assert.deepEqual(plan.playbook.acts.map((act) => act.control.moonAngle), [0, 90, 180]);
+      assert.equal(trial.control.record && mystery.control.record, true);
+    }
+  }
+
   const fallbackOnError = await planLessonWithAgent(AGENT_DEMO_PROMPTS[0].goalText, {}, {
     liveMode: true,
     callChatApi: async () => { throw new Error('network error'); }
@@ -489,7 +560,32 @@ function testPrintableLesson() {
   assert.ok(xssPlaybookHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(xssPlaybookHtml.includes('&lt;img src=x onerror=alert(2)&gt;'));
   assert.doesNotMatch(xssPlaybookHtml, /<script>|<img|<svg|<b>动作<\/b>/);
+  const worksheet = buildStudentWorksheetHtml({ ...ctx, whiteboardUrl: 'https://example.org/?mode=whiteboard&embed=1' });
+  assert.match(worksheet, /@page \{ size: A4/);
+  assert.match(worksheet, /学生实验单[\s\S]*保持不变的条件[\s\S]*观察现象或读数/);
+  assert.match(worksheet, /whiteboard&amp;embed=1/);
   console.log('✔ 21 节内置课的备课提示、A4 教案剧本表、XSS 转义与安全分享链接校验通过');
+}
+
+async function testClassroomQrAndIcons() {
+  const fixtures = [
+    ['', 37, '60d1693c6346b77b6915c7837af4079a7d340ffe93282918be24d101f07c3293'],
+    ['classroom/'.repeat(10), 57, '238553ab6f8ba8e470146d40001607780c582f87d6b948c3f4225bd3cf458260']
+  ];
+  for (const [prefix, modules, expected] of fixtures) {
+    const matrix = encodeClassroomQr(`https://xiaoke3d.top/${prefix}?lesson=5a-u3-l3&mode=whiteboard&embed=1`);
+    assert.equal(matrix.length, modules);
+    const pixels = Buffer.concat(matrix.map((row) => Buffer.from(row)));
+    assert.equal(createHash('sha256').update(pixels).digest('hex'), expected);
+  }
+  assert.throws(() => encodeClassroomQr('x'.repeat(272)), RangeError);
+  for (const size of [192, 512]) {
+    const png = await fs.readFile(path.join(__dirname, 'public', `icon-${size}.png`));
+    assert.equal(png.readUInt32BE(0), 0x89504e47);
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+  }
+  console.log('✔ 课堂白板二维码矩阵与 192/512 PWA 图标通过');
 }
 
 function waitForServerReady(proc, port) {
@@ -559,6 +655,7 @@ async function testServerHttpAndSecurity() {
       '/data/sandbox_presets.js',
       '/data/export_md.js',
       '/data/export_pptx.js',
+      '/data/classroom_qr.js',
       '/data/export_lesson_html.js',
       '/data/lesson_plan.js',
       '/data/fault_inquiry.js',
@@ -726,11 +823,13 @@ async function testCloudAdapters() {
 async function main() {
   await testJavaScriptSyntax();
   await testCurriculumData();
+  await testTemplateGallery();
   await testThreeScenesContract();
   testFaultInquiry();
   testSandboxAndMarkdown();
   await testAgentPlanner();
   testPrintableLesson();
+  await testClassroomQrAndIcons();
   await testServerHttpAndSecurity();
   await testCloudAdapters();
   console.log('\n🎉 全部自动化自检通过！');

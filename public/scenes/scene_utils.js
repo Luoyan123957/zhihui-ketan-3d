@@ -155,6 +155,29 @@ export function createBadgeSprite(text, { bg = '#731b28', border = '#fb7185', te
   return sprite;
 }
 
+export function createPrincipleLayer(parent, markers = [], guides = []) {
+  const group = new THREE.Group();
+  group.name = 'principle-annotations';
+  const paint = new THREE.LineDashedMaterial({ color: 0x19d9f1, dashSize: 0.105, gapSize: 0.052, depthTest: false, toneMapped: false });
+  function line(points) {
+    const geometry = new THREE.BufferGeometry().setFromPoints(points.map((point) => new THREE.Vector3(...point)));
+    const guide = new THREE.Line(geometry, paint);
+    guide.computeLineDistances();
+    guide.renderOrder = 997;
+    group.add(guide);
+  }
+  guides.forEach(line);
+  for (const [text, anchor, label, scale = 1.12] of markers) {
+    const badge = createBadgeSprite(text, { bg: '#102c48', border: '#22d3ee', scale });
+    badge.name = text;
+    badge.position.set(...label);
+    group.add(badge);
+    line([anchor, label]);
+  }
+  parent.add(group);
+  return group;
+}
+
 export function createPulseRing(radius, color) {
   const ring = new THREE.Group();
   for (const [inner, outer] of [[0.82, 0.91], [0.98, 1.045]]) {

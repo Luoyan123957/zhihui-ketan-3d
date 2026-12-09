@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { firstObstructedCard, OPTICS_FAULT_SETTINGS } from './fault_physics.js';
-import { bindScenePicking, createRendererAndControls, createFaultVisuals, createGlowTexture, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
+import { bindScenePicking, createRendererAndControls, createFaultVisuals, createPrincipleLayer, createGlowTexture, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
 
 const { degToRad, radToDeg, clamp } = THREE.MathUtils;
 const height = 0.98;
@@ -9,7 +9,7 @@ const targetZ = 2.05;
 
 export function createScene(container, callbacks = {}) {
   const rig = createRendererAndControls(container, {
-    cameraPos: [-3.1, 5.7, 8.8], targetPos: [0, 0.36, 0], bgColor: 0x121c2b, maxDistance: 16
+    cameraPos: callbacks.mysteryLayout ? [2.75, 6.3, 7.95] : [-3.1, 5.7, 8.8], targetPos: [0, 0.36, 0], bgColor: 0x121c2b, maxDistance: 16
   });
   const { scene, camera, renderer, controls, destroyResize } = rig;
   setupStudioLighting(scene, { keyIntensity: 2.1 });
@@ -140,6 +140,17 @@ export function createScene(container, callbacks = {}) {
   const reflectLamp = makeTarget(reflect, mirrorX, targetZ, false);
   mirror.name = 'reflection-mirror';
   reflectLamp.name = 'reflection-target-lamp';
+  const principle = callbacks.anatomy ? {
+    straight: createPrincipleLayer(straight, [
+      ['三点一线同轴光路', [-0.15, height, 0], [0, 1.92, 0.13], 1.55]
+    ], [[[-2.59, height, 0], [2.96, height, 0]]]),
+    reflect: createPrincipleLayer(mirror, [
+      ['入射角 = 反射角', [-0.045, 0, 0], [0.20, 0.92, -0.07], 1.45]
+    ], [[[-1.28, 0, 0], [0.95, 0, 0]]]),
+    shadow: createPrincipleLayer(shadow, [
+      ['影长从立杆底部量起', [0, 0.07, 0], [-1.25, 1.14, -0.5], 1.6]
+    ])
+  } : null;
   const spot = mesh(new THREE.SphereGeometry(0.055, 16, 12), red);
   const spotGlow = new THREE.Sprite(new THREE.SpriteMaterial({
     map: createGlowTexture('rgba(255, 40, 74, 0.95)', 'rgba(255, 34, 64, 0)'), transparent: true, depthWrite: false, toneMapped: false
@@ -366,6 +377,15 @@ export function createScene(container, callbacks = {}) {
 
   return {
     getState, applyControl, recordCurrent, focusFault, resetCamera,
+    setAnatomyVisible(visible) {
+      if (principle) Object.values(principle).forEach((layer) => { layer.visible = visible; });
+    },
+    focusAnatomy() {
+      if (state.mode === 'reflect') return rig.focusCamera([-2.1, 4.75, 5.0], [0, 0.85, 0.75]);
+      if (state.mode === 'shadow') return rig.focusCamera([-0.8, 6.25, 3.05], [0, 0.35, 0]);
+      return rig.focusCamera([-3.68, 2.76, 4.31], [-0.25, 1.06, 0]);
+    },
+    focusChallenge: () => rig.focusCamera([0.1, 4.85, 5.65], [0, 0.38, 0]),
     dispose() {
       renderer.setAnimationLoop(null);
       unbindPicking();

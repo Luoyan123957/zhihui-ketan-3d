@@ -98,7 +98,7 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 8;
+    controls.minDistance = 2.5;
     controls.maxDistance = 120;
 
     scene.add(new THREE.AmbientLight(0x94a3b8, 0.55));
@@ -202,13 +202,14 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
     function selectPlanet(specOrKey) {
       const targetKey = typeof specOrKey === 'string' ? specOrKey : specOrKey?.key;
       const found = bodies.find((b) => b.spec.key === targetKey || b.spec.name.includes(String(specOrKey || '')));
-      if (!found) return;
+      if (!found) return false;
       selectedBody = found;
       const s = found.spec;
       document.getElementById('cardTag').textContent = s.tag;
       document.getElementById('cardName').textContent = s.name;
       document.getElementById('cardDesc').textContent = s.desc;
       document.getElementById('cardMeta').textContent = s.meta;
+      return true;
     }
 
     const moonSlider = document.getElementById('moonAngle');
@@ -294,7 +295,12 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       moonSlider.addEventListener('input', () => updateMoon(Number(moonSlider.value)));
       updateMoon(Number(moonSlider.value));
     }
+    let trackedBody;
+    const previousTarget = new THREE.Vector3();
+    const focusPoint = new THREE.Vector3();
     function resetView() {
+      trackedBody = null;
+      if (!lunar) selectPlanet('sun');
       camera.position.set(...resetPosition);
       controls.target.set(...resetTarget);
       controls.update();
@@ -348,18 +354,32 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
     document.getElementById('recordPlanetBtn').addEventListener('click', recordCurrent);
 
     function applyControl(cmd) {
+      if (cmd.reset) resetView();
       if (Number.isFinite(cmd.speed)) {
         speedMultiplier = Math.max(0, Math.min(4, cmd.speed));
         speedSlider.value = String(speedMultiplier);
         speedVal.textContent = speedMultiplier.toFixed(1) + 'x';
       }
-      if (typeof cmd.paused === 'boolean') {
-        paused = cmd.paused;
+      if (typeof cmd.paused === 'boolean' || cmd.togglePaused) {
+        paused = cmd.togglePaused ? !paused : cmd.paused;
         togglePauseBtn.textContent = paused ? '▶ 继续公转' : '⏸ 暂停公转';
       }
-      if (!lunar && cmd.focusPlanet) selectPlanet(cmd.focusPlanet);
+      if (!lunar && cmd.focusPlanet && selectPlanet(cmd.focusPlanet)) {
+        trackedBody = selectedBody;
+        trackedBody.pivot.rotation.y = trackedBody.angle;
+        trackedBody.mesh.getWorldPosition(previousTarget);
+        const size = Math.max(2.7, trackedBody.spec.radius * 2);
+        controls.target.copy(previousTarget);
+        camera.position.copy(previousTarget).add(focusPoint.set(size, size * 0.66, size * 1.86));
+      }
       if (Number.isFinite(cmd.moonAngle)) updateMoon(cmd.moonAngle);
-      if (cmd.reset) resetView();
+      if (lunar && cmd.lunarView === 'near') {
+        controls.target.set(-1.25, 0, 0.8);
+        camera.position.set(-3.8, 6.1, 6.45);
+      } else if (lunar && cmd.lunarView === 'ground') {
+        controls.target.set(0.35, 0, 0);
+        camera.position.set(3.7, 2.4, 7.7);
+      }
       if (cmd.record) recordCurrent();
     }
     window.addEventListener('message', (event) => {
@@ -385,6 +405,23 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    const solarData = document.body.dataset;
+    window.addEventListener('keydown', (event) => {
+      if (!solarData.board || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+        event.target.closest?.('input, textarea, select, [contenteditable]') ||
+        (event.code === 'Space' && event.target.closest?.('button:focus-visible')) ||
+        !['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Space', 'KeyR'].includes(event.code)) return;
+      event.preventDefault();
+      window.parent.postMessage({ type: 'SOLAR_BOARD_KEY', buildId: solarData.solarBuild, code: event.code }, '*');
+    });
+    window.addEventListener('message', (event) => {
+      if (event.source === window.parent && event.data?.type === 'SOLAR_BOARD_MODE') {
+        solarData.board = event.data.active ? '1' : '';
+      }
+    });
+    if (solarData.preset) applyControl(JSON.parse(decodeURIComponent(solarData.preset)));
+    window.parent.postMessage({ type: 'SOLAR_READY', buildId: solarData.solarBuild }, '*');
+
     let last = performance.now();
     function animate(now) {
       requestAnimationFrame(animate);
@@ -397,6 +434,13 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
           b.mesh.rotation.y += dt * 0.45;
         }
       }
+      if (trackedBody) {
+        trackedBody.mesh.getWorldPosition(focusPoint);
+        const change = previousTarget.sub(focusPoint);
+        camera.position.sub(change);
+        controls.target.sub(change);
+        previousTarget.copy(focusPoint);
+      }
       controls.update();
       renderer.render(scene, camera);
     }
@@ -405,9 +449,33 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-export function getSolarSandboxHtml(lessonId) {
+let solarImportMap;
+function loadSolarImportMap() {
+  // The opaque iframe can load data modules without relaxing its sandbox or needing CORS.
+  solarImportMap ??= Promise.all([
+    ['three', '../vendor/three-r160/three.module.min.js'],
+    ['three/addons/controls/OrbitControls.js', '../vendor/three-r160/OrbitControls.js']
+  ].map(async ([name, path]) => {
+    const response = await fetch(new URL(path, import.meta.url));
+    if (!response.ok) throw new Error('无法加载天体模型的 3D 模块');
+    return [name, 'data:text/javascript;charset=utf-8,' + encodeURIComponent(await response.text())];
+  })).then((entries) => '<script type="importmap">' + JSON.stringify({ imports: Object.fromEntries(entries) }) + '</script>')
+    .catch((error) => {
+      solarImportMap = undefined;
+      throw error;
+    });
+  return solarImportMap;
+}
+
+export function getSolarSandboxHtml(lessonId, preset = {}, buildId = '', importMap = THREE_IMPORTMAP_HTML) {
   const model = lessonId === '6b-u3-l3' ? 'eclipse' : lessonId === '3b-u3-l2' ? 'phase' : 'planets';
-  return SOLAR_SYSTEM_SANDBOX_HTML.replace('data-model="planets"', 'data-model="' + model + '"');
+  const attributes = 'data-model="' + model + '" data-preset="' + encodeURIComponent(JSON.stringify(preset))
+    + '" data-solar-build="' + encodeURIComponent(buildId) + '"';
+  return SOLAR_SYSTEM_SANDBOX_HTML.replace('data-model="planets"', attributes).replace(THREE_IMPORTMAP_HTML, () => importMap);
+}
+
+export async function getLocalSolarSandboxHtml(lessonId, preset, buildId) {
+  return getSolarSandboxHtml(lessonId, preset, buildId, await loadSolarImportMap());
 }
 
 export function injectSandboxErrorBridge(rawHtml, buildId = 'build-1') {
