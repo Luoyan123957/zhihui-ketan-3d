@@ -54,6 +54,7 @@ export function createScene(container, callbacks = {}) {
     gravity: 'earth',
     faultType: 'none',
     speed: 1,
+    paused: false,
     timerRunning: false,
     timerElapsed: 0,
     timerDuration: 15,
@@ -283,6 +284,7 @@ export function createScene(container, callbacks = {}) {
 
   function start15sTimer() {
     lastNow = performance.now();
+    state.paused = false;
     state.timerRunning = true;
     state.timerElapsed = 0;
     state.swingCount = 0;
@@ -338,6 +340,15 @@ export function createScene(container, callbacks = {}) {
       state.canRecord = false;
       if (state.faultType !== faultType) animTime = 0;
     }
+    if (cmd.restart) {
+      animTime = 0;
+      state.timerRunning = false;
+      state.timerElapsed = state.swingCount = 0;
+      state.canRecord = false;
+      state.paused = false;
+      flashes.forEach((flash) => { flash.started = -Infinity; });
+    }
+    if (typeof cmd.paused === 'boolean') state.paused = cmd.paused;
     if (cmd.startTimer) {
       start15sTimer();
     } else if (cmd.stopTimer) {
@@ -365,10 +376,10 @@ export function createScene(container, callbacks = {}) {
   function animate(now) {
     if (disposed) return;
     rafId = requestAnimationFrame(animate);
-    const simDt = Math.max(0, (now - lastNow) / 1000) * state.speed;
+    const simDt = state.paused ? 0 : Math.max(0, (now - lastNow) / 1000) * state.speed;
     lastNow = now;
     animTime += simDt;
-    if (state.timerRunning) {
+    if (state.timerRunning && !state.paused) {
       const count = state.swingCount;
       state.timerElapsed = Math.min(state.timerDuration, state.timerElapsed + simDt);
       // A turn at the opposite end counts as half a swing.

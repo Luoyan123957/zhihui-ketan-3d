@@ -32,7 +32,7 @@ export function createScene(container, callbacks = {}) {
   setupStudioLighting(scene, { keyIntensity: 2.05 });
   const state = {
     engine: 'mechanics', mode: 'inclined_plane', faultType: 'none', angle: 30, surface: 'wood', pullForce: 1.4,
-    pivot: 0, leftWeights: 2, rightWeights: 2, running: false, elapsed: 0, canRecord: false
+    pivot: 0, leftWeights: 2, rightWeights: 2, running: false, paused: false, elapsed: 0, canRecord: false
   };
 
   const slate = new THREE.MeshStandardMaterial({ color: 0x243447, roughness: 0.6 });
@@ -394,13 +394,18 @@ export function createScene(container, callbacks = {}) {
       state.angle = cmd.faultType === 'steep_rough' ? 55 : 30;
       state.surface = cmd.faultType === 'steep_rough' ? 'towel' : 'wood';
     }
-    if (condition !== [state.mode, state.angle, state.surface, state.pullForce, state.faultType].join() || selectedFault || (cmd.start && state.mode !== 'lever')) {
+    if (condition !== [state.mode, state.angle, state.surface, state.pullForce, state.faultType].join() || selectedFault || cmd.restart || (cmd.start && state.mode !== 'lever')) {
       repairPose = cmd.revealVisuals && previousFault !== 'none' && state.faultType === 'none' && state.mode === 'inclined_plane'
         ? { angle: previousAngle, reading: gaugeReading, started: performance.now(), start: cmd.start } : null;
       state.running = Boolean(cmd.start && state.mode !== 'lever' && !repairPose);
+      state.paused = false;
       state.canRecord = false;
       peakReading = traveled = state.elapsed = 0;
       movementStart = performance.now();
+    }
+    if (state.running && typeof cmd.paused === 'boolean' && cmd.paused !== state.paused) {
+      state.paused = cmd.paused;
+      if (!state.paused) movementStart = performance.now() - state.elapsed * 1000;
     }
     if (typeof cmd.revealVisuals === 'boolean') showOffsetBand = cmd.revealVisuals;
     if (cmd.reset || wasCart !== (state.mode === 'cart')) resetView();
@@ -434,7 +439,7 @@ export function createScene(container, callbacks = {}) {
         if (start) applyControl({ start: true });
       }
     }
-    if (state.running) {
+    if (state.running && !state.paused) {
       const cart = state.mode === 'cart';
       const acceleration = (state.pullForce - SURFACES[state.surface].rolling * mass * g) / mass;
       const duration = cart ? (acceleration <= 0 ? 1.2 : Math.sqrt(2 * distance / acceleration)) : inclineDuration;

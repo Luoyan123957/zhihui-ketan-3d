@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>小科智教 · 小学科学 3D 实验智能体</title>
   <meta name="theme-color" content="#2563eb" />
-  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="manifest" href="./manifest.webmanifest?v=16" />
   <script type="importmap">
   {
     "imports": {
@@ -25,7 +25,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=gallery-12" />
+  <link rel="stylesheet" href="./style.css?v=16" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -55,9 +55,8 @@
       </nav>
       <div class="sidebar-foot">
         <button type="button" id="modeToggleBtn" class="rail-item mode-pill demo" aria-label="当前为演示模式，点击切换">
-          <span class="mode-dot" aria-hidden="true"></span><span id="modeToggleText" class="rail-label">演示模式</span>
+          <span class="mode-dot" aria-hidden="true"></span><span id="modeToggleText" class="rail-label">21 节 3D 实验免 API 可用</span>
         </button>
-        <button type="button" id="exportMdBtn" class="rail-item" title="导出 A4 打印版教案 (.html)" aria-label="导出教案"><span aria-hidden="true">📥</span><span class="rail-label">导出教案</span></button>
       </div>
     </aside>
 
@@ -88,8 +87,28 @@
     <!-- 主体视图区 -->
     <main class="main-stage">
       <section id="stepView1" class="step-view active">
-        <section id="templateGallery" class="template-gallery" aria-labelledby="galleryHeading">
-          <h2 id="galleryHeading">实验广场</h2>
+        <section id="agentFloatingBar" class="agent-hero" aria-labelledby="agentHeroTitle">
+          <h1 id="agentHeroTitle"><img src="./icon.svg?v=atom-loader" alt="" width="44" height="44">Hi，我是小科智教</h1>
+          <div class="agent-input-bar">
+            <textarea id="agentGoalInput" rows="3" placeholder="一句话备课 | 帮我生成五上《摆的快慢》3D 实验与 4 幕错因剧本，重点突破“半摆当一摆”……" aria-label="输入备课需求"></textarea>
+            <div class="agent-input-tools">
+              <div class="agent-demo-chips" role="group" aria-label="试用备课能力">
+                <button type="button" class="agent-demo-chip" data-agent-demo="experiment">🧪 3D 交互实验</button>
+                <button type="button" class="agent-demo-chip" data-agent-demo="circuit">🔍 双向错因探究</button>
+                <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">🎬 4 幕课堂剧本</button>
+                <button type="button" class="agent-demo-chip" data-agent-demo="ppt">📊 整套 PPT 课件</button>
+                <button type="button" class="agent-demo-chip" data-agent-demo="worksheet">📄 A4 实验教案单</button>
+              </div>
+              <button type="button" id="runAgentPrepBtn" class="btn primary" aria-label="发送备课需求" title="发送备课需求">↑</button>
+            </div>
+          </div>
+          <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
+        </section>
+        <nav class="home-tabs" aria-label="首页视图">
+          <button type="button" data-home-view="gallery" aria-current="page">实验广场</button>
+          <button type="button" data-home-view="catalog">教材目录</button>
+        </nav>
+        <section id="templateGallery" class="template-gallery" aria-label="实验广场">
           <div id="templateFilters" class="template-filters" role="group" aria-label="筛选实验模板">
             <button type="button" data-template-filter="all" aria-pressed="true">全部模板</button>
             <button type="button" data-template-filter="flagship" aria-pressed="false">🔥 双向错因旗舰</button>
@@ -97,7 +116,7 @@
             <button type="button" data-template-filter="light" aria-pressed="false">🔦 光学</button>
             <button type="button" data-template-filter="space" aria-pressed="false">🌍 地球与宇宙</button>
           </div>
-          <div class="template-gallery-scroll" role="region" aria-label="实验模板" tabindex="0">
+          <div class="template-gallery-scroll">
             <div id="templateGrid" class="template-grid"></div>
           </div>
         </section>
@@ -195,20 +214,6 @@
             <button type="button" id="lessonEmbedBtn" class="btn secondary full-width hidden" aria-haspopup="dialog">📊 插入到 PPT</button>
           </aside>
         </div>
-        <div id="agentFloatingBar" class="agent-floating">
-          <div class="agent-demo-chips" role="group" aria-label="示范备课场景">
-            <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">试试：摆的快慢 · 半摆当一摆 ↗</button>
-            <button type="button" class="agent-demo-chip" data-agent-demo="circuit">简易电路 · 电池反接</button>
-            <button type="button" class="agent-demo-chip" data-agent-demo="optics">光的反射 · 镜面偏斜</button>
-            <button type="button" class="agent-demo-chip" data-agent-demo="mechanics">斜面 · 测力计归零</button>
-          </div>
-          <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
-          <div class="agent-input-bar">
-            <label for="agentGoalInput" class="agent-composer-label">✨ AI 备课</label>
-            <input id="agentGoalInput" type="text" placeholder="一句话生成 3D 实验与错因剧本，如：备一节五上《摆的快慢》，重点突破半摆当一摆…" aria-label="输入备课需求" />
-            <button type="button" id="runAgentPrepBtn" class="btn primary" aria-label="发送备课需求" title="发送备课需求">↑</button>
-          </div>
-        </div>
       </section>
 
       <!-- ================= 步骤二：AI 构建方向规划与选择页 ================= -->
@@ -255,11 +260,12 @@
                 <button type="button" id="resetCameraBtn" class="btn small secondary" aria-label="重置视角">🎯 重置视角</button>
                 <button type="button" id="backToStep2Btn" class="btn small secondary">🧭 换方向</button>
                 <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
-                <button type="button" id="stageEmbedBtn" class="btn small secondary hidden" aria-haspopup="dialog">📊 插入到 PPT</button>
-                <button type="button" id="stageWhiteboardBtn" class="btn small primary">🖥️ 切到课中白板</button>
+                <button type="button" id="stageEmbedBtn" class="btn small secondary" aria-haspopup="dialog">📤 导出课件 / 教案</button>
+                <button type="button" id="stageWhiteboardBtn" class="btn small primary">🖥️ 进课中白板</button>
               </div>
             </div>
 
+            <div id="stageDirections" class="stage-directions" role="group" aria-label="教学视角"></div>
             <div id="inquiryModes" class="inquiry-modes hidden" role="group" aria-label="实验探究模式">
               <button type="button" data-inquiry-mode="standard" data-whiteboard-label="✅ 动手做" class="seg-btn active" aria-pressed="true">✅ 标准探究</button>
               <button type="button" data-inquiry-mode="trial" data-whiteboard-label="⚠️ 模拟做错" class="seg-btn" aria-pressed="false">⚠️ 正向试错（做错会怎样）</button>
@@ -289,7 +295,13 @@
             </div>
 
             <!-- 底部实体感操作面板（随当前 3D 引擎动态切换） -->
-            <div id="controlDeck" class="control-deck"></div>
+            <div id="stageControls" class="stage-controls">
+              <div id="controlDeck" class="control-deck"></div>
+              <div class="stage-quick-actions">
+                <button type="button" id="resetExperimentBtn" class="btn small secondary">↺ 重置实验</button>
+                <button type="button" id="repairExperimentBtn" class="btn small secondary" disabled>✨ 一键修复对比</button>
+              </div>
+            </div>
             <section id="inquiryPanel" class="inquiry-panel hidden" aria-label="双向错因探究操作"></section>
             <div id="whiteboardTop" class="board-only"></div>
             <div id="whiteboardDock" class="board-only">
@@ -324,6 +336,7 @@
                 </div>
                 <button type="button" id="toggleDockBtn" class="btn secondary" aria-expanded="true" aria-controls="whiteboardControls">🎛️ 收起面板</button>
               </div>
+              <p class="board-key-hint">翻页笔 ←/→ 切幕 · R 重置</p>
               <div id="whiteboardControls" role="group" aria-label="白板实验操控"></div>
             </div>
           </div>
@@ -338,9 +351,7 @@
             <section id="lessonPlanPanel" class="lesson-plan-card card" role="tabpanel" aria-labelledby="lessonPlanTab">
               <div id="lessonPlanContent" class="lesson-plan-content" tabindex="0" aria-label="本课备课教案"></div>
               <div class="lesson-plan-actions">
-                <button type="button" id="prepExportBtn" class="btn primary small">📥 导出打印版教案</button>
-                <button type="button" id="prepPptBtn" class="btn secondary small hidden" aria-haspopup="dialog">📊 插入到 PPT</button>
-                <button type="button" id="prepWhiteboardBtn" class="btn secondary small">🖥️ 切到课中白板</button>
+                <button type="button" id="prepExportBtn" class="btn secondary small">🖨️ 打印 A4 教案</button>
               </div>
             </section>
             <div id="copilotPanel" class="copilot-card card hidden" role="tabpanel" aria-labelledby="copilotTab">
@@ -468,7 +479,7 @@
   <dialog id="pptExportModal" class="modal-card ppt-export-modal" aria-labelledby="pptExportTitle">
     <div class="modal-head">
       <div>
-        <h3 id="pptExportTitle">📊 插入到 PPT / 希沃白板</h3>
+        <h3 id="pptExportTitle">📤 导出课件 / 教案</h3>
         <p id="pptExportLesson"></p>
       </div>
       <form method="dialog">
@@ -476,25 +487,39 @@
       </form>
     </div>
     <div class="modal-body">
-      <fieldset id="pptInquiryModes" class="ppt-options">
-        <legend>打开时的探究模式</legend>
-        <label><input type="radio" name="pptInquiry" value="standard" checked><span>✅ 动手做</span></label>
-        <label><input type="radio" name="pptInquiry" value="trial"><span>⚠️ 模拟做错</span></label>
-        <label><input type="radio" name="pptInquiry" value="mystery"><span>🔍 大家来找错</span></label>
-      </fieldset>
-      <section class="ppt-option">
-        <h4>方式一：一键生成 16:9 互动课件页（推荐）</h4>
-        <p>下载单页 .pptx 后直接复制粘贴进你的课件，放映时点 3D 画面即开满屏互动白板。</p>
-        <button type="button" id="downloadPptxBtn" class="btn primary">📥 一键下载互动 PPT 页 (.pptx)</button>
-        <p id="pptStageCaptureTip" class="ppt-capture-tip hidden">提示：进入 3D 实验台调好视角后再导出，PPT 封面将自动截取真实 3D 画面。</p>
-        <p id="pptExportStatus" role="status" class="hidden"></p>
+      <section id="pptExportSlides" class="ppt-option">
+        <h4>16:9 互动 PPT</h4>
+        <fieldset class="ppt-options" aria-label="课件页数">
+          <label><input type="radio" name="pptScope" value="deck" checked><span>整套互动课件（推荐，约 6 页）</span></label>
+          <label><input type="radio" name="pptScope" value="single"><span>仅导出当前单页</span></label>
+        </fieldset>
+        <p id="pptStageCaptureTip" class="ppt-capture-tip">每幕配有 3D 画面、课堂提问和白板直达入口。</p>
+        <button type="button" id="downloadPptxBtn" class="btn primary">📥 下载整套互动课件 (.pptx)</button>
       </section>
       <section class="ppt-option">
-        <h4>方式二：页内直接嵌入（希沃白板 / Web Viewer）</h4>
+        <h4>A4 打印资料</h4>
+        <div class="ppt-guides">
+          <button type="button" id="exportMdBtn" class="btn secondary">📄 下载教师教案</button>
+          <button type="button" id="downloadWorksheetBtn" class="btn secondary">📝 下载学生实验单</button>
+        </div>
+      </section>
+      <p id="pptExportStatus" role="status" class="hidden"></p>
+      <section id="pptShare" class="ppt-option">
+        <h4>白板直达链接与二维码</h4>
+        <fieldset id="pptInquiryModes" class="ppt-options">
+          <legend>打开时的探究模式</legend>
+          <label><input type="radio" name="pptInquiry" value="standard" checked><span>✅ 动手做</span></label>
+          <label><input type="radio" name="pptInquiry" value="trial"><span>⚠️ 模拟做错</span></label>
+          <label><input type="radio" name="pptInquiry" value="mystery"><span>🔍 大家来找错</span></label>
+        </fieldset>
         <div class="ppt-link-row">
           <input id="pptEmbedUrl" type="url" readonly aria-label="白板嵌入链接">
           <button type="button" id="copyPptEmbedBtn" class="btn secondary" aria-live="polite">📋 一键复制</button>
         </div>
+        <figure id="pptQrFigure" class="ppt-qr">
+          <canvas id="pptQrCanvas" role="img" aria-label="课堂白板直达二维码"></canvas>
+          <figcaption>扫码进入本课白板</figcaption>
+        </figure>
         <div class="ppt-guides" role="group" aria-label="使用的软件">
           <button type="button" class="seg-btn" data-ppt-guide="seewo" aria-pressed="true">希沃白板 5</button>
           <button type="button" class="seg-btn" data-ppt-guide="powerpoint" aria-pressed="false">PowerPoint</button>
@@ -507,6 +532,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=gallery-12"></script>
+  <script type="module" src="./app.js?v=16"></script>
 </body>
 </html>

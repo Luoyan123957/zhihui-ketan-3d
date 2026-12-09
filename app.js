@@ -17,18 +17,25 @@ import {
   SANDBOX_SYSTEM_PROMPT,
   buildSandboxUserPrompt,
   buildRepairPrompt
-} from './data/sandbox_presets.js';
+} from './data/sandbox_presets.js?v=16';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS } from './data/agent_planner.js';
+import { drawClassroomQr } from './data/classroom_qr.js';
 import { FEATURED_TEMPLATES } from './data/template_covers.js?v=gallery-12';
 
 const SCENE_LOADERS = {
-  pendulum: () => import('./scenes/pendulum.js'),
+  pendulum: () => import('./scenes/pendulum.js?v=16'),
   circuit: () => import('./scenes/circuit.js'),
   earth: () => import('./scenes/earth.js'),
   optics: () => import('./scenes/optics.js'),
-  mechanics: () => import('./scenes/mechanics.js')
+  mechanics: () => import('./scenes/mechanics.js?v=16')
+};
+
+const prepExamples = {
+  experiment: '备一节《让小车运动起来》，用 3D 实验对比不同拉力下的小车运动，记录相同距离的用时。',
+  ppt: '备一节五上《光的反射》，用镜面偏斜做错因探究，生成带逐幕白板链接的整套 PPT。',
+  worksheet: '备一节六上《斜面》，重点检查测力计未归零，准备可打印的 A4 教案和学生实验单。'
 };
 
 const STORAGE_KEY = 'xiaoke_zhijiao_api_v1';
@@ -269,8 +276,8 @@ function renderTemplateGallery() {
         <span class="cover-badge">${badge}</span>
         <button type="button" class="cover-switch" data-template-action="directions" aria-label="换模板 · ${title}">换模板 ↗</button>
         <div class="cover-actions">
-          <button type="button" data-template-action="prep">📝 课前备课</button>
-          <button type="button" data-template-action="board">🖥️ 直进白板</button>
+          <button type="button" data-template-action="board">🖥️ 直接进白板</button>
+          <button type="button" data-template-action="ppt">📊 一键下整套 PPT</button>
         </div>
       </div>
       <h3>${title}</h3>
@@ -310,6 +317,7 @@ function goToStep(stepNum) {
     }
   }
 
+  if (appState.step !== stepNum) window.scrollTo(0, 0);
   appState.step = stepNum;
   els.stepBtns.forEach((btn) => {
     btn.classList.toggle('active', Number(btn.dataset.stepBtn) === stepNum);
@@ -327,20 +335,22 @@ function updateModeUI() {
   els.modeToggleBtn.classList.toggle('live', appState.liveMode);
   els.modeToggleBtn.classList.toggle('demo', !appState.liveMode);
   const label = appState.liveMode ? '实时 AI 模式' : '演示模式';
-  els.modeToggleText.textContent = label;
+  const count = TEXTBOOK_VOLUMES.flatMap((volume) => volume.units).flatMap((unit) => unit.lessons)
+    .filter((lesson) => lesson.presetEngine !== 'ai_sandbox').length;
+  els.modeToggleText.textContent = appState.liveMode ? label : `${count} 节 3D 实验免 API 可用`;
   els.modeToggleBtn.setAttribute('aria-label', `当前为${label}，点击切换`);
   els.modeToggleBtn.title = `当前为${label}，点击切换`;
   els.copilotModeBadge.textContent = appState.liveMode ? '实时大模型联动' : '本地演示引擎联动';
 }
 
 async function fetchConfigStatus() {
-  if (location.protocol === 'file:' || /(^|\.)(github\.io|vercel\.app|netlify\.app)$/i.test(location.hostname)) {
+  if (location.protocol !== 'http:' && !location.hostname.endsWith('.vercel.app') && location.hostname !== 'localhost') {
     appState.backendApiAvailable = false;
     renderEnvNotice();
     return;
   }
   try {
-    const resp = await fetch('/api/config-status', { cache: 'no-store' });
+    const resp = await fetch('./api/config-status', { cache: 'no-store' });
     const contentType = String(resp.headers.get('content-type') || '').toLowerCase();
     if (!resp.ok || !contentType.includes('application/json')) {
       appState.backendApiAvailable = false;
@@ -521,7 +531,7 @@ async function callDirectBrowserChat({ cfg, systemPrompt, messages, responseForm
 async function callChatApi({ systemPrompt, messages, responseFormat, temperature = 0.4, signal }) {
   const cfg = appState.apiConfig;
   if (appState.backendApiAvailable) {
-    const resp = await fetch('/api/chat', {
+    const resp = await fetch('./api/chat', {
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json' },
@@ -716,7 +726,7 @@ async function runAgentPrepFlow(rawGoal) {
   if (appState.agentRunning) return;
   const goal = String(rawGoal ?? els.agentGoalInput?.value ?? '').trim();
   if (!goal) {
-    showPageFeedback('请先输入备课需求，或点击下方示范芯片一键体验。');
+    showPageFeedback('请输入备课需求，或点击一项能力填入示例。');
     els.agentGoalInput?.focus({ preventScroll: true });
     return;
   }
@@ -941,7 +951,10 @@ async function buildAndEnterLab(opts = {}) {
   const ctx = getCurrentContext();
   const dir = getSelectedDirection() || getFallbackDirections(ctx.lesson, ctx.coreConcept, ctx.gradeBand)[0];
   appState.customRequirement = els.directionCustomReq.value.trim();
+  const keepWork = opts.keepWork && appState.labLesson === ctx.lesson;
+  const history = keepWork ? appState.inquiry : null;
   const run = ++appState.labRun;
+  if (appState.step !== 3) window.scrollTo(0, 0);
   appState.labLesson = ctx.lesson;
   appState.labDirection = dir;
   appState.sandboxSource = 'none';
@@ -966,6 +979,10 @@ async function buildAndEnterLab(opts = {}) {
   els.sandboxStatusOverlay.classList.add('hidden');
   els.stageLessonTitle.textContent = ctx.lesson.title;
   els.stageDirectionTitle.textContent = `方向 ${dir.id}：${dir.title}`;
+  document.getElementById('stageDirections').innerHTML = '<span>教学视角</span>' + appState.directions.map((direction) => {
+    const label = { standard: '实测', anatomy: '原理', challenge: '挑战' }[direction.templateType] || '方案';
+    return `<button type="button" class="seg-btn" data-stage-direction="${escapeHtml(direction.id)}" aria-pressed="${direction === dir}" title="${escapeHtml(direction.title)}">${escapeHtml(direction.id)} · ${label}</button>`;
+  }).join('');
   els.stageEngineTag.textContent = isVerifiedTemplateLesson(ctx.lesson)
     ? '⚡ 已验证 3D 模板（免 Key 即玩）'
     : dir.engineLabel;
@@ -980,10 +997,12 @@ async function buildAndEnterLab(opts = {}) {
   syncPlaybookUi();
 
   // 重置记录与对话欢迎语
-  appState.records = [];
-  appState.summaryText = '';
-  els.summaryPanel.classList.add('hidden');
-  els.summaryHint.textContent = '';
+  if (!keepWork) {
+    appState.records = [];
+    appState.summaryText = '';
+    els.summaryPanel.classList.add('hidden');
+    els.summaryHint.textContent = '';
+  }
   renderRecordsTable();
 
   const engine = dir.engineType || ctx.lesson.presetEngine || 'ai_sandbox';
@@ -1004,6 +1023,10 @@ async function buildAndEnterLab(opts = {}) {
   }
 
   if (run === appState.labRun) {
+    if (history && appState.inquiry) {
+      appState.inquiry.trialHistory = history.trialHistory;
+      appState.inquiry.caseHistory = history.caseHistory;
+    }
     lessonPlanContent.querySelectorAll('[data-prep-rehearse]').forEach((button) => { button.disabled = !appState.inquiry; });
     initCopilotGreeting(ctx, dir, engine);
   }
@@ -1022,6 +1045,7 @@ async function mountSculptedScene(engine, dir, ctx, run, opts = {}) {
   if (run !== appState.labRun) return;
 
   appState.sceneModule = sceneModule;
+  let displayedFault;
   appState.activeScene = sceneModule.createScene(els.threeContainer, {
     anatomy: appState.anatomyEnabled,
     mysteryLayout: inquiryMode === 'mystery',
@@ -1037,6 +1061,10 @@ async function mountSculptedScene(engine, dir, ctx, run, opts = {}) {
     onTimerComplete: (state) => addAgentTrace('计时完成', '15 秒实测 ' + state.swingCount + ' 次' + (isMysteryInspection() ? '' : '，已记表'), 'ok'),
     onStateChange: (state) => {
       syncTrialNotice(state);
+      if (state.faultType !== displayedFault) {
+        displayedFault = state.faultType;
+        syncFaultCameraButton(state);
+      }
       if (engine === 'circuit') {
         renderCircuitHud(state);
         syncCircuitDeckButtons(state);
@@ -1121,6 +1149,11 @@ function syncFaultCameraButton(state = appState.activeScene?.getState?.()) {
     && (inquiry.mode === 'trial' || inquiry.mode === 'mystery' && inquiry.solved)));
   inquiryUi.camera.classList.toggle('hidden', !visible);
   inquiryUi.camera.disabled = Boolean(inquiry?.repairing);
+  const repair = document.getElementById('repairExperimentBtn');
+  repair.disabled = !state?.faultType || state.faultType === 'none' || Boolean(inquiry?.repairing)
+    || (els.appShell.classList.contains('whiteboard-mode') && inquiry?.mode === 'mystery' && !inquiry.solved);
+  repair.classList.toggle('primary', !repair.disabled);
+  repair.classList.toggle('secondary', repair.disabled);
   inquiryUi.camera.setAttribute('aria-pressed', String(Boolean(inquiry?.closeup)));
   inquiryUi.viewport.classList.toggle('fault-closeup', Boolean(inquiry?.closeup));
   inquiryUi.camera.textContent = inquiry?.closeup ? '🔭 回到全景'
@@ -1230,19 +1263,30 @@ function applyInquiryControl(control) {
   return state;
 }
 
-function openMystery(caseIndex) {
-  const inquiry = appState.inquiry;
-  const engine = appState.activeEngine;
-  Object.assign(inquiry, { caseIndex, solved: false, fixed: false, repairing: false, attempts: 0, visit: inquiry.visit + 1 });
-  const { fault } = activeMystery();
-  const autoCount = fault === 'half_as_one';
-  applyInquiryControl({
+function mysteryControl(engine, faultType) {
+  const autoCount = faultType === 'half_as_one';
+  return {
     resetFault: true,
     revealVisuals: false,
-    faultType: fault,
+    faultType,
     ...(engine === 'pendulum' && { lengthCm: 30, mass: 'medium', gravity: 'earth', speed: autoCount ? 2 : 1, startTimer: autoCount, stopTimer: !autoCount }),
-    ...(fault === 'jerky_pull' && { start: true })
-  });
+    ...(faultType === 'jerky_pull' && { start: true })
+  };
+}
+
+function trialControl(engine, faultType) {
+  return {
+    faultType,
+    revealVisuals: true,
+    ...(engine === 'pendulum' && { startTimer: true }),
+    ...(['jerky_pull', 'steep_rough'].includes(faultType) && { start: true })
+  };
+}
+
+function openMystery(caseIndex) {
+  const inquiry = appState.inquiry;
+  Object.assign(inquiry, { caseIndex, solved: false, fixed: false, repairing: false, attempts: 0, visit: inquiry.visit + 1 });
+  applyInquiryControl(mysteryControl(appState.activeEngine, activeMystery().fault));
   appState.activeScene.resetCamera(false);
   renderInquiry();
 }
@@ -1274,12 +1318,7 @@ function runFaultTrial(faultType) {
   const fault = currentFaults()[faultType];
   changeInquiryMode('trial');
   appState.inquiry.trialHistory.set(faultType, fault);
-  applyInquiryControl({
-    faultType,
-    revealVisuals: true,
-    ...(engine === 'pendulum' && { startTimer: true }),
-    ...(['jerky_pull', 'steep_rough'].includes(faultType) && { start: true })
-  });
+  applyInquiryControl(trialControl(engine, faultType));
   return true;
 }
 
@@ -1979,11 +2018,16 @@ window.addEventListener('message', async (event) => {
   const buildId = appState.sandboxBuildId;
   let repairedId;
   if (msg.buildId !== buildId) return;
+  if (msg.type === 'SOLAR_BOARD_KEY' && appState.activeEngine === 'solar_sandbox') {
+    handleBoardShortcut(msg.code);
+    return;
+  }
   if (msg.type === 'SOLAR_READY' && appState.activeEngine === 'solar_sandbox' && appState.solarControls) {
     const commands = appState.solarControls;
     appState.solarControls = null;
     els.sandboxStatusOverlay.classList.add('hidden');
     commands.forEach(applySandboxControl);
+    syncSolarBoardMode();
     return;
   }
   if (msg.type === 'SANDBOX_ERROR' && appState.activeEngine === 'solar_sandbox') {
@@ -2470,8 +2514,7 @@ async function summarizeExperimentRecords() {
   els.summarizeBtn.textContent = '✨ AI 引导全班总结规律';
 }
 
-async function downloadLessonPlan() {
-  const ctx = getCurrentContext();
+async function downloadLessonPlan(ctx = getCurrentContext(), worksheet = false) {
   const { lesson } = ctx;
   const inLab = appState.labLesson === lesson && appState.step === 3;
   const direction = (inLab ? appState.labDirection : appState.directionLesson === lesson && getSelectedDirection())
@@ -2495,10 +2538,11 @@ async function downloadLessonPlan() {
     })
   };
   try {
-    const { buildLessonHtml } = await import('./data/export_lesson_html.js');
-    const blob = new Blob([buildLessonHtml(payload)], { type: 'text/html;charset=utf-8' });
-    downloadFile(blob, `小科智教_${safeLessonTitle(lesson.title)}_备课教案.html`);
-    addAgentTrace('导出教案', '已导出 A4 打印版教案与实验记录', 'ok');
+    const { buildLessonHtml, buildStudentWorksheetHtml } = await import('./data/export_lesson_html.js?v=16');
+    const html = worksheet ? buildStudentWorksheetHtml(payload) : buildLessonHtml(payload);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    downloadFile(blob, `小科智教_${safeLessonTitle(lesson.title)}_${worksheet ? '学生实验单' : '备课教案'}.html`);
+    addAgentTrace('导出教案', worksheet ? '已导出 A4 学生实验单' : '已导出 A4 打印版教案与实验记录', 'ok');
   } catch {
     showPageFeedback('教案生成失败，请重试。');
   }
@@ -2507,8 +2551,6 @@ async function downloadLessonPlan() {
 // ==================== 事件绑定与初始化 ====================
 const prepTabs = [...document.querySelectorAll('.prep-tabs [role="tab"]')];
 const lessonPlanContent = document.getElementById('lessonPlanContent');
-const prepPptBtn = document.getElementById('prepPptBtn');
-const prepWhiteboardBtn = document.getElementById('prepWhiteboardBtn');
 const recordsTabCount = document.getElementById('recordsTabCount');
 const boardComparisonBtn = document.getElementById('boardComparisonBtn');
 const boardComparison = document.getElementById('boardComparison');
@@ -2723,8 +2765,7 @@ function bindLessonPrep() {
     if (isMysteryInspection()) changeInquiryMode('trial');
     runFaultTrial(faultId);
   });
-  document.getElementById('prepExportBtn').addEventListener('click', downloadLessonPlan);
-  prepWhiteboardBtn.addEventListener('click', toggleWhiteboardMode);
+  document.getElementById('prepExportBtn').addEventListener('click', () => downloadLessonPlan());
   boardComparisonBtn.addEventListener('click', () => setBoardComparison(boardComparisonBtn.getAttribute('aria-expanded') !== 'true'));
   document.getElementById('boardCloseComparisonBtn').addEventListener('click', () => setBoardComparison(false, true));
   boardClearRecordsBtn.addEventListener('click', clearExperimentRecords);
@@ -2769,14 +2810,11 @@ function syncWhiteboardEntries() {
   const shareLesson = !els.generateDirectionsBtn.disabled && lesson.presetEngine !== 'ai_sandbox';
   els.directWhiteboardBtn.classList.toggle('hidden', !shareLesson);
   els.lessonEmbedBtn.classList.toggle('hidden', !shareLesson || !getPptLessonLocation(lesson));
-  els.stageEmbedBtn.classList.toggle('hidden', !getPptLessonLocation(appState.labLesson));
-  prepPptBtn.classList.toggle('hidden', els.stageEmbedBtn.classList.contains('hidden'));
+  els.stageEmbedBtn.classList.toggle('hidden', active && !getPptLessonLocation(appState.labLesson));
   els.whiteboardBtn.disabled = !active && !canOpenWhiteboard(appState.step === 3 ? appState.labLesson : lesson);
   els.stageWhiteboardBtn.disabled = !canOpenWhiteboard(appState.labLesson);
   els.whiteboardBtn.title = els.whiteboardBtn.disabled ? sandboxWhiteboardTip : '';
   els.stageWhiteboardBtn.title = els.stageWhiteboardBtn.disabled ? sandboxWhiteboardTip : '';
-  prepWhiteboardBtn.disabled = els.stageWhiteboardBtn.disabled;
-  prepWhiteboardBtn.title = els.stageWhiteboardBtn.title;
   els.whiteboardDock.classList.toggle('sandbox-dock', Boolean(appState.activeEngine?.endsWith('_sandbox')));
 }
 
@@ -2803,11 +2841,12 @@ function setWhiteboardMode(active, focus = true) {
   els.whiteboardBtn.textContent = active ? '📝 返回课前备课' : '🖥️ 切换课中白板';
   els.whiteboardBtn.setAttribute('aria-pressed', String(active));
   els.resetCameraBtn.textContent = active ? '🎯 重置' : '🎯 重置视角';
-  els.stageEmbedBtn.textContent = active ? '📊 插入 PPT' : '📊 插入到 PPT';
+  els.stageEmbedBtn.textContent = active ? '📤 导出' : '📤 导出课件 / 教案';
   inquiryModeButtons.forEach((button, index) => {
     button.textContent = active ? button.dataset.whiteboardLabel : prepModeLabels[index];
   });
 
+  const stageControls = document.getElementById('stageControls');
   const stageButtons = els.stageWhiteboardBtn.parentElement;
   const stageTopbar = stageButtons.parentElement;
   let loading;
@@ -2815,7 +2854,7 @@ function setWhiteboardMode(active, focus = true) {
     stageButtons.before(inquiryUi.modes);
     stageButtons.append(els.whiteboardBtn);
     els.whiteboardTop.append(stageTopbar, inquiryUi.notice, els.stageHud);
-    els.whiteboardControls.append(inquiryUi.panel, els.controlDeck);
+    els.whiteboardControls.append(inquiryUi.panel, stageControls);
     inquiryUi.notice.tabIndex = 0;
     setDockExpanded(true);
     if (appState.step !== 3) loading = goToStep(3);
@@ -2825,14 +2864,20 @@ function setWhiteboardMode(active, focus = true) {
     document.getElementById('workspaceTools').append(els.whiteboardBtn);
     inquiryUi.viewport.before(stageTopbar, inquiryUi.modes, inquiryUi.notice);
     els.sandboxStatusOverlay.before(els.stageHud);
-    els.whiteboardTop.before(els.controlDeck, inquiryUi.panel);
+    els.whiteboardTop.before(stageControls, inquiryUi.panel);
     inquiryUi.notice.removeAttribute('tabindex');
   }
   syncWhiteboardEntries();
+  syncSolarBoardMode();
   syncPlaybookUi();
   syncFaultCameraButton();
   window.dispatchEvent(new Event('resize'));
-  if (focus) (active ? els.whiteboardBtn : els.stageWhiteboardBtn).focus({ preventScroll: true });
+  if (focus) {
+    if (active) {
+      inquiryUi.viewport.tabIndex = -1;
+      inquiryUi.viewport.focus({ preventScroll: true });
+    } else els.stageWhiteboardBtn.focus({ preventScroll: true });
+  }
   return loading;
 }
 
@@ -2840,12 +2885,58 @@ function toggleWhiteboardMode() {
   setWhiteboardMode(!els.appShell.classList.contains('whiteboard-mode'));
 }
 
-function getWhiteboardUrl(lesson, inquiryMode, embed = true) {
+function syncSolarBoardMode() {
+  if (appState.activeEngine === 'solar_sandbox' && !appState.solarControls && appState.sandboxHtml) {
+    els.sandboxFrame.contentWindow.postMessage({
+      type: 'SOLAR_BOARD_MODE', active: els.appShell.classList.contains('whiteboard-mode')
+    }, '*');
+  }
+}
+
+function resetExperiment() {
+  const { activeScene: scene, activeEngine: engine, inquiry, labDirection } = appState;
+  if (!scene || inquiry?.repairing) return;
+  const preset = labDirection.initialPreset || {};
+  if (inquiry?.mode === 'mystery') {
+    openMystery(inquiry.caseIndex);
+  } else if (inquiry?.mode === 'trial' && Object.hasOwn(currentFaults(), scene.getState().faultType)) {
+    runFaultTrial(scene.getState().faultType);
+  } else if (engine === 'solar_sandbox') {
+    applySandboxControl({ reset: true, paused: false, speed: 1, moonAngle: 0, ...preset });
+  } else if (scene.getState) {
+    applyInquiryControl({ ...preset, reset: true, restart: true, resetFault: true, stopTimer: true, revealVisuals: false });
+  } else {
+    applySandboxControl({ reset: true });
+  }
+}
+
+function handleBoardShortcut(code) {
+  if (!els.appShell.classList.contains('whiteboard-mode') || document.querySelector('dialog[open], #apiModal:not(.hidden)')) return false;
+  if (code === 'ArrowRight' || code === 'PageDown') playPlaybookAct(appState.activeActIndex + 1);
+  else if (code === 'ArrowLeft' || code === 'PageUp') playPlaybookAct(appState.activeActIndex - 1);
+  else if (code === 'KeyR') resetExperiment();
+  else if (code === 'Space') {
+    const { activeEngine: engine, activeScene: scene } = appState;
+    if (!scene || appState.inquiry?.repairing) return true;
+    const state = scene.getState?.();
+    if (engine === 'pendulum') scene.applyControl({ paused: !state.paused });
+    else if (engine === 'mechanics' && state.mode !== 'lever') {
+      scene.applyControl(state.running ? { paused: !state.paused } : { start: true });
+    } else if (engine === 'earth') scene.applyControl({ autoRotate: !state.autoRotate });
+    else if (engine === 'solar_sandbox') applySandboxControl({ togglePaused: true });
+  } else return false;
+  return true;
+}
+
+function getWhiteboardUrl(lesson, inquiryMode, embed = true, { act, fault, direction } = {}) {
   const url = new URL(location.href);
   url.hash = '';
   url.search = new URLSearchParams({ lesson: lesson.id, mode: 'whiteboard' });
   if (embed) url.searchParams.set('embed', '1');
   if (inquiryMode) url.searchParams.set('inquiry', inquiryMode);
+  if (act) url.searchParams.set('act', act);
+  if (fault) url.searchParams.set('fault', fault);
+  if (direction && direction !== 'A') url.searchParams.set('view', direction);
   return url.href;
 }
 
@@ -2924,7 +3015,7 @@ function drawLessonCover({ title, meta, modeLabel }) {
   return canvas.toDataURL('image/png');
 }
 
-function captureSolarSnapshot() {
+function captureSolarSnapshot(frame = els.sandboxFrame) {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     const timeout = setTimeout(() => {
@@ -2936,8 +3027,118 @@ function captureSolarSnapshot() {
       port1.close();
       resolve(typeof data === 'string' && data.length > 100 && data.startsWith('data:image/png;base64,') ? data : '');
     };
-    els.sandboxFrame.contentWindow.postMessage({ type: 'SOLAR_SNAPSHOT' }, '*', [port2]);
+    frame.contentWindow.postMessage({ type: 'SOLAR_SNAPSHOT' }, '*', [port2]);
   });
+}
+
+function createPptContext(ctx, isStage = false) {
+  const { lesson, volume, unit } = ctx;
+  const coreConcept = getCoreConceptById(lesson.coreConceptId);
+  const directions = getFallbackDirections(lesson, coreConcept, GRADE_BANDS[volume.gradeBand]);
+  const direction = (isStage && appState.labDirection) || directions.find((dir) => dir.recommended) || directions[0];
+  return {
+    ...ctx, coreConcept, direction, isStage,
+    title: lesson.title,
+    meta: `${volume.label} · ${unit.title}`,
+    playbook: (isStage && appState.playbook) || getDefaultPlaybookForLesson(lesson, direction)
+  };
+}
+
+async function captureActImages({ lesson, direction, playbook }) {
+  const host = document.createElement('div');
+  host.setAttribute('aria-hidden', 'true');
+  Object.assign(host.style, { position: 'fixed', left: '-10000px', top: '0', width: '1280px', height: '720px' });
+  document.body.append(host);
+  const { inquiryMode: _initialMode, ...preset } = direction.initialPreset || {};
+  const engine = direction.engineType || lesson.presetEngine;
+  let scene;
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  try {
+    if (engine === 'solar_sandbox') {
+      const frame = document.createElement('iframe');
+      frame.title = '互动课件截图';
+      frame.tabIndex = -1;
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.style.cssText = 'width:100%;height:100%;border:0';
+      host.append(frame);
+      const html = await getLocalSolarSandboxHtml(lesson.id, preset, 'ppt-preview');
+      await new Promise((resolve, reject) => {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => {
+          controller.abort();
+          reject(new Error('天体模型截图等待超时。'));
+        }, 6000);
+        window.addEventListener('message', ({ source, data }) => {
+          if (source !== frame.contentWindow || data?.type !== 'SOLAR_READY' || data.buildId !== 'ppt-preview') return;
+          clearTimeout(timeout);
+          controller.abort();
+          resolve();
+        }, { signal: controller.signal });
+        frame.srcdoc = html;
+      });
+      const images = [];
+      for (const act of playbook.acts) {
+        frame.contentWindow.postMessage({ type: 'SANDBOX_CONTROL', command: { ...preset, ...act.control, record: false } }, '*');
+        await nextFrame();
+        images.push(await captureSolarSnapshot(frame));
+      }
+      return images;
+    }
+
+    const { createScene } = await SCENE_LOADERS[engine]();
+    scene = createScene(host, { anatomy: direction.templateType === 'anatomy' });
+    const images = [];
+    for (const act of playbook.acts) {
+      scene.applyControl({ ...preset, resetFault: true, revealVisuals: false, restart: true });
+      scene.resetCamera?.(false);
+      scene.setAnatomyVisible?.(act.inquiryMode === 'standard' && direction.templateType === 'anatomy');
+      if (act.inquiryMode === 'mystery' && act.faultType) {
+        scene.applyControl(mysteryControl(engine, act.faultType));
+      } else {
+        scene.applyControl({ ...act.control, reset: false, record: false });
+        if (act.inquiryMode === 'trial' && act.faultType) {
+          scene.applyControl(trialControl(engine, act.faultType));
+          await scene.focusFault?.();
+        }
+      }
+      await nextFrame();
+      images.push(host.querySelector('canvas').toDataURL('image/png'));
+    }
+    return images;
+  } finally {
+    scene?.dispose();
+    host.remove();
+  }
+}
+
+function classroomQr(canvas, embedUrl) {
+  try {
+    return drawClassroomQr(canvas, embedUrl);
+  } catch {
+    // An unusually long hosting path can still be shared with the direct link.
+    return '';
+  }
+}
+
+async function downloadPptDeck(context, embedUrl = getWhiteboardUrl(context.lesson)) {
+  const { title, meta, lesson, direction, coreConcept, playbook } = context;
+  const [images, { buildLessonDeckPptxBlob }, { studentQuestion }] = await Promise.all([
+    captureActImages(context),
+    import('./data/export_pptx.js?v=16'),
+    import('./data/export_lesson_html.js?v=16')
+  ]);
+  const acts = playbook.acts.map((act, index) => ({
+    ...act,
+    imageDataUrl: images[index],
+    embedUrl: getWhiteboardUrl(lesson, act.inquiryMode, true, {
+      act: index + 1, fault: act.faultType, direction: direction.id
+    })
+  }));
+  downloadFile(buildLessonDeckPptxBlob({
+    title, meta, coreConcept: `2022 课标 · ${coreConcept.name}`, question: studentQuestion(lesson),
+    embedUrl, qrDataUrl: classroomQr(document.createElement('canvas'), embedUrl),
+    acts, notes: buildLessonNotes(lesson, direction)
+  }), `小科智教_${safeLessonTitle(title)}_整套互动课件.pptx`);
 }
 
 function bindPptExport() {
@@ -2948,6 +3149,11 @@ function bindPptExport() {
   const downloadButton = modal.querySelector('#downloadPptxBtn');
   const status = modal.querySelector('#pptExportStatus');
   const guides = modal.querySelectorAll('[data-ppt-guide]');
+  const qrCanvas = modal.querySelector('#pptQrCanvas');
+  const qrFigure = modal.querySelector('#pptQrFigure');
+  const singleTip = modal.querySelector('#pptStageCaptureTip');
+  const canShare = () => Boolean(getPptLessonLocation(context?.lesson));
+  const singlePage = () => modal.querySelector('[name="pptScope"]:checked').value === 'single';
   let context;
   let copyTimeout;
   const resetCopy = () => {
@@ -2956,25 +3162,34 @@ function bindPptExport() {
   };
   const updateLink = () => {
     resetCopy();
-    urlField.value = getWhiteboardUrl(context.lesson, modes.classList.contains('hidden') ? null : modes.querySelector(':checked').value);
+    if (!canShare()) return;
+    const mode = modes.classList.contains('hidden') ? null : modes.querySelector(':checked').value;
+    urlField.value = getWhiteboardUrl(context.lesson, mode, true, { direction: context.direction.id });
+    qrFigure.classList.toggle('hidden', !classroomQr(qrCanvas, urlField.value));
+  };
+  const updateScope = () => {
+    const single = singlePage();
+    downloadButton.textContent = single ? '📥 下载当前单页 (.pptx)' : '📥 下载整套互动课件 (.pptx)';
+    singleTip.textContent = single
+      ? (context.isStage ? '将截取实验台当前视角。' : '将使用课例封面。进入实验台后可截取当前视角。')
+      : '每幕配有 3D 画面、课堂提问和白板直达入口。';
   };
 
-  for (const button of [els.lessonEmbedBtn, els.stageEmbedBtn, prepPptBtn]) {
+  for (const button of [els.lessonEmbedBtn, els.stageEmbedBtn]) {
     button.addEventListener('click', () => {
-      const isStage = button !== els.lessonEmbedBtn;
-      const lesson = isStage ? appState.labLesson : getCurrentContext().lesson;
-      const location = getPptLessonLocation(lesson);
-      if (!location || els.appShell.classList.contains('embed-mode')) return;
-      const { volume, unit } = location;
-      context = { lesson, isStage, meta: `${volume.label} · ${unit.title}` };
-      const preset = getFallbackDirections(lesson, getCoreConceptById(lesson.coreConceptId))[0].initialPreset;
-      const supported = supportsFaultInquiry(lesson.presetEngine, preset?.mode);
+      if (els.appShell.classList.contains('embed-mode')) return;
+      context = createPptContext(getCurrentContext(), button === els.stageEmbedBtn);
+      const { lesson, direction, isStage } = context;
+      const supported = supportsFaultInquiry(lesson.presetEngine, direction.initialPreset?.mode);
       const currentMode = supported && isStage && appState.inquiry?.available ? appState.inquiry.mode : 'standard';
+      modal.querySelector('#pptExportSlides').classList.toggle('hidden', !canShare());
+      modal.querySelector('#pptShare').classList.toggle('hidden', !canShare());
       modes.classList.toggle('hidden', !supported);
       modes.querySelector(`[value="${currentMode}"]`).checked = true;
+      modal.querySelector('[name="pptScope"][value="deck"]').checked = true;
       modal.querySelector('#pptExportLesson').textContent = lesson.title;
-      modal.querySelector('#pptStageCaptureTip').classList.toggle('hidden', isStage);
       status.classList.add('hidden');
+      updateScope();
       updateLink();
       modal.showModal();
     });
@@ -2984,7 +3199,12 @@ function bindPptExport() {
     const rect = modal.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
   });
-  modes.addEventListener('change', updateLink);
+  modal.addEventListener('change', (event) => {
+    if (event.target.name === 'pptScope') updateScope();
+    else if (event.target.name === 'pptInquiry') updateLink();
+  });
+  els.exportMdBtn.addEventListener('click', () => downloadLessonPlan(context));
+  modal.querySelector('#downloadWorksheetBtn').addEventListener('click', () => downloadLessonPlan(context, true));
   for (const guide of guides) {
     guide.addEventListener('click', () => {
       for (const button of guides) {
@@ -3002,26 +3222,28 @@ function bindPptExport() {
     }
   });
   downloadButton.addEventListener('click', async () => {
-    const { lesson, isStage, meta } = context;
-    const title = lesson.title;
+    const { lesson, isStage, title, meta } = context;
     const modeLabel = modes.querySelector(':checked').nextElementSibling.textContent.split(' ').slice(1).join(' ');
     const embedUrl = urlField.value;
     downloadButton.disabled = true;
-    status.classList.add('hidden');
+    status.textContent = '正在准备课件…';
+    status.classList.remove('hidden');
     try {
-      let imageDataUrl = '';
-      if (isStage && appState.labLesson === lesson) {
-        const canvas = els.threeContainer.querySelector('canvas');
-        if (canvas?.width && canvas.height) imageDataUrl = canvas.toDataURL('image/png');
-        else if (appState.activeEngine === 'solar_sandbox') imageDataUrl = await captureSolarSnapshot();
-      }
-      if (!imageDataUrl) imageDataUrl = drawLessonCover({ title, meta, modeLabel });
-      const { buildLessonPptxBlob } = await import('./data/export_pptx.js');
-      downloadFile(buildLessonPptxBlob({ title, meta, modeLabel, embedUrl, imageDataUrl }),
-        `小科智教_${safeLessonTitle(title)}_互动实验页.pptx`);
+      if (singlePage()) {
+        let imageDataUrl = '';
+        if (isStage && appState.labLesson === lesson) {
+          const canvas = els.threeContainer.querySelector('canvas');
+          if (canvas?.width && canvas.height) imageDataUrl = canvas.toDataURL('image/png');
+          else if (appState.activeEngine === 'solar_sandbox') imageDataUrl = await captureSolarSnapshot();
+        }
+        if (!imageDataUrl) imageDataUrl = drawLessonCover({ title, meta, modeLabel });
+        const { buildLessonPptxBlob } = await import('./data/export_pptx.js?v=16');
+        downloadFile(buildLessonPptxBlob({ title, meta, modeLabel, embedUrl, imageDataUrl }),
+          `小科智教_${safeLessonTitle(title)}_互动实验页.pptx`);
+      } else await downloadPptDeck(context, embedUrl);
+      status.textContent = '课件已生成。';
     } catch {
-      status.textContent = '课件生成失败，请重试。';
-      status.classList.remove('hidden');
+      status.textContent = '课件生成失败，请确认浏览器支持 3D 后重试。';
     } finally {
       downloadButton.disabled = false;
     }
@@ -3059,6 +3281,25 @@ function bindEvents() {
 
   els.whiteboardBtn.addEventListener('click', toggleWhiteboardMode);
   els.stageWhiteboardBtn.addEventListener('click', toggleWhiteboardMode);
+  document.getElementById('resetExperimentBtn').addEventListener('click', resetExperiment);
+  document.getElementById('repairExperimentBtn').addEventListener('click', () => {
+    if (isMysteryInspection() && !appState.inquiry.solved) compareFaultRepair({});
+    else compareFaultRepair();
+  });
+  document.getElementById('stageDirections').addEventListener('click', (event) => {
+    const id = event.target.closest('[data-stage-direction]')?.dataset.stageDirection;
+    if (!id || id === appState.selectedDirectionId) return;
+    appState.selectedDirectionId = id;
+    buildAndEnterLab({ keepWork: true, preservePlaybook: true }).catch(() => {
+      showPageFeedback('教学视角加载失败，请重试。');
+    });
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+      event.target.closest?.('input, textarea, select, [contenteditable]') ||
+      (event.code === 'Space' && event.target.closest?.('button:focus-visible'))) return;
+    if (handleBoardShortcut(event.code)) event.preventDefault();
+  });
   els.whiteboardFullscreenBtn.addEventListener('click', toggleWhiteboardFullscreen);
   document.addEventListener('fullscreenchange', () => {
     const fullscreen = Boolean(document.fullscreenElement);
@@ -3070,7 +3311,6 @@ function bindEvents() {
   bindPptExport();
   bindLessonPrep();
 
-  els.exportMdBtn.addEventListener('click', downloadLessonPlan);
 
   // 步骤一交互
   els.builtInOnly.addEventListener('change', () => {
@@ -3132,7 +3372,7 @@ function bindEvents() {
   });
 
   els.agentGoalInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       runAgentPrepFlow(els.agentGoalInput.value);
     }
@@ -3141,9 +3381,8 @@ function bindEvents() {
   document.querySelectorAll('.agent-demo-chip[data-agent-demo]').forEach((chip) => {
     chip.addEventListener('click', () => {
       const prompt = AGENT_DEMO_PROMPTS.find((item) => item.id === chip.dataset.agentDemo);
-      const goalText = prompt?.goalText || chip.textContent.trim();
-      if (els.agentGoalInput) els.agentGoalInput.value = goalText;
-      runAgentPrepFlow(goalText);
+      els.agentGoalInput.value = prepExamples[chip.dataset.agentDemo] || prompt?.goalText || '';
+      els.agentGoalInput.focus();
     });
   });
 
@@ -3212,7 +3451,8 @@ function bindEvents() {
     syncAnatomy();
   });
   els.resetCameraBtn.addEventListener('click', () => {
-    if (appState.activeScene && typeof appState.activeScene.resetCamera === 'function') {
+    if (els.appShell.classList.contains('whiteboard-mode')) resetExperiment();
+    else if (appState.activeScene && typeof appState.activeScene.resetCamera === 'function') {
       appState.activeScene.resetCamera();
     } else {
       applySandboxControl({ reset: true });
@@ -3354,7 +3594,7 @@ function bindWorkbench() {
   });
   narrow.addEventListener('change', syncRailToggle);
   syncRailToggle();
-  sidebar.addEventListener('click', (event) => {
+  els.appShell.addEventListener('click', (event) => {
     const nav = event.target.closest('[data-home-view]');
     const start = event.target.closest('#newAgentPrepBtn');
     if (!nav && !start) return;
@@ -3362,7 +3602,10 @@ function bindWorkbench() {
     else if (appState.step !== 1) goToStep(1);
     sidebar.classList.remove('rail-open');
     syncRailToggle();
-    if (start) els.agentGoalInput.focus({ preventScroll: true });
+    if (start) {
+      els.agentGoalInput.scrollIntoView({ block: 'center' });
+      els.agentGoalInput.focus({ preventScroll: true });
+    }
   });
 
   const filters = document.getElementById('templateFilters');
@@ -3376,14 +3619,23 @@ function bindWorkbench() {
         (filter === 'flagship' && card.dataset.flagship === 'true');
       card.classList.toggle('hidden', !show);
     }
-    templateGrid.parentElement.scrollTop = 0;
   });
 
   templateGrid.addEventListener('click', (event) => {
     const card = event.target.closest('[data-template-id]');
     if (!card) return;
     const { volume, unit, lesson } = getLessonLocationById(card.dataset.templateId);
-    const action = event.target.closest('[data-template-action]')?.dataset.templateAction;
+    const button = event.target.closest('[data-template-action]');
+    const action = button?.dataset.templateAction;
+    if (action === 'ppt') {
+      button.disabled = true;
+      showPageFeedback('正在生成整套互动课件…');
+      downloadPptDeck(createPptContext({ volume, unit, lesson })).then(
+        () => showPageFeedback('互动课件已下载。'),
+        () => showPageFeedback('课件生成失败，请确认浏览器支持 3D 后重试。')
+      ).finally(() => { button.disabled = false; });
+      return;
+    }
     clearAgentRun();
     Object.assign(appState, {
       volumeId: volume.id, unitId: unit.id, lessonId: lesson.id, customLessonEntry: null,
@@ -3399,6 +3651,49 @@ function bindWorkbench() {
       showPageFeedback('3D 实验加载失败，请刷新或使用支持 WebGL 的浏览器。');
     });
   });
+}
+
+async function openBoardLink(params) {
+  const ctx = getCurrentContext();
+  const directionId = params.get('view');
+  if (['A', 'B', 'C'].includes(directionId)) {
+    appState.directions = getFallbackDirections(ctx.lesson, ctx.coreConcept, ctx.gradeBand);
+    appState.directionLesson = ctx.lesson;
+    appState.selectedDirectionId = directionId;
+  }
+  await setWhiteboardMode(true, false);
+  if (!els.appShell.classList.contains('whiteboard-mode') || appState.labLesson !== ctx.lesson) return;
+
+  const act = params.get('act');
+  const actIndex = /^[1-9]\d*$/.test(act || '') ? Number(act) - 1 : -1;
+  const current = appState.playbook?.acts[actIndex];
+  const requestedFault = params.get('fault');
+  const fault = requestedFault && appState.inquiry?.available && Object.hasOwn(currentFaults(), requestedFault)
+    ? requestedFault : null;
+  const requestedMode = params.get('inquiry');
+  const mode = ['standard', 'trial', 'mystery'].includes(requestedMode)
+    ? requestedMode : current?.inquiryMode || (fault ? 'trial' : null);
+  const caseIndex = fault ? currentCases().findIndex((entry) => entry.fault === fault) : -1;
+
+  if (current) {
+    const override = { inquiryMode: mode, repairDemo: mode === 'standard' && current.repairDemo };
+    if (mode === 'trial' && fault) {
+      const matchingAct = getDefaultPlaybookForLesson(ctx.lesson, appState.labDirection, fault).acts
+        .find((item) => item.inquiryMode === 'trial' && item.faultType === fault);
+      Object.assign(override, matchingAct || { faultType: fault });
+    } else if (mode === 'mystery' && caseIndex >= 0) {
+      override.faultType = fault;
+      override.teacherSay = currentCases()[caseIndex].phenomenon;
+    }
+    Object.assign(current, override);
+    await playPlaybookAct(actIndex);
+  } else if (mode === 'trial' && fault) {
+    if (isMysteryInspection()) changeInquiryMode('trial');
+    runFaultTrial(fault);
+  } else if (mode) {
+    changeInquiryMode(mode);
+    if (mode === 'mystery' && caseIndex > 0) openMystery(caseIndex);
+  }
 }
 
 function init() {
@@ -3425,10 +3720,7 @@ function init() {
       showPageFeedback(sandboxWhiteboardTip);
       return;
     }
-    const mode = params.get('inquiry');
-    Promise.resolve(setWhiteboardMode(true, false)).then(() => {
-      if (els.appShell.classList.contains('whiteboard-mode') && ['trial', 'mystery'].includes(mode)) changeInquiryMode(mode);
-    }).catch(() => {
+    openBoardLink(params).catch(() => {
       goToStep(1);
       showPageFeedback('3D 实验加载失败，请刷新或使用支持 WebGL 的浏览器。');
     });

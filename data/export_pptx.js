@@ -82,39 +82,98 @@ function solid(color) {
   return `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>`;
 }
 
-function shape({ id, name, bounds, text, size, color, background, align = 'l', bold = false, link = false }) {
+function shape({ id, name, bounds, text, size, color, background, align = 'l', bold = false, link = false, wrap = false, top = false }) {
   return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}">${link ? hyperlink : ''}</p:cNvPr>
     <p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${box(...bounds)}
     <a:prstGeom prst="${background ? 'roundRect' : 'rect'}"><a:avLst/></a:prstGeom>
     ${background ? solid(background) : '<a:noFill/>'}<a:ln><a:noFill/></a:ln></p:spPr>
-    ${text ? `<p:txBody><a:bodyPr anchor="ctr" lIns="0" rIns="0" tIns="0" bIns="0" wrap="none"/>
-    <a:lstStyle/><a:p><a:pPr algn="${align}"/><a:r>
+    ${text ? `<p:txBody><a:bodyPr anchor="${top ? 't' : 'ctr'}" lIns="0" rIns="0" tIns="0" bIns="0" wrap="${wrap ? 'square' : 'none'}"/>
+    <a:lstStyle/>${String(text).split('\n').map((paragraph) => `<a:p><a:pPr algn="${align}"/><a:r>
     <a:rPr lang="zh-CN" sz="${size}" b="${bold ? 1 : 0}">${solid(color)}<a:latin typeface="${font}"/><a:ea typeface="${font}"/></a:rPr>
-    <a:t>${escapeXml(text)}</a:t></a:r></a:p></p:txBody>` : ''}</p:sp>`;
+    <a:t>${escapeXml(paragraph)}</a:t></a:r></a:p>`).join('')}</p:txBody>` : ''}</p:sp>`;
 }
 
-function buildSlide({ title, meta, modeLabel }, width, height) {
-  const imageArea = [266000, 1080000, 11660000, 4840000];
+function picture({ id, name, imageArea, width, height, link = true }) {
   const [x, y, w, h] = imageArea;
   const scale = Math.min(w / width, h / height);
   const imageW = Math.round(width * scale);
   const imageH = Math.round(height * scale);
-  const titleSize = Array.from(title).length > 18 ? 2450 : 3100;
-  const picture = `<p:pic><p:nvPicPr><p:cNvPr id="6" name="3D 实验画面">${hyperlink}</p:cNvPr>
+  return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}">${link ? hyperlink : ''}</p:cNvPr>
     <p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
     <p:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
     <p:spPr>${box(x + Math.round((w - imageW) / 2), y + Math.round((h - imageH) / 2), imageW, imageH)}
     <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+}
+
+function slide(content) {
   return `<p:sld ${namespaces}><p:cSld>
     <p:bg><p:bgPr>${solid('F8FAFC')}<a:effectLst/></p:bgPr></p:bg><p:spTree>${rootGroup}
+    ${content}</p:spTree></p:cSld>${colorMapOverride}</p:sld>`;
+}
+
+function buildSlide({ title, meta, modeLabel }, { width, height }) {
+  const imageArea = [266000, 1080000, 11660000, 4840000];
+  const titleSize = Array.from(title).length > 18 ? 2450 : 3100;
+  return slide(`
     ${shape({ id: 2, name: '课名', bounds: [320000, 190000, 9320000, 490000], text: `${title} · 3D 互动实验`, size: titleSize, color: '142844', bold: true })}
     ${shape({ id: 3, name: '年级和单元', bounds: [324000, 720000, 9200000, 250000], text: meta, size: 1450, color: '435D78' })}
     ${shape({ id: 4, name: '探究模式', bounds: [9880000, 305000, 2040000, 450000], text: modeLabel, size: 1650, color: '1D4ED8', background: 'EFF6FF', align: 'ctr', bold: true })}
     ${shape({ id: 5, name: '实验画面背景', bounds: imageArea, background: 'E8F0F8', link: true })}
-    ${picture}
+    ${picture({ id: 6, name: '3D 实验画面', imageArea, width, height })}
     ${shape({ id: 7, name: '打开互动白板', bounds: [1736000, 6100000, 8720000, 513000], text: '▶ 放映时点击此处或上方 3D 画面，直达 16:9 互动白板', size: 1860, color: 'FFFFFF', background: '2563EB', align: 'ctr', bold: true, link: true })}
     ${shape({ id: 8, name: '品牌标识', bounds: [10620000, 6160000, 1300000, 400000], text: '小科智教', size: 1350, color: '2563EB', align: 'r', bold: true })}
-    </p:spTree></p:cSld>${colorMapOverride}</p:sld>`;
+  `);
+}
+
+function heading(text, id, bounds, size = 2500) {
+  return shape({ id, name: '标题', bounds, text, size, color: '142844', bold: true, wrap: true });
+}
+
+function paragraph(text, id, bounds, size = 1850) {
+  return shape({ id, name: '正文', bounds, text, size, color: '435D78', wrap: true, top: true });
+}
+
+function coverSlide({ title, meta, coreConcept, question }, qr) {
+  return slide(`
+    ${paragraph('小科智教  /  课堂 3D 实验', 2, [650000, 570000, 10200000, 410000])}
+    ${heading(title, 3, [630000, 1150000, 10800000, 1120000], 5200)}
+    ${paragraph(meta, 4, [650000, 2390000, 9700000, 430000], 2200)}
+    ${paragraph(coreConcept, 5, [650000, 2890000, 9700000, 630000])}
+    ${heading('核心探究问题', 6, [650000, 3960000, 7800000, 470000])}
+    ${paragraph(question, 7, [650000, 4620000, 8450000, 1420000], 2350)}
+    ${qr ? picture({ id: 8, name: '课堂白板直达二维码', imageArea: [9580000, 3920000, 2030000, 2030000], ...qr }) : ''}
+    ${qr ? shape({ id: 9, name: '扫码说明', bounds: [9470000, 6040000, 2250000, 400000], text: '扫码进入本课白板', size: 1450, color: '2563EB', align: 'ctr', link: true }) : ''}
+  `);
+}
+
+function actSlide(act, image) {
+  const imageArea = [345000, 1340000, 7900000, 4540000];
+  return slide(`
+    ${heading(act.title, 2, [340000, 240000, 11500000, 920000], 3000)}
+    ${shape({ id: 3, name: '实验画面底板', bounds: imageArea, background: 'E8F0F8', link: true })}
+    ${picture({ id: 4, name: '本幕 3D 实验画面', imageArea, ...image })}
+    ${heading('本幕目标', 5, [8610000, 1430000, 3110000, 360000], 2000)}
+    ${paragraph(act.goal, 6, [8610000, 1910000, 3110000, 1350000], 1600)}
+    ${heading('课堂提问', 7, [8610000, 3450000, 3110000, 360000], 2000)}
+    ${paragraph(act.teacherSay, 8, [8610000, 3920000, 3110000, 2040000], 1600)}
+    ${shape({ id: 9, name: '打开本幕互动白板', bounds: [345000, 6120000, 7900000, 500000], text: '▶ 点击满屏进入本幕 3D 实验', size: 1900, color: 'FFFFFF', background: '2563EB', align: 'ctr', bold: true, link: true })}
+  `);
+}
+
+function recapSlide(notes) {
+  return slide(`
+    ${heading('错因复盘与实验单', 2, [480000, 350000, 11200000, 650000], 3500)}
+    ${heading('易错点与正确做法', 3, [500000, 1330000, 6000000, 490000])}
+    ${notes.slice(0, 3).map((note, index) => {
+      const y = 2050000 + index * 1460000;
+      return heading(note.label, 10 + index * 2, [510000, y, 5740000, 350000], 1850) +
+        paragraph(note.correction, 11 + index * 2, [510000, y + 450000, 5740000, 910000], 1730);
+    }).join('')}
+    ${!notes.length ? paragraph('哪一步会影响观察结果？先记录现象，再说明该怎样重复验证。', 4, [510000, 2050000, 5740000, 1400000]) : ''}
+    ${shape({ id: 5, name: '观察表边框', bounds: [6620000, 1320000, 5030000, 4960000], background: 'E8F0F8' })}
+    ${heading('课堂观察记录', 6, [6850000, 1570000, 4570000, 500000])}
+    ${paragraph('我改变的实验条件\n________________________________\n\n我看到的现象或读数\n________________________________\n\n我的解释与下一步验证\n________________________________', 7, [6850000, 2300000, 4550000, 3700000], 1800)}
+  `);
 }
 
 const themeColors = {
@@ -132,9 +191,13 @@ const theme = `<a:theme xmlns:a="${A}" name="小科智教"><a:themeElements>
   <a:effectStyleLst>${'<a:effectStyle><a:effectLst/></a:effectStyle>'.repeat(3)}</a:effectStyleLst>
   <a:bgFillStyleLst>${themeFill.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
 
-export function buildLessonPptxBlob({ title, meta, modeLabel, embedUrl, imageDataUrl }) {
+function webUrl(embedUrl) {
   const url = new URL(embedUrl);
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('课件链接须为 HTTP 或 HTTPS 网页。');
+  return url.href;
+}
+
+function readPng(imageDataUrl) {
   if (!imageDataUrl?.startsWith('data:image/png;base64,')) throw new Error('课件需要 PNG 实验画面。');
   const png = Uint8Array.from(atob(imageDataUrl.slice('data:image/png;base64,'.length)), (char) => char.charCodeAt(0));
   const image = new DataView(png.buffer);
@@ -142,13 +205,18 @@ export function buildLessonPptxBlob({ title, meta, modeLabel, embedUrl, imageDat
     || image.getUint32(12) !== 0x49484452 || !image.getUint32(16) || !image.getUint32(20)) {
     throw new Error('实验画面不是有效 PNG。');
   }
+  return { png, width: image.getUint32(16), height: image.getUint32(20) };
+}
+
+function buildPresentation(slides) {
+  const slidePaths = slides.map((_, index) => `slides/slide${index + 1}.xml`);
   const contentTypes = {
     'presentation.xml': 'presentation',
-    'slides/slide1.xml': 'slide',
     'slideLayouts/slideLayout1.xml': 'slideLayout',
-    'slideMasters/slideMaster1.xml': 'slideMaster'
+    'slideMasters/slideMaster1.xml': 'slideMaster',
+    ...Object.fromEntries(slidePaths.map((path) => [path, 'slide']))
   };
-  return storeZip({
+  const files = {
     '[Content_Types].xml': `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
       <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
       <Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>
@@ -158,19 +226,46 @@ export function buildLessonPptxBlob({ title, meta, modeLabel, embedUrl, imageDat
     '_rels/.rels': relationships([1, 'officeDocument', 'ppt/presentation.xml']),
     'ppt/presentation.xml': `<p:presentation ${namespaces}>
       <p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>
-      <p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst>
+      <p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${2 + i}"/>`).join('')}</p:sldIdLst>
       <p:sldSz cx="12192000" cy="6858000" type="screen16x9"/><p:notesSz cx="6858000" cy="9144000"/>
     </p:presentation>`,
-    'ppt/_rels/presentation.xml.rels': relationships([1, 'slideMaster', 'slideMasters/slideMaster1.xml'], [2, 'slide', 'slides/slide1.xml']),
+    'ppt/_rels/presentation.xml.rels': relationships([1, 'slideMaster', 'slideMasters/slideMaster1.xml'], ...slidePaths.map((path, i) => [2 + i, 'slide', path])),
     'ppt/slideMasters/slideMaster1.xml': `<p:sldMaster ${namespaces}><p:cSld><p:spTree>${rootGroup}</p:spTree></p:cSld>${colorMap}
       <p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>`,
     'ppt/slideMasters/_rels/slideMaster1.xml.rels': relationships([1, 'slideLayout', '../slideLayouts/slideLayout1.xml'], [2, 'theme', '../theme/theme1.xml']),
     'ppt/slideLayouts/slideLayout1.xml': `<p:sldLayout ${namespaces} type="blank" preserve="1">
       <p:cSld name="空白"><p:spTree>${rootGroup}</p:spTree></p:cSld>${colorMapOverride}</p:sldLayout>`,
     'ppt/slideLayouts/_rels/slideLayout1.xml.rels': relationships([1, 'slideMaster', '../slideMasters/slideMaster1.xml']),
-    'ppt/theme/theme1.xml': theme,
-    'ppt/media/image1.png': png,
-    'ppt/slides/slide1.xml': buildSlide({ title, meta, modeLabel }, image.getUint32(16), image.getUint32(20)),
-    'ppt/slides/_rels/slide1.xml.rels': relationships([1, 'slideLayout', '../slideLayouts/slideLayout1.xml'], [2, 'hyperlink', url.href, true], [3, 'image', '../media/image1.png'])
+    'ppt/theme/theme1.xml': theme
+  };
+  slides.forEach(({ content, image, url }, index) => {
+    const number = index + 1;
+    const parts = [[1, 'slideLayout', '../slideLayouts/slideLayout1.xml']];
+    if (url) parts.push([2, 'hyperlink', webUrl(url), true]);
+    if (image) {
+      const name = `media/image${number}.png`;
+      parts.push([3, 'image', `../${name}`]);
+      files[`ppt/${name}`] = image.png;
+    }
+    files[`ppt/${slidePaths[index]}`] = content;
+    files[`ppt/slides/_rels/slide${number}.xml.rels`] = relationships(...parts);
   });
+  return storeZip(files);
+}
+
+export function buildLessonPptxBlob({ title, meta, modeLabel, embedUrl, imageDataUrl }) {
+  const image = readPng(imageDataUrl);
+  return buildPresentation([{ content: buildSlide({ title, meta, modeLabel }, image), url: embedUrl, image }]);
+}
+
+export function buildLessonDeckPptxBlob({ title, meta, coreConcept, question, embedUrl, qrDataUrl, acts, notes = [] }) {
+  const qr = qrDataUrl ? readPng(qrDataUrl) : null;
+  return buildPresentation([
+    { content: coverSlide({ title, meta, coreConcept, question }, qr), url: embedUrl, image: qr },
+    ...acts.map((act) => {
+      const image = readPng(act.imageDataUrl);
+      return { content: actSlide(act, image), image, url: act.embedUrl };
+    }),
+    { content: recapSlide(notes) }
+  ]);
 }

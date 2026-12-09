@@ -360,8 +360,8 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
         speedSlider.value = String(speedMultiplier);
         speedVal.textContent = speedMultiplier.toFixed(1) + 'x';
       }
-      if (typeof cmd.paused === 'boolean') {
-        paused = cmd.paused;
+      if (typeof cmd.paused === 'boolean' || cmd.togglePaused) {
+        paused = cmd.togglePaused ? !paused : cmd.paused;
         togglePauseBtn.textContent = paused ? '▶ 继续公转' : '⏸ 暂停公转';
       }
       if (!lunar && cmd.focusPlanet && selectPlanet(cmd.focusPlanet)) {
@@ -406,6 +406,19 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
     });
 
     const solarData = document.body.dataset;
+    window.addEventListener('keydown', (event) => {
+      if (!solarData.board || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+        event.target.closest?.('input, textarea, select, [contenteditable]') ||
+        (event.code === 'Space' && event.target.closest?.('button:focus-visible')) ||
+        !['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Space', 'KeyR'].includes(event.code)) return;
+      event.preventDefault();
+      window.parent.postMessage({ type: 'SOLAR_BOARD_KEY', buildId: solarData.solarBuild, code: event.code }, '*');
+    });
+    window.addEventListener('message', (event) => {
+      if (event.source === window.parent && event.data?.type === 'SOLAR_BOARD_MODE') {
+        solarData.board = event.data.active ? '1' : '';
+      }
+    });
     if (solarData.preset) applyControl(JSON.parse(decodeURIComponent(solarData.preset)));
     window.parent.postMessage({ type: 'SOLAR_READY', buildId: solarData.solarBuild }, '*');
 
