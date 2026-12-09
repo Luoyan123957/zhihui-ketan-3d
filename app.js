@@ -645,6 +645,7 @@ function clearAgentRun() {
 function renderAgentRunSteps(statuses, toolSteps = []) {
   if (!els.agentRunPanel) return;
   els.agentRunPanel.classList.remove('hidden');
+  const completed = new Set(Array.from(els.agentRunPanel.querySelectorAll('.agent-run-step.done'), (row) => row.dataset.agentStep));
   const stepMap = new Map((toolSteps || []).map((step) => [step.id, step]));
   const items = AGENT_PREP_STEPS.map((step, idx) => {
     const status = statuses[idx] || 'pending';
@@ -655,7 +656,8 @@ function renderAgentRunSteps(statuses, toolSteps = []) {
       : status === 'running'
         ? '正在执行…'
         : '等待执行';
-    return `<div class="agent-run-step ${status}" data-agent-step="${step.id}">
+    const justDone = status === 'done' && !completed.has(step.id) ? ' just-done' : '';
+    return `<div class="agent-run-step ${status}${justDone}" data-agent-step="${step.id}">
       <span class="agent-run-step-main">
         <span class="agent-run-step-dot" aria-hidden="true"></span>
         <strong>${escapeHtml(label)}</strong>
@@ -705,6 +707,8 @@ async function runAgentPrepFlow(rawGoal) {
     await delayMs(300);
     if (run !== appState.agentRun) return;
     renderAgentRunSteps(['done', 'done', 'done', 'done'], plan.toolSteps);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await delayMs(150);
+    if (run !== appState.agentRun) return;
 
     appState.conceptFilter = 'all';
     if (els.conceptFilterSelect) els.conceptFilterSelect.value = 'all';
@@ -864,6 +868,7 @@ function renderStep2() {
     const varsHtml = (dir.variables || []).map((v) => `<span class="dir-var-chip">${escapeHtml(v)}</span>`).join('');
     const engineTag = isVerified ? '⚡ 已验证 3D 模板（免 Key 即玩）' : dir.engineLabel;
     return `<div class="dir-card ${selected}" data-dir-id="${dir.id}" tabindex="0" role="button" aria-pressed="${Boolean(selected)}">
+      <span class="bento-spotlight" aria-hidden="true"></span>
       <div class="dir-card-head">
         <span class="dir-letter">方向 ${dir.id}${dir.recommended ? ' · 推荐' : ''}</span>
         <span class="dir-engine-tag">${escapeHtml(engineTag)}</span>
@@ -1358,7 +1363,7 @@ function renderPendulumHud(s) {
       <div class="hud-metric prep-hud">${s.timerElapsed.toFixed(1)}s / 15.0s · 已摆 ${s.swingCount} 次</div>
       <div class="hud-metric board-only">⏱️ ${s.timerElapsed.toFixed(1)}s · ${s.swingCount} 次</div>
       <div style="height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:4px;">
-        <div style="width:${pct}%;height:100%;background:#1d4ed8;transition:width 0.08s;"></div>
+        <div class="pendulum-progress-fill" style="transform:scaleX(${pct / 100});"></div>
       </div>
     </div>`;
 }
@@ -3272,6 +3277,36 @@ async function testApiConnection() {
   }
 }
 
+function setupInterfaceMotion() {
+  const finePointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  let frame = 0;
+  document.querySelector('.main-stage').addEventListener('pointermove', (event) => {
+    if (!finePointer.matches || event.pointerType !== 'mouse') return;
+    const card = event.target.closest('.feature-card, .dir-card');
+    if (!card) return;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const bounds = card.getBoundingClientRect();
+      card.style.setProperty('--mx', `${event.clientX - bounds.left}px`);
+      card.style.setProperty('--my', `${event.clientY - bounds.top}px`);
+    });
+  }, { passive: true });
+
+  const picker = document.querySelector('.step1-layout');
+  picker.removeAttribute('aria-busy');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      !('IntersectionObserver' in window) || picker.getBoundingClientRect().top < innerHeight) return;
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    picker.classList.add('reveal-on-entry');
+  }, { rootMargin: '0px 0px 80px' });
+  picker.addEventListener('animationend', (event) => {
+    if (event.target === picker) picker.classList.remove('reveal-on-entry');
+  });
+  observer.observe(picker);
+}
+
 function init() {
   const params = new URLSearchParams(location.search);
   els.appShell.classList.toggle('embed-mode', params.get('embed') === '1');
@@ -3282,6 +3317,7 @@ function init() {
   renderUnitsAndLessons();
   updateModeUI();
   bindEvents();
+  setupInterfaceMotion();
   fetchConfigStatus();
   fetchVerifiedTemplatesManifest();
   addAgentTrace('系统启动', '小科智教 就绪，已加载 2022 新课标 1–6 年级知识库', 'ok');

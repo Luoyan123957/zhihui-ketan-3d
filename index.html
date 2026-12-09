@@ -25,7 +25,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=abc-templates" />
+  <link rel="stylesheet" href="./style.css?v=glass-motion" />
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -80,10 +80,10 @@
         <!-- Layer 1: 一句话智能体备课 Hero -->
         <section id="agentHero" class="agent-hero card">
           <span class="hero-eyebrow">✨ AI 智能备课工作台</span>
-          <h2>一句话，生成可上课的 3D 实验与错因剧本</h2>
+          <h2>一句话，生成可上课的 <span class="hero-title-accent">3D 实验与错因剧本</span></h2>
           <div class="agent-input-bar">
             <input id="agentGoalInput" type="text" placeholder="例如：给五年级备一节《摆的快慢》，重点突破“半摆当一摆”计数错误，生成 4 幕课堂白板剧本" aria-label="输入备课需求" />
-            <button type="button" id="runAgentPrepBtn" class="btn primary">✨ 智能体一键备课</button>
+            <button type="button" id="runAgentPrepBtn" class="btn primary">✨ 智能体一键备课<span class="button-sheen" aria-hidden="true"></span></button>
           </div>
           <div class="agent-demo-chips" role="group" aria-label="示范备课场景">
             <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">⏱️ 五上《摆的快慢》· 突破“半摆当一摆”计数误区</button>
@@ -97,21 +97,24 @@
         <!-- Layer 2: 核心能力一览 -->
         <section class="core-features-strip" aria-label="核心能力一览">
           <article class="feature-card">
+            <span class="bento-spotlight" aria-hidden="true"></span>
             <h3>🔍 双向错因探究</h3>
             <p>正向模拟做错，逆向特写破案</p>
           </article>
           <article class="feature-card">
+            <span class="bento-spotlight" aria-hidden="true"></span>
             <h3>🎬 智能体课堂剧本</h3>
             <p>一键编排教案与 4 幕 3D 演练</p>
           </article>
           <article class="feature-card">
+            <span class="bento-spotlight" aria-hidden="true"></span>
             <h3>📊 白板与 PPT 直出</h3>
             <p>16:9 纯净白板，导出单页互动 PPT</p>
           </article>
         </section>
 
         <!-- Layer 3: 按教材年级浏览选课 -->
-        <div class="step1-layout">
+        <div class="step1-layout" aria-busy="true">
           <div class="cascade-panel card">
             <div class="panel-head">
               <h2>按教材年级浏览选课</h2>
@@ -501,6 +504,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=abc-templates"></script>
+  <script type="module" src="./app.js?v=glass-motion"></script>
 </body>
 </html>
