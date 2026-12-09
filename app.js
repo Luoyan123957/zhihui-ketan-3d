@@ -2205,11 +2205,13 @@ function setWhiteboardMode(active) {
     const stageButtons = els.stageWhiteboardBtn.parentElement;
     stageButtons.before(inquiryUi.modes);
     stageButtons.append(els.whiteboardBtn);
+    inquiryUi.panel.after(els.controlDeck);
     if (appState.step !== 3) goToStep(3);
     window.scrollTo(0, 0);
   } else {
     els.exportMdBtn.before(els.whiteboardBtn);
     inquiryUi.notice.before(inquiryUi.modes);
+    inquiryUi.panel.before(els.controlDeck);
   }
   syncFaultCameraButton();
   window.dispatchEvent(new Event('resize'));
