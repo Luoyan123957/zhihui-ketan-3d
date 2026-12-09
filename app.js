@@ -21,6 +21,7 @@ import {
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS } from './data/agent_planner.js';
+import { bindBoardAnnotation } from './board_annotation.js?v=17';
 import { drawClassroomQr } from './data/classroom_qr.js';
 import { FEATURED_TEMPLATES } from './data/template_covers.js?v=gallery-12';
 
@@ -84,6 +85,7 @@ const appState = {
   chatMessages: [],
   agentLogs: [],
   playbook: null,
+  linkedAct: null,
   activeActIndex: -1,
   agentRun: 0,
   agentRunning: false
@@ -160,9 +162,7 @@ const els = {
   backToStep1Btn: document.getElementById('backToStep1Btn'),
   buildLabBtn: document.getElementById('buildLabBtn'),
   // Step 3
-  stageEngineTag: document.getElementById('stageEngineTag'),
   stageLessonTitle: document.getElementById('stageLessonTitle'),
-  stageDirectionTitle: document.getElementById('stageDirectionTitle'),
   stageWhiteboardBtn: document.getElementById('stageWhiteboardBtn'),
   stageEmbedBtn: document.getElementById('stageEmbedBtn'),
   whiteboardFullscreenBtn: document.getElementById('whiteboardFullscreenBtn'),
@@ -180,7 +180,6 @@ const els = {
   boardPlaybookNextBtn: document.getElementById('boardPlaybookNextBtn'),
   pageFeedback: document.getElementById('pageFeedback'),
   resetCameraBtn: document.getElementById('resetCameraBtn'),
-  backToStep2Btn: document.getElementById('backToStep2Btn'),
   threeContainer: document.getElementById('threeContainer'),
   sandboxFrame: document.getElementById('sandboxFrame'),
   blueprintCard: document.getElementById('blueprintCard'),
@@ -791,7 +790,7 @@ async function runAgentPrepFlow(rawGoal) {
     appState.selectedDirectionId = plan.direction.id;
     if (els.directionCustomReq) els.directionCustomReq.value = goal;
 
-    appState.playbook = plan.playbook;
+    appState.playbook = getLessonPlaybook(plan.lesson, plan.direction, plan.playbook);
     appState.activeActIndex = 0;
 
     for (const step of plan.toolSteps || []) {
@@ -978,16 +977,12 @@ async function buildAndEnterLab(opts = {}) {
   els.stageHud.innerHTML = '';
   els.sandboxStatusOverlay.classList.add('hidden');
   els.stageLessonTitle.textContent = ctx.lesson.title;
-  els.stageDirectionTitle.textContent = `方向 ${dir.id}：${dir.title}`;
   document.getElementById('stageDirections').innerHTML = '<span>教学视角</span>' + appState.directions.map((direction) => {
     const label = { standard: '实测', anatomy: '原理', challenge: '挑战' }[direction.templateType] || '方案';
     return `<button type="button" class="seg-btn" data-stage-direction="${escapeHtml(direction.id)}" aria-pressed="${direction === dir}" title="${escapeHtml(direction.title)}">${escapeHtml(direction.id)} · ${label}</button>`;
   }).join('');
-  els.stageEngineTag.textContent = isVerifiedTemplateLesson(ctx.lesson)
-    ? '⚡ 已验证 3D 模板（免 Key 即玩）'
-    : dir.engineLabel;
   if (!opts?.preservePlaybook) {
-    appState.playbook = getDefaultPlaybookForLesson(ctx.lesson, dir);
+    appState.playbook = getLessonPlaybook(ctx.lesson, dir);
     appState.activeActIndex = 0;
   }
   renderLessonPlan(ctx, dir);
@@ -996,9 +991,9 @@ async function buildAndEnterLab(opts = {}) {
   setBoardPlaybookCue(false);
   syncPlaybookUi();
 
-  // 重置记录与对话欢迎语
+  // 按课例恢复已暂存的记录。
   if (!keepWork) {
-    appState.records = [];
+    appState.records = getLessonRecords(ctx.lesson.id);
     appState.summaryText = '';
     els.summaryPanel.classList.add('hidden');
     els.summaryHint.textContent = '';
@@ -1156,8 +1151,10 @@ function syncFaultCameraButton(state = appState.activeScene?.getState?.()) {
   repair.classList.toggle('secondary', repair.disabled);
   inquiryUi.camera.setAttribute('aria-pressed', String(Boolean(inquiry?.closeup)));
   inquiryUi.viewport.classList.toggle('fault-closeup', Boolean(inquiry?.closeup));
-  inquiryUi.camera.textContent = inquiry?.closeup ? '🔭 回到全景'
-    : els.appShell.classList.contains('whiteboard-mode') ? '🎥 看特写' : '🎥 聚焦错误特写';
+  const label = inquiry?.closeup ? '回到全景' : '聚焦错误特写';
+  inquiryUi.camera.textContent = inquiry?.closeup ? '🔭' : '🎥';
+  inquiryUi.camera.title = label;
+  inquiryUi.camera.setAttribute('aria-label', label);
 }
 
 function syncAnatomy() {
@@ -1852,7 +1849,6 @@ async function loadVerifiedTemplateIntoSandbox(ctx) {
     }
     appState.activeScene = { applyControl: applySandboxControl };
     loadHtmlIntoSandbox(html);
-    els.stageEngineTag.textContent = '⚡ 已验证 3D 模板（免 Key 即玩）';
     renderSandboxDeck('verified_template');
     addAgentTrace('模板懒加载', `已懒加载验证模板《${ctx.lesson.title}》，0 Token 消耗`, 'ok');
   } catch (err) {
@@ -1931,7 +1927,6 @@ async function generateLiveSandboxHtml(dir, ctx) {
       throw new Error('模型未返回有效 HTML 脚本结构');
     }
     loadHtmlIntoSandbox(html);
-    els.stageEngineTag.textContent = '✨ 实时 AI 3D 沙箱';
     renderSandboxDeck('ai_sandbox');
     addAgentTrace('沙箱渲染', '3D 沙箱代码已注入错误监听并开始渲染', 'ok');
   } catch (err) {
@@ -2412,6 +2407,51 @@ ${appState.inquiry?.available ? '- 当前实验可用 faultType 进入正向试�
 }
 
 // ==================== 实验记录表与规律归纳 ====================
+function readLessonDraft(lessonId, field) {
+  try {
+    return JSON.parse(localStorage.getItem(`xiaoke-prep:${lessonId}:${field}`));
+  } catch {
+    return null;
+  }
+}
+
+function writeLessonDraft(lessonId, field, value) {
+  if (!lessonId) return;
+  const key = `xiaoke-prep:${lessonId}:${field}`;
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    showPageFeedback('当前浏览器无法暂存，刷新前请导出备课内容。');
+  }
+}
+
+function getLessonRecords(lessonId) {
+  const records = readLessonDraft(lessonId, 'records');
+  return Array.isArray(records) ? records.filter((row) => typeof row?.condition === 'string' &&
+    typeof row.observation === 'string' && typeof row.conclusion === 'string') : [];
+}
+
+const editableActFields = ['title', 'goal', 'teacherSay'];
+
+function getLessonPlaybook(lesson, direction, generated = null) {
+  const saved = readLessonDraft(lesson.id, 'playbook');
+  if (saved?.lessonId === lesson.id && Array.isArray(saved.acts) && saved.acts.length &&
+    saved.acts.every((act) => editableActFields.every((key) => typeof act?.[key] === 'string'))) return saved;
+  return generated || getDefaultPlaybookForLesson(lesson, direction);
+}
+
+function actName(act) {
+  return act.title.replace(/^第\s*\d+\s*幕\s*(?:[·：:]\s*)?/, '').trim() || '未命名环节';
+}
+
+function orderedPlaybook(playbook) {
+  return {
+    ...playbook,
+    acts: playbook.acts.map((act, index) => ({ ...act, title: `第 ${index + 1} 幕 · ${actName(act)}` }))
+  };
+}
+
 function appendExperimentRecord(row) {
   if (isMysteryInspection()) return;
   els.summaryHint.textContent = '';
@@ -2426,6 +2466,7 @@ function appendExperimentRecord(row) {
     observation: row.observation || '-',
     conclusion: row.conclusion ?? '-'
   });
+  writeLessonDraft(appState.labLesson?.id, 'records', appState.records);
   renderRecordsTable();
   if (els.appShell.classList.contains('whiteboard-mode')) {
     boardComparisonBtn.classList.remove('record-added');
@@ -2460,6 +2501,7 @@ function renderRecordsTable() {
 
 function clearExperimentRecords() {
   appState.records = [];
+  writeLessonDraft(appState.labLesson?.id, 'records', []);
   appState.summaryText = '';
   els.summaryPanel.classList.add('hidden');
   els.summaryHint.textContent = '';
@@ -2521,17 +2563,16 @@ async function downloadLessonPlan(ctx = getCurrentContext(), worksheet = false) 
     || getFallbackDirections(lesson, ctx.coreConcept, ctx.gradeBand).find((dir) => dir.recommended);
   const shareable = getPptLessonLocation(lesson);
   const playbook = (inLab && appState.playbook)
-    || (appState.playbook?.lessonId === lesson.id ? appState.playbook : null)
-    || getDefaultPlaybookForLesson(lesson, direction);
+    || getLessonPlaybook(lesson, direction);
   const payload = {
     ...ctx,
     direction,
-    playbook,
+    playbook: orderedPlaybook(playbook),
+    records: inLab ? [...appState.records] : getLessonRecords(lesson.id),
     whiteboardUrl: shareable ? getWhiteboardUrl(lesson, null, false) : '',
     embedUrl: shareable ? getWhiteboardUrl(lesson) : '',
     ...(inLab && {
       customNote: appState.customRequirement,
-      records: [...appState.records],
       inquiryTrials: Array.from(appState.inquiry?.trialHistory.values() || []),
       inquiryCases: Array.from(appState.inquiry?.caseHistory.values() || []),
       summaryText: appState.summaryText
@@ -2557,6 +2598,32 @@ const boardComparison = document.getElementById('boardComparison');
 const boardComparisonRows = document.getElementById('boardComparisonRows');
 const boardComparisonEmpty = document.getElementById('boardComparisonEmpty');
 const boardClearRecordsBtn = document.getElementById('boardClearRecordsBtn');
+const boardActBanner = document.getElementById('boardActBanner');
+const pinActBannerBtn = document.getElementById('pinActBannerBtn');
+const boardKeyHint = document.getElementById('boardKeyHint');
+const resetBoardInk = bindBoardAnnotation();
+let actBannerTimeout;
+let keyHintTimeout;
+
+function hideActBanner() {
+  clearTimeout(actBannerTimeout);
+  boardActBanner.classList.remove('visible');
+  boardActBanner.inert = true;
+}
+
+function showActBanner(index) {
+  const { acts } = appState.playbook;
+  const act = acts[index];
+  const question = act.teacherSay.match(/[^。！？!?\n]*[？?]/u)?.[0].trim();
+  document.getElementById('boardActTitle').textContent = `第 ${index + 1}/${acts.length} 幕 · ${actName(act)}`;
+  document.getElementById('boardActQuestion').textContent = question || act.teacherSay || act.goal;
+  pinActBannerBtn.setAttribute('aria-pressed', 'false');
+  pinActBannerBtn.title = '点击固定横幅';
+  boardActBanner.classList.add('visible');
+  boardActBanner.inert = false;
+  clearTimeout(actBannerTimeout);
+  actBannerTimeout = setTimeout(hideActBanner, 4000);
+}
 
 function selectPrepTab(selected) {
   for (const tab of prepTabs) {
@@ -2567,31 +2634,44 @@ function selectPrepTab(selected) {
   }
 }
 
-function renderLessonPlan(ctx, direction) {
-  const notes = buildLessonNotes(ctx.lesson, direction);
+function renderPlaybookEditor() {
+  const section = document.getElementById('lessonPlaybookSection');
   const acts = appState.playbook?.acts || [];
-  const activeIdx = appState.activeActIndex >= 0 ? appState.activeActIndex : 0;
-  const playbookHtml = acts.length ? `<section id="lessonPlaybookSection" class="playbook-section" aria-label="智能体课堂剧本">
+  section.innerHTML = `
     <div class="playbook-head">
       <h3>🎬 智能体课堂剧本（共 ${acts.length} 幕）</h3>
       ${appState.playbook?.goalSummary ? `<p class="playbook-goal-summary">${escapeHtml(appState.playbook.goalSummary)}</p>` : ''}
     </div>
     <div class="playbook-acts">
       ${acts.map((act, idx) => {
-        const isActive = idx === activeIdx;
-        return `<article class="playbook-act ${isActive ? 'active' : ''}" data-playbook-card="${idx}">
+        return `<article class="playbook-act" data-playbook-card="${idx}">
           <div class="playbook-act-head">
-            <h4>${escapeHtml(act.title)}</h4>
-            <button type="button" class="btn small secondary ${isActive ? 'active' : ''}" data-playbook-act="${idx}" aria-pressed="${isActive}">▶ 播放此幕</button>
+            <h4>第 ${idx + 1} 幕 · <span data-act-value="title">${escapeHtml(actName(act))}</span></h4>
+            <button type="button" class="btn small secondary" data-playbook-act="${idx}">▶ 播放此幕</button>
           </div>
-          ${act.goal ? `<p class="playbook-act-goal"><strong>环节目标：</strong>${escapeHtml(act.goal)}</p>` : ''}
-          ${act.teacherSay ? `<p class="playbook-act-say"><strong>讲授话术：</strong>${escapeHtml(act.teacherSay)}</p>` : ''}
+          <p class="playbook-act-goal"><strong>环节目标：</strong><span data-act-value="goal">${escapeHtml(act.goal)}</span></p>
+          <p class="playbook-act-say"><strong>讲授话术：</strong><span data-act-value="teacherSay">${escapeHtml(act.teacherSay)}</span></p>
+          <details class="playbook-edit">
+            <summary>编辑此幕</summary>
+            <label>幕次标题<input data-act-field="title" value="${escapeHtml(actName(act))}" maxlength="70"></label>
+            <label>环节目标<textarea data-act-field="goal" rows="2" maxlength="180">${escapeHtml(act.goal)}</textarea></label>
+            <label>讲授话术<textarea data-act-field="teacherSay" rows="3" maxlength="500">${escapeHtml(act.teacherSay)}</textarea></label>
+            <button type="button" class="btn small secondary" data-edit-playbook="delete" ${acts.length === 1 ? 'disabled' : ''}>删除此幕</button>
+          </details>
         </article>`;
       }).join('')}
     </div>
-  </section>` : '';
+    <div class="playbook-edit-actions">
+      <button type="button" class="btn small secondary" data-edit-playbook="add">＋ 新增一幕</button>
+      <button type="button" class="btn small secondary" data-edit-playbook="reset">↺ 恢复默认剧本</button>
+    </div>`;
+  syncPlaybookUi();
+}
 
-  lessonPlanContent.innerHTML = `${playbookHtml}<div class="lesson-plan-lead"><h3>本课讲授切入点</h3>
+function renderLessonPlan(ctx, direction) {
+  const notes = buildLessonNotes(ctx.lesson, direction);
+  lessonPlanContent.innerHTML = `<section id="lessonPlaybookSection" class="playbook-section" aria-label="智能体课堂剧本"></section>
+    <div class="lesson-plan-lead"><h3>本课讲授切入点</h3>
     <p>${escapeHtml(ctx.lesson.pedagogyTip)}</p></div>
     <ol class="lesson-plan-flow">${CLASSROOM_FLOW.map((step) => `<li>${step}</li>`).join('')}</ol>
     <h3>高频易错点与课堂追问</h3>
@@ -2603,6 +2683,7 @@ function renderLessonPlan(ctx, direction) {
         <dt>正确规范</dt><dd>${escapeHtml(correction)}</dd></dl></article>`).join('') :
       '<p>操作前先让学生预测现象，操作后追问哪些条件发生了变化。</p>'}`;
   lessonPlanContent.scrollTop = 0;
+  renderPlaybookEditor();
 }
 
 function setBoardPlaybookCue(open, restoreFocus = false) {
@@ -2636,7 +2717,7 @@ function syncPlaybookUi() {
       els.boardPlaybookNextBtn.disabled = active >= acts.length - 1;
     }
     if (els.boardPlaybookCueBody) {
-      const cueTitle = /^第\s*\d+\s*幕/.test(String(act.title || '')) ? act.title : `第 ${active + 1} 幕 · ${act.title}`;
+      const cueTitle = `第 ${active + 1} 幕 · ${actName(act)}`;
       els.boardPlaybookCueBody.innerHTML = `<div class="board-cue-title"><strong>${escapeHtml(cueTitle)}</strong></div>
         ${act.goal ? `<p class="board-cue-goal"><strong>环节目标：</strong>${escapeHtml(act.goal)}</p>` : ''}
         ${act.teacherSay ? `<p class="board-cue-say"><strong>讲授话术：</strong>${escapeHtml(act.teacherSay)}</p>` : ''}`;
@@ -2659,13 +2740,15 @@ function syncPlaybookUi() {
   });
 }
 
-async function playPlaybookAct(actIndex) {
+async function playPlaybookAct(actIndex, announce = true) {
   const acts = appState.playbook?.acts;
   if (!Array.isArray(acts) || actIndex < 0 || actIndex >= acts.length) return false;
-  const act = acts[actIndex];
+  const linked = appState.linkedAct;
+  const act = linked?.index === actIndex ? { ...acts[actIndex], ...linked.controlOverride } : acts[actIndex];
   if (appState.inquiry?.repairing) return false;
   appState.activeActIndex = actIndex;
   syncPlaybookUi();
+  if (announce && els.appShell.classList.contains('whiteboard-mode')) showActBanner(actIndex);
 
   if (appState.activeScene && appState.inquiry) {
     const presetMode = appState.labDirection?.initialPreset?.mode;
@@ -2749,7 +2832,42 @@ function bindLessonPrep() {
       prepTabs[next].focus();
     });
   });
+  lessonPlanContent.addEventListener('input', (event) => {
+    const field = event.target.dataset.actField;
+    if (!editableActFields.includes(field)) return;
+    const card = event.target.closest('[data-playbook-card]');
+    const act = appState.playbook.acts[Number(card.dataset.playbookCard)];
+    act[field] = event.target.value;
+    card.querySelector(`[data-act-value="${field}"]`).textContent = field === 'title' ? actName(act) : act[field];
+    writeLessonDraft(appState.labLesson.id, 'playbook', appState.playbook);
+    syncPlaybookUi();
+  });
   lessonPlanContent.addEventListener('click', (event) => {
+    const edit = event.target.closest('[data-edit-playbook]');
+    if (edit) {
+      const action = edit.dataset.editPlaybook;
+      const lesson = appState.labLesson;
+      const acts = appState.playbook.acts;
+      if (action === 'add') {
+        acts.push({ title: '补充观察', goal: '', teacherSay: '', inquiryMode: 'standard', control: {} });
+      } else if (action === 'delete' && acts.length > 1) {
+        const index = Number(edit.closest('[data-playbook-card]').dataset.playbookCard);
+        acts.splice(index, 1);
+        const active = appState.activeActIndex;
+        appState.activeActIndex = Math.min(active > index ? active - 1 : active, acts.length - 1);
+      } else if (action === 'reset') {
+        appState.playbook = getDefaultPlaybookForLesson(lesson, appState.labDirection);
+        appState.activeActIndex = 0;
+      }
+      writeLessonDraft(lesson.id, 'playbook', action === 'reset' ? null : appState.playbook);
+      renderPlaybookEditor();
+      if (action === 'add') {
+        const editor = lessonPlanContent.querySelector(`[data-playbook-card="${acts.length - 1}"] details`);
+        editor.open = true;
+        editor.querySelector('input').focus();
+      } else lessonPlanContent.querySelector(`[data-edit-playbook="${action === 'reset' ? 'reset' : 'add'}"]`).focus();
+      return;
+    }
     const actBtn = event.target.closest('[data-playbook-act]');
     if (actBtn) {
       playPlaybookAct(Number(actBtn.dataset.playbookAct));
@@ -2788,6 +2906,17 @@ function bindLessonPrep() {
     if (!btn) return;
     playPlaybookAct(Number(btn.dataset.boardAct));
   });
+  pinActBannerBtn.addEventListener('click', () => {
+    const pinned = pinActBannerBtn.getAttribute('aria-pressed') !== 'true';
+    pinActBannerBtn.setAttribute('aria-pressed', String(pinned));
+    pinActBannerBtn.title = pinned ? '取消固定横幅' : '点击固定横幅';
+    clearTimeout(actBannerTimeout);
+    if (!pinned) actBannerTimeout = setTimeout(hideActBanner, 4000);
+  });
+  document.getElementById('closeActBannerBtn').addEventListener('click', () => {
+    hideActBanner();
+    els.boardPlaybookCueBtn.focus({ preventScroll: true });
+  });
 }
 
 const inquiryModeButtons = [...inquiryUi.modes.querySelectorAll('[data-inquiry-mode]')];
@@ -2810,7 +2939,6 @@ function syncWhiteboardEntries() {
   const shareLesson = !els.generateDirectionsBtn.disabled && lesson.presetEngine !== 'ai_sandbox';
   els.directWhiteboardBtn.classList.toggle('hidden', !shareLesson);
   els.lessonEmbedBtn.classList.toggle('hidden', !shareLesson || !getPptLessonLocation(lesson));
-  els.stageEmbedBtn.classList.toggle('hidden', active && !getPptLessonLocation(appState.labLesson));
   els.whiteboardBtn.disabled = !active && !canOpenWhiteboard(appState.step === 3 ? appState.labLesson : lesson);
   els.stageWhiteboardBtn.disabled = !canOpenWhiteboard(appState.labLesson);
   els.whiteboardBtn.title = els.whiteboardBtn.disabled ? sandboxWhiteboardTip : '';
@@ -2838,10 +2966,16 @@ function setWhiteboardMode(active, focus = true) {
   els.appShell.classList.toggle('whiteboard-mode', active);
   setBoardComparison(false);
   setBoardPlaybookCue(false);
-  els.whiteboardBtn.textContent = active ? '📝 返回课前备课' : '🖥️ 切换课中白板';
+  els.whiteboardBtn.textContent = active ? '退出白板' : '🖥️ 切换课中白板';
   els.whiteboardBtn.setAttribute('aria-pressed', String(active));
-  els.resetCameraBtn.textContent = active ? '🎯 重置' : '🎯 重置视角';
-  els.stageEmbedBtn.textContent = active ? '📤 导出' : '📤 导出课件 / 教案';
+  hideActBanner();
+  clearTimeout(keyHintTimeout);
+  boardKeyHint.classList.toggle('hidden', !active);
+  if (active) keyHintTimeout = setTimeout(() => boardKeyHint.classList.add('hidden'), 3000);
+  else {
+    appState.linkedAct = null;
+    resetBoardInk();
+  }
   inquiryModeButtons.forEach((button, index) => {
     button.textContent = active ? button.dataset.whiteboardLabel : prepModeLabels[index];
   });
@@ -2849,11 +2983,14 @@ function setWhiteboardMode(active, focus = true) {
   const stageControls = document.getElementById('stageControls');
   const stageButtons = els.stageWhiteboardBtn.parentElement;
   const stageTopbar = stageButtons.parentElement;
+  const cameraTools = els.resetCameraBtn.parentElement;
   let loading;
   if (active) {
     stageButtons.before(inquiryUi.modes);
     stageButtons.append(els.whiteboardBtn);
-    els.whiteboardTop.append(stageTopbar, inquiryUi.notice, els.stageHud);
+    const readouts = document.getElementById('whiteboardReadouts');
+    els.whiteboardTop.append(stageTopbar, inquiryUi.notice, readouts);
+    readouts.append(els.stageHud, cameraTools);
     els.whiteboardControls.append(inquiryUi.panel, stageControls);
     inquiryUi.notice.tabIndex = 0;
     setDockExpanded(true);
@@ -2863,7 +3000,7 @@ function setWhiteboardMode(active, focus = true) {
     els.appShell.classList.remove('embed-mode');
     document.getElementById('workspaceTools').append(els.whiteboardBtn);
     inquiryUi.viewport.before(stageTopbar, inquiryUi.modes, inquiryUi.notice);
-    els.sandboxStatusOverlay.before(els.stageHud);
+    els.sandboxStatusOverlay.before(cameraTools, els.stageHud);
     els.whiteboardTop.before(stageControls, inquiryUi.panel);
     inquiryUi.notice.removeAttribute('tabindex');
   }
@@ -3040,7 +3177,8 @@ function createPptContext(ctx, isStage = false) {
     ...ctx, coreConcept, direction, isStage,
     title: lesson.title,
     meta: `${volume.label} · ${unit.title}`,
-    playbook: (isStage && appState.playbook) || getDefaultPlaybookForLesson(lesson, direction)
+    playbook: orderedPlaybook((isStage && appState.playbook) || getLessonPlaybook(lesson, direction)),
+    records: isStage ? [...appState.records] : getLessonRecords(lesson.id)
   };
 }
 
@@ -3121,10 +3259,10 @@ function classroomQr(canvas, embedUrl) {
 }
 
 async function downloadPptDeck(context, embedUrl = getWhiteboardUrl(context.lesson)) {
-  const { title, meta, lesson, direction, coreConcept, playbook } = context;
+  const { title, meta, lesson, direction, coreConcept, playbook, records } = context;
   const [images, { buildLessonDeckPptxBlob }, { studentQuestion }] = await Promise.all([
     captureActImages(context),
-    import('./data/export_pptx.js?v=16'),
+    import('./data/export_pptx.js?v=17'),
     import('./data/export_lesson_html.js?v=16')
   ]);
   const acts = playbook.acts.map((act, index) => ({
@@ -3137,7 +3275,7 @@ async function downloadPptDeck(context, embedUrl = getWhiteboardUrl(context.less
   downloadFile(buildLessonDeckPptxBlob({
     title, meta, coreConcept: `2022 课标 · ${coreConcept.name}`, question: studentQuestion(lesson),
     embedUrl, qrDataUrl: classroomQr(document.createElement('canvas'), embedUrl),
-    acts, notes: buildLessonNotes(lesson, direction)
+    acts, notes: buildLessonNotes(lesson, direction), records
   }), `小科智教_${safeLessonTitle(title)}_整套互动课件.pptx`);
 }
 
@@ -3237,7 +3375,7 @@ function bindPptExport() {
           else if (appState.activeEngine === 'solar_sandbox') imageDataUrl = await captureSolarSnapshot();
         }
         if (!imageDataUrl) imageDataUrl = drawLessonCover({ title, meta, modeLabel });
-        const { buildLessonPptxBlob } = await import('./data/export_pptx.js?v=16');
+        const { buildLessonPptxBlob } = await import('./data/export_pptx.js?v=17');
         downloadFile(buildLessonPptxBlob({ title, meta, modeLabel, embedUrl, imageDataUrl }),
           `小科智教_${safeLessonTitle(title)}_互动实验页.pptx`);
       } else await downloadPptDeck(context, embedUrl);
@@ -3281,6 +3419,7 @@ function bindEvents() {
 
   els.whiteboardBtn.addEventListener('click', toggleWhiteboardMode);
   els.stageWhiteboardBtn.addEventListener('click', toggleWhiteboardMode);
+  document.getElementById('boardResetBtn').addEventListener('click', resetExperiment);
   document.getElementById('resetExperimentBtn').addEventListener('click', resetExperiment);
   document.getElementById('repairExperimentBtn').addEventListener('click', () => {
     if (isMysteryInspection() && !appState.inquiry.solved) compareFaultRepair({});
@@ -3451,14 +3590,12 @@ function bindEvents() {
     syncAnatomy();
   });
   els.resetCameraBtn.addEventListener('click', () => {
-    if (els.appShell.classList.contains('whiteboard-mode')) resetExperiment();
-    else if (appState.activeScene && typeof appState.activeScene.resetCamera === 'function') {
+    if (appState.activeScene && typeof appState.activeScene.resetCamera === 'function') {
       appState.activeScene.resetCamera();
     } else {
       applySandboxControl({ reset: true });
     }
   });
-  els.backToStep2Btn.addEventListener('click', () => goToStep(2));
 
   els.quickPromptsBar.addEventListener('click', (e) => {
     const btn = e.target.closest('.prompt-pill');
@@ -3680,13 +3817,12 @@ async function openBoardLink(params) {
     if (mode === 'trial' && fault) {
       const matchingAct = getDefaultPlaybookForLesson(ctx.lesson, appState.labDirection, fault).acts
         .find((item) => item.inquiryMode === 'trial' && item.faultType === fault);
-      Object.assign(override, matchingAct || { faultType: fault });
+      Object.assign(override, { faultType: fault, control: matchingAct?.control || current.control });
     } else if (mode === 'mystery' && caseIndex >= 0) {
       override.faultType = fault;
-      override.teacherSay = currentCases()[caseIndex].phenomenon;
     }
-    Object.assign(current, override);
-    await playPlaybookAct(actIndex);
+    appState.linkedAct = { index: actIndex, controlOverride: override };
+    await playPlaybookAct(actIndex, false);
   } else if (mode === 'trial' && fault) {
     if (isMysteryInspection()) changeInquiryMode('trial');
     runFaultTrial(fault);

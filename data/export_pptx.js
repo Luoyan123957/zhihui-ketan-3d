@@ -87,7 +87,7 @@ function shape({ id, name, bounds, text, size, color, background, align = 'l', b
     <p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${box(...bounds)}
     <a:prstGeom prst="${background ? 'roundRect' : 'rect'}"><a:avLst/></a:prstGeom>
     ${background ? solid(background) : '<a:noFill/>'}<a:ln><a:noFill/></a:ln></p:spPr>
-    ${text ? `<p:txBody><a:bodyPr anchor="${top ? 't' : 'ctr'}" lIns="0" rIns="0" tIns="0" bIns="0" wrap="${wrap ? 'square' : 'none'}"/>
+    ${text ? `<p:txBody><a:bodyPr anchor="${top ? 't' : 'ctr'}" lIns="0" rIns="0" tIns="0" bIns="0" wrap="${wrap ? 'square' : 'none'}">${wrap ? '<a:normAutofit/>' : ''}</a:bodyPr>
     <a:lstStyle/>${String(text).split('\n').map((paragraph) => `<a:p><a:pPr algn="${align}"/><a:r>
     <a:rPr lang="zh-CN" sz="${size}" b="${bold ? 1 : 0}">${solid(color)}<a:latin typeface="${font}"/><a:ea typeface="${font}"/></a:rPr>
     <a:t>${escapeXml(paragraph)}</a:t></a:r></a:p>`).join('')}</p:txBody>` : ''}</p:sp>`;
@@ -160,7 +160,11 @@ function actSlide(act, image) {
   `);
 }
 
-function recapSlide(notes) {
+function recapSlide(notes, records) {
+  const recent = records.slice(-3);
+  const observation = recent.length
+    ? recent.map((row, index) => `${records.length - recent.length + index + 1}. ${row.condition}\n${row.observation}`).join('\n\n')
+    : '我改变的实验条件\n________________________________\n\n我看到的现象或读数\n________________________________\n\n我的解释与下一步验证\n________________________________';
   return slide(`
     ${heading('错因复盘与实验单', 2, [480000, 350000, 11200000, 650000], 3500)}
     ${heading('易错点与正确做法', 3, [500000, 1330000, 6000000, 490000])}
@@ -171,8 +175,8 @@ function recapSlide(notes) {
     }).join('')}
     ${!notes.length ? paragraph('哪一步会影响观察结果？先记录现象，再说明该怎样重复验证。', 4, [510000, 2050000, 5740000, 1400000]) : ''}
     ${shape({ id: 5, name: '观察表边框', bounds: [6620000, 1320000, 5030000, 4960000], background: 'E8F0F8' })}
-    ${heading('课堂观察记录', 6, [6850000, 1570000, 4570000, 500000])}
-    ${paragraph('我改变的实验条件\n________________________________\n\n我看到的现象或读数\n________________________________\n\n我的解释与下一步验证\n________________________________', 7, [6850000, 2300000, 4550000, 3700000], 1800)}
+    ${heading(recent.length ? '课堂观察记录 · 最近实测' : '课堂观察记录', 6, [6850000, 1570000, 4570000, 500000])}
+    ${paragraph(observation, 7, [6850000, 2300000, 4550000, 3700000], 1800)}
   `);
 }
 
@@ -258,7 +262,7 @@ export function buildLessonPptxBlob({ title, meta, modeLabel, embedUrl, imageDat
   return buildPresentation([{ content: buildSlide({ title, meta, modeLabel }, image), url: embedUrl, image }]);
 }
 
-export function buildLessonDeckPptxBlob({ title, meta, coreConcept, question, embedUrl, qrDataUrl, acts, notes = [] }) {
+export function buildLessonDeckPptxBlob({ title, meta, coreConcept, question, embedUrl, qrDataUrl, acts, notes = [], records = [] }) {
   const qr = qrDataUrl ? readPng(qrDataUrl) : null;
   return buildPresentation([
     { content: coverSlide({ title, meta, coreConcept, question }, qr), url: embedUrl, image: qr },
@@ -266,6 +270,6 @@ export function buildLessonDeckPptxBlob({ title, meta, coreConcept, question, em
       const image = readPng(act.imageDataUrl);
       return { content: actSlide(act, image), image, url: act.embedUrl };
     }),
-    { content: recapSlide(notes) }
+    { content: recapSlide(notes, records) }
   ]);
 }

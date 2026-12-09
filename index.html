@@ -25,7 +25,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=16" />
+  <link rel="stylesheet" href="./style.css?v=17" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -250,15 +250,10 @@
           <div class="lab-stage-col card">
             <div class="stage-topbar">
               <div class="stage-title-wrap">
-                <span id="stageEngineTag" class="engine-badge">精雕 3D 物理母版</span>
                 <h2 id="stageLessonTitle">摆的快慢</h2>
-                <span id="stageDirectionTitle" class="stage-dir-name">方向 A：单摆等时性与摆长控制变量实测台</span>
               </div>
               <div class="stage-top-btns">
-                <button type="button" id="anatomyToggleBtn" class="btn small secondary hidden" aria-pressed="false">🧩 原理标注</button>
-                <button type="button" id="faultCameraBtn" class="btn small secondary hidden" aria-pressed="false">🎥 聚焦错误特写</button>
-                <button type="button" id="resetCameraBtn" class="btn small secondary" aria-label="重置视角">🎯 重置视角</button>
-                <button type="button" id="backToStep2Btn" class="btn small secondary">🧭 换方向</button>
+                <button type="button" id="boardResetBtn" class="btn small secondary board-only">🎯 重置</button>
                 <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
                 <button type="button" id="stageEmbedBtn" class="btn small secondary" aria-haspopup="dialog">📤 导出课件 / 教案</button>
                 <button type="button" id="stageWhiteboardBtn" class="btn small primary">🖥️ 进课中白板</button>
@@ -284,6 +279,12 @@
               ></iframe>
 
               <section id="blueprintCard" class="blueprint-card hidden"></section>
+              <canvas id="boardInk" class="board-only hidden" aria-hidden="true"></canvas>
+              <div class="stage-camera-tools" role="group" aria-label="3D 视角工具">
+                <button type="button" id="anatomyToggleBtn" class="btn small secondary hidden" title="原理标注" aria-label="原理标注" aria-pressed="false">🧩</button>
+                <button type="button" id="faultCameraBtn" class="btn small secondary hidden" title="聚焦错误特写" aria-label="聚焦错误特写" aria-pressed="false">🎥</button>
+                <button type="button" id="resetCameraBtn" class="btn small secondary" title="重置视角" aria-label="重置视角">🎯</button>
+              </div>
 
               <!-- 动态 HUD 浮层 -->
               <div id="stageHud" class="stage-hud"></div>
@@ -303,7 +304,15 @@
               </div>
             </div>
             <section id="inquiryPanel" class="inquiry-panel hidden" aria-label="双向错因探究操作"></section>
-            <div id="whiteboardTop" class="board-only"></div>
+            <div id="whiteboardTop" class="board-only"><div id="whiteboardReadouts"></div></div>
+            <p id="boardKeyHint" class="board-key-hint board-only hidden">翻页笔 ←/→ 切幕 · R 重置</p>
+            <aside id="boardActBanner" class="board-act-banner board-only" inert>
+              <button type="button" id="pinActBannerBtn" aria-pressed="false" title="点击固定横幅" aria-describedby="boardActQuestion">
+                <strong id="boardActTitle" aria-live="polite"></strong>
+                <span id="boardActQuestion"></span>
+              </button>
+              <button type="button" id="closeActBannerBtn" aria-label="关闭切幕横幅">✕</button>
+            </aside>
             <div id="whiteboardDock" class="board-only">
               <section id="boardComparison" class="board-comparison hidden" aria-labelledby="boardComparisonTitle">
                 <header>
@@ -334,10 +343,16 @@
                   <button type="button" id="boardPlaybookCueBtn" class="btn secondary" aria-expanded="false" aria-controls="boardPlaybookCue">🎬 1/4 幕</button>
                   <button type="button" id="boardPlaybookNextBtn" class="btn secondary" aria-label="下一幕">▶</button>
                 </div>
+                <button type="button" id="boardInkBtn" class="btn secondary" aria-pressed="false" aria-controls="boardInkTools">✏️ 批注</button>
                 <button type="button" id="toggleDockBtn" class="btn secondary" aria-expanded="true" aria-controls="whiteboardControls">🎛️ 收起面板</button>
               </div>
-              <p class="board-key-hint">翻页笔 ←/→ 切幕 · R 重置</p>
               <div id="whiteboardControls" role="group" aria-label="白板实验操控"></div>
+              <div id="boardInkTools" class="board-ink-tools hidden" role="group" aria-label="画笔工具">
+                <button type="button" class="btn small" data-ink="#ef4444" aria-pressed="true">红</button>
+                <button type="button" class="btn small" data-ink="#fde047" aria-pressed="false">黄</button>
+                <button type="button" class="btn small" data-ink="#ffffff" aria-pressed="false">白</button>
+                <button type="button" class="btn small secondary" id="clearBoardInkBtn">清空笔迹</button>
+              </div>
             </div>
           </div>
 
@@ -532,6 +547,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=16"></script>
+  <script type="module" src="./app.js?v=17"></script>
 </body>
 </html>
