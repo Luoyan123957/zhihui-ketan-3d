@@ -1,13 +1,45 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+const easeInOutCubic = (t) => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+
+export function focusCamera(camera, controls, targetPosArr, lookAtArr, durationMs = 700) {
+  const from = camera.position.clone();
+  const fromTarget = controls.target.clone();
+  const to = new THREE.Vector3(...targetPosArr);
+  const toTarget = new THREE.Vector3(...lookAtArr);
+  const start = performance.now();
+  let frame;
+  let resolve;
+  const finished = new Promise((done) => { resolve = done; });
+  const cancel = () => finish(false);
+  function finish(arrived) {
+    cancelAnimationFrame(frame);
+    controls.removeEventListener('start', cancel);
+    resolve(arrived);
+  }
+  function step(now) {
+    const progress = durationMs > 0 ? THREE.MathUtils.clamp((now - start) / durationMs, 0, 1) : 1;
+    const t = easeInOutCubic(progress);
+    camera.position.lerpVectors(from, to, t);
+    controls.target.lerpVectors(fromTarget, toTarget, t);
+    controls.update();
+    if (progress === 1) finish(true);
+    else frame = requestAnimationFrame(step);
+  }
+  controls.addEventListener('start', cancel);
+  if (durationMs > 0) frame = requestAnimationFrame(step);
+  else step(start);
+  return { finished, cancel };
+}
+
 export function createRendererAndControls(container, options = {}) {
   const {
     cameraPos = [0, 3.2, 6.8],
     targetPos = [0, 1.2, 0],
     bgColor = 0xf1f6fb,
     fov = 44,
-    minDistance = 2.4,
+    minDistance = 1.1,
     maxDistance = 18,
     maxPolarAngle = Math.PI * 0.49
   } = options;
@@ -23,7 +55,7 @@ export function createRendererAndControls(container, options = {}) {
   const camera = new THREE.PerspectiveCamera(fov, width / height, 0.08, 180);
   camera.position.set(...cameraPos);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = true;
@@ -63,13 +95,19 @@ export function createRendererAndControls(container, options = {}) {
   const defaultCam = [...cameraPos];
   const defaultTarget = [...targetPos];
 
-  function resetCamera() {
-    camera.position.set(...defaultCam);
-    controls.target.set(...defaultTarget);
-    controls.update();
+  let cameraMove;
+  function moveCamera(targetPosArr, lookAtArr, durationMs = 700) {
+    cameraMove?.cancel();
+    cameraMove = focusCamera(camera, controls, targetPosArr, lookAtArr, durationMs);
+    return cameraMove.finished;
+  }
+
+  function resetCamera(animate = true) {
+    return moveCamera(defaultCam, defaultTarget, animate ? 600 : 0);
   }
 
   function destroyResize() {
+    cameraMove?.cancel();
     if (resizeObserver) {
       resizeObserver.disconnect();
       resizeObserver = null;
@@ -77,7 +115,171 @@ export function createRendererAndControls(container, options = {}) {
     window.removeEventListener('resize', resize);
   }
 
-  return { scene, camera, renderer, controls, resetCamera, destroyResize };
+  return { scene, camera, renderer, controls, focusCamera: moveCamera, resetCamera, cancelCamera: () => cameraMove?.cancel(), destroyResize };
+}
+
+export function createBadgeSprite(text, { bg = '#731b28', border = '#fb7185', textColor = '#fff', scale = 1.42 } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.shadowColor = border;
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(13, 17, 486, 94, 22);
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = textColor;
+  ctx.font = 'bold 37px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (ctx.measureText(text).width <= 640) {
+    ctx.fillText(text, 256, 65, 456);
+  } else {
+    const characters = Array.from(text);
+    const at = characters.findIndex((char, i) => i > characters.length / 3 && i < characters.length * 2 / 3 && /[，：+]/.test(char));
+    const split = at >= 0 ? at + 1 : Math.ceil(characters.length / 2);
+    ctx.fillText(characters.slice(0, split).join(''), 256, 45, 456);
+    ctx.fillText(characters.slice(split).join(''), 256, 84, 456);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, toneMapped: false }));
+  sprite.scale.set(scale, scale / 4, 1);
+  sprite.renderOrder = 999;
+  sprite.name = text;
+  return sprite;
+}
+
+export function createPulseRing(radius, color) {
+  const ring = new THREE.Group();
+  for (const [inner, outer] of [[0.82, 0.91], [0.98, 1.045]]) {
+    const geometry = new THREE.RingGeometry(radius * inner, radius * outer, 48);
+    const material = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    ring.add(new THREE.Mesh(geometry, material));
+  }
+  ring.updatePulse = (timeSec) => {
+    const wave = 0.5 + 0.5 * Math.sin(timeSec * 6);
+    ring.scale.setScalar(1 + wave * 0.16);
+    ring.children[0].material.opacity = 0.68 + wave * 0.3;
+    ring.children[1].material.opacity = 0.24 + wave * 0.36;
+  };
+  return ring;
+}
+
+export function createFaultVisuals(rig, shots, onViewChange, successText = '✅ 已修正！') {
+  const { scene, camera, controls } = rig;
+  const ring = createPulseRing(1, 0xfb3c52);
+  const success = createBadgeSprite(successText, { bg: '#065536', border: '#4ade80' });
+  const badges = new Map();
+  const point = new THREE.Vector3();
+  const delta = new THREE.Vector3();
+  let selected, badge, move, close = false, holdUntil = 0, followAfter = Infinity;
+  scene.add(ring, success);
+  ring.name = 'fault-focus-ring';
+  ring.children.forEach((mesh) => {
+    mesh.material.depthTest = false;
+    mesh.renderOrder = 998;
+  });
+  ring.visible = success.visible = false;
+
+  function select(fault, repaired = false) {
+    if (badge) badge.visible = false;
+    selected = shots[fault];
+    holdUntil = repaired ? performance.now() + 1500 : 0;
+    ring.visible = Boolean(selected);
+    if (!selected) return;
+    if (!repaired && !badges.has(fault)) {
+      const sprite = createBadgeSprite(selected.label, { scale: selected.scale });
+      badges.set(fault, sprite);
+      scene.add(sprite);
+    }
+    badge = repaired ? success : badges.get(fault);
+    badge.visible = true;
+    ring.children.forEach((item) => item.material.color.setHex(repaired ? 0x36f29a : 0xfb3c52));
+  }
+
+  function updatePoint() {
+    if (typeof selected.point === 'function') point.copy(selected.point());
+    else point.fromArray(selected.point);
+  }
+
+  function focusFault() {
+    if (!selected) return Promise.resolve(false);
+    if (close && move) return move;
+    close = true;
+    followAfter = performance.now() + 700;
+    updatePoint();
+    const { view, aim = 0 } = selected;
+    const lookAt = selected.lookAt ?? [point.x, point.y + aim, point.z];
+    move = rig.focusCamera(lookAt.map((value, axis) => value + view[axis]), lookAt);
+    onViewChange?.(true);
+    return move;
+  }
+
+  function resetCamera(animate = true) {
+    handOff();
+    return rig.resetCamera(animate);
+  }
+  const handOff = () => {
+    if (close) onViewChange?.(false);
+    close = false;
+    move = null;
+  };
+  controls.addEventListener('start', handOff);
+
+  function apply(cmd, before, after) {
+    if (cmd.revealVisuals === false) {
+      select();
+      rig.cancelCamera();
+      handOff();
+      return;
+    }
+    if (cmd.revealVisuals === true && shots[after]) {
+      if (selected !== shots[after] || holdUntil) { select(after); handOff(); }
+      focusFault();
+    } else if (cmd.revealVisuals === true && shots[before]) {
+      select(before, true);
+    } else if (before !== after) {
+      select();
+      rig.cancelCamera();
+      handOff();
+    }
+  }
+
+  function update(now) {
+    if (!selected) return;
+    if (holdUntil && now >= holdUntil) {
+      holdUntil = 0;
+      ring.visible = badge.visible = false;
+      if (close) resetCamera();
+      return;
+    }
+    updatePoint();
+    if (close && selected.follow && performance.now() >= followAfter) {
+      delta.copy(point);
+      delta.y += selected.aim ?? 0;
+      delta.sub(controls.target).multiplyScalar(0.28);
+      camera.position.add(delta);
+      controls.target.add(delta);
+    }
+    ring.position.copy(point);
+    ring.quaternion.copy(camera.quaternion);
+    ring.updatePulse(now / 1000);
+    ring.scale.multiplyScalar(selected.radius);
+    badge.position.copy(point);
+    badge.position.y += selected.badgeY ?? 0.46;
+  }
+
+  return {
+    apply, update, resetCamera, focusFault,
+    isFocused: () => close,
+    dispose() { controls.removeEventListener('start', handOff); }
+  };
 }
 
 export function setupStudioLighting(scene, options = {}) {
@@ -197,24 +399,27 @@ export function createBatteryTexture(label = '1.5V 科学专用干电池') {
   const ctx = canvas.getContext('2d');
 
   const grad = ctx.createLinearGradient(0, 0, 512, 0);
-  grad.addColorStop(0, '#0f172a');
-  grad.addColorStop(0.28, '#1e293b');
-  grad.addColorStop(0.28, '#f59e0b');
-  grad.addColorStop(0.88, '#fbbf24');
-  grad.addColorStop(0.88, '#e2e8f0');
-  grad.addColorStop(1, '#cbd5e1');
+  grad.addColorStop(0, '#f59e0b');
+  grad.addColorStop(0.55, '#fff1af');
+  grad.addColorStop(1, '#f59e0b');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 256);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 42px sans-serif';
-  ctx.fillText('+', 46, 140);
+  ctx.fillStyle = '#124eae';
+  ctx.fillRect(0, 0, 512, 64);
+  ctx.fillStyle = '#b91c2f';
+  ctx.fillRect(0, 192, 512, 64);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 65px sans-serif';
+  ctx.textAlign = 'center';
+  for (const x of [64, 192, 320, 448]) {
+    ctx.fillText('−', x, 54);
+    ctx.fillText('+', x, 247);
+  }
   ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 30px "Microsoft YaHei", sans-serif';
-  ctx.fillText(label, 165, 118);
-  ctx.font = 'bold 24px sans-serif';
-  ctx.fillStyle = '#78350f';
-  ctx.fillText('NO.1 BATTERY · SAFE DC', 165, 165);
+  ctx.font = 'bold 29px "Microsoft YaHei", sans-serif';
+  ctx.fillText(label, 128, 140, 230);
+  ctx.fillText(label, 384, 140, 230);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

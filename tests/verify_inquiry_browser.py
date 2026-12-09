@@ -1,0 +1,895 @@
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from tempfile import TemporaryDirectory
+from playwright.sync_api import sync_playwright, expect
+from xml.etree import ElementTree
+from zipfile import ZipFile, ZIP_STORED
+import base64, json, math, os, re, sys
+
+BASE=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:3107/'
+OFFLINE='--offline-local' in sys.argv[2:]
+rows='#recordsTbody tr:not(.empty-row)'
+def near(a,b,tol=1e-6):
+    assert math.isclose(a,b,abs_tol=tol),(a,b)
+
+def assert_prompt(prompt, url):
+    assert prompt.type=='prompt' and prompt.default_value==url
+    prompt.dismiss()
+
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(channel='chrome', args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+    page=browser.new_page(viewport={'width':1366,'height':768}, ignore_https_errors=True)
+    page.set_default_timeout(16000)
+    errors=[]
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: errors.append(m.text) if m.type=='error' else None)
+    page.on('response', lambda r: errors.append(f'{r.status} {r.url}') if r.status>=400 else None)
+    requested=[]
+    page.on('request', lambda r: requested.append(r.url))
+    def instrument(r):
+        raw=r.fetch()
+        r.fulfill(response=raw, body=raw.text()+'\nwindow.qa = appState;')
+    if OFFLINE:
+        page.route('**/*',lambda route: route.continue_() if route.request.url.startswith(BASE) else route.abort())
+    page.route('**/app.js',instrument)
+    page.goto(BASE,wait_until='networkidle',timeout=60000)
+    assert not any('/scenes/' in url or 'three@' in url or '/vendor/' in url for url in requested),requested
+    assert '小科智教' in page.title(), page.title()
+    manifest_resp=page.request.get(BASE+'manifest.webmanifest')
+    assert manifest_resp.status==200 and manifest_resp.json()['name']=='小科智教', manifest_resp.status
+    print('首屏延迟加载、品牌标题与 PWA manifest 通过',flush=True)
+    for width in [1280,1366]:
+        page.set_viewport_size({'width':width,'height':768})
+        bar=page.locator('.topbar').evaluate("(e) => [e.clientWidth,e.scrollWidth,e.offsetHeight,e.querySelector('.topbar-actions').offsetHeight]")
+        assert bar[0]>=bar[1] and bar[2]<60 and bar[3]<40,bar
+        expect(page.locator('.brand-text p')).to_be_visible()
+        expect(page.locator('.brand-text p')).to_have_text('小学科学 3D 实验智能体')
+    expect(page.locator('#generateDirectionsBtn')).to_have_text('📝 开始课前备课')
+    expect(page.locator('#agentHero')).to_be_visible()
+    expect(page.locator('#agentGoalInput')).to_be_visible()
+    expect(page.locator('.agent-demo-chip')).to_have_count(4)
+    expect(page.locator('.core-features-strip')).to_be_visible()
+    expect(page.locator('.core-features-strip .feature-card')).to_have_count(3)
+    expect(page.locator('.cascade-panel')).to_be_visible()
+    expect(page.locator('.lesson-flow')).to_have_count(0)
+    expect(page.locator('.quick-demo-chips')).to_have_count(0)
+    expect(page.locator('#inspectorPitfall')).to_contain_text('一个来回记一次')
+    anchors=page.locator('.anchor-details')
+    expect(anchors.locator('.anchor-box')).to_be_hidden()
+    anchors.locator('summary').click()
+    expect(anchors.locator('.anchor-item')).to_have_count(3)
+    for item in anchors.locator('.anchor-item').all():
+        expect(item).to_be_visible()
+    anchors.locator('summary').click()
+    assert page.locator('.lesson-card-desc').first.evaluate('(e) => getComputedStyle(e).webkitLineClamp')=='2'
+    page.evaluate("""async () => {
+        const T=await import('three');
+        globalThis.labScenes=[];
+        const lookAt=T.PerspectiveCamera.prototype.lookAt;
+        T.PerspectiveCamera.prototype.lookAt=function(...items) {
+            globalThis.labCamera=this;
+            globalThis.labTarget=items[0].clone();
+            return lookAt.apply(this,items);
+        };
+        T.Scene.prototype.add=function(...items) {
+            if(!labScenes.includes(this)) labScenes.push(this);
+            return T.Object3D.prototype.add.call(this,...items);
+        };
+    }""")
+    def waitstate(expr, timeout=16000):
+        page.wait_for_function(f'() => {{const s=qa.activeScene?.getState(); return Boolean(s && ({expr}));}}', timeout=timeout)
+    def state():
+        return page.evaluate('qa.activeScene.getState()')
+    def choose(id,engine):
+        print('课例',id,flush=True)
+        grade,unit,_=id.split('-')
+        page.locator('[data-step-btn="1"]').click()
+        page.locator(f'[data-vol-id="{grade}"]').click()
+        page.locator(f'[data-unit-id="{grade}-{unit}"]').click()
+        card=page.locator(f'[data-lesson-id="{id}"]')
+        enabled=engine in ['circuit','pendulum','mechanics','optics'] and id not in ['3b-u1-l3','3b-u3-l1','4a-u3-l1','6a-u3-l3']
+        expect(card.locator('.lesson-card-foot')).to_have_count(0)
+        expect(card.locator('.lesson-tag')).to_have_text('🔍 可双向试错' if enabled else '✨ AI 实验' if engine=='ai_sandbox' else '⚡ 精雕 3D')
+        card.click()
+        assert page.locator('#directWhiteboardBtn').is_visible()==(engine!='ai_sandbox')
+        page.locator('#generateDirectionsBtn').click()
+        page.locator('#buildLabBtn').click()
+        if engine in ['solar_sandbox','ai_sandbox']:
+            page.wait_for_function("(engine) => qa.activeEngine === engine",arg=engine)
+        else:
+            waitstate(f's.engine==="{engine}"')
+            expect(page.locator('#threeContainer canvas')).to_be_visible()
+        for width in (1280,1366):
+            page.set_viewport_size({'width':width,'height':768})
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(id,width)
+        assert page.locator('#inquiryModes').is_visible()==enabled
+        if enabled:
+            expect(page.locator('[data-inquiry-mode="standard"]')).to_have_attribute('aria-pressed','true')
+    def mode(m):
+        page.locator(f'[data-inquiry-mode="{m}"]').click()
+        expect(page.locator(f'[data-inquiry-mode="{m}"]')).to_have_attribute('aria-pressed','true')
+        if m=='mystery':
+            expect(page.locator('#faultCameraBtn')).to_be_hidden()
+            assert page.evaluate("!labScenes.at(-1).getObjectByName('fault-focus-ring').visible")
+    def fault(id):
+        page.locator(f'[data-inquiry-fault="{id}"]').click()
+        waitstate(f's.faultType === "{id}"')
+        expect(page.locator('#inquiryNotice')).to_contain_text('→')
+    def action(id):
+        page.locator(f'[data-inquiry-action="{id}"]').click()
+    def chat(msg):
+        page.locator('#copilotTab').click()
+        page.locator('#chatInput').fill(msg)
+        page.locator('#sendChatBtn').click()
+    def last_ai():
+        return page.locator('#chatHistory .assistant').last
+    def wrong(index,covered):
+        count=page.locator('#chatHistory .assistant').count()
+        page.locator(f'[data-inquiry-guess="{index}"]').click()
+        expect(page.locator('#chatHistory .assistant')).to_have_count(count+1)
+        assert last_ai().inner_text().endswith('？') and covered not in last_ai().inner_text()
+        expect(page.get_by_text('🎉 破案成功！')).to_have_count(0)
+        expect(page.locator('#faultCameraBtn')).to_be_hidden()
+        assert page.evaluate("!labScenes.at(-1).getObjectByName('fault-focus-ring').visible")
+    def correct(index,via_chat=None):
+        if via_chat:
+            chat(via_chat)
+        else:
+            page.locator(f'[data-inquiry-guess="{index}"]').click()
+        expect(page.get_by_text('🎉 破案成功！')).to_be_visible()
+        assert state()['faultType']!='none'
+        expect(page.locator('#faultCameraBtn')).to_be_visible()
+        action('repair')
+        waitstate('s.faultType!=="none" && qa.inquiry.repairing')
+        page.wait_for_function("labScenes.at(-1).getObjectByName('fault-focus-ring').visible")
+        waitstate('s.faultType==="none"')
+        page.wait_for_function("labScenes.at(-1).getObjectByName('fault-focus-ring').children[0].material.color.getHex()===0x36f29a")
+        expect(page.locator('#inquiryNotice')).to_contain_text('已修正')
+        expect(page.locator('#faultCameraBtn')).to_be_hidden()
+
+    def whiteboard(target=page, embed=False, shareable=True):
+        expect(target.locator('#stepView3')).to_be_visible()
+        for selector in ('.lab-copilot-col','.wizard-nav','#modeToggleBtn','#openSettingsBtn','#exportMdBtn',
+                         '#stageEngineTag','#stageDirectionTitle','#backToStep2Btn'):
+            expect(target.locator(selector)).to_be_hidden()
+        if embed:
+            expect(target.locator('#whiteboardBtn')).to_be_hidden()
+            expect(target.locator('#stageEmbedBtn')).to_be_hidden()
+        else:
+            expect(target.locator('.stage-topbar #whiteboardBtn')).to_be_visible()
+            if shareable:
+                expect(target.locator('#stageEmbedBtn')).to_be_visible()
+            else:
+                expect(target.locator('#stageEmbedBtn')).to_be_hidden()
+        target.wait_for_function("""() => {
+          const stage = document.querySelector('.stage-viewport');
+          const canvas = stage.querySelector('canvas');
+          return stage.clientHeight === innerHeight && stage.clientWidth === innerWidth
+            && document.documentElement.scrollHeight === innerHeight
+            && document.documentElement.scrollWidth === innerWidth
+            && canvas && Math.abs(canvas.width / canvas.height - stage.clientWidth / stage.clientHeight) < .01;
+        }""")
+        expect(target.locator('button[data-inquiry-mode="standard"]')).to_have_text('✅ 动手做')
+        expect(target.locator('#whiteboardFullscreenBtn')).to_be_visible()
+
+    def dock_fits(target=page):
+        assert target.evaluate("""() => {
+          const dock = document.querySelector('#whiteboardControls');
+          const top = document.querySelector('#whiteboardTop').getBoundingClientRect();
+          const panel = document.querySelector('#whiteboardDock').getBoundingClientRect();
+          return dock.scrollHeight === dock.clientHeight && dock.scrollWidth === dock.clientWidth
+            && panel.top >= top.bottom && panel.bottom <= innerHeight;
+        }""")
+
+    ppt_url=BASE+'?lesson=5a-u3-l3&mode=whiteboard&embed=1'
+    modal=page.locator('#pptExportModal')
+    link=modal.locator('#pptEmbedUrl')
+    copy=modal.locator('#copyPptEmbedBtn')
+
+    def download_pptx(title, url, label, size=None, exact_canvas=False, keep=False):
+        if exact_canvas:
+            page.evaluate("""() => {
+              const canvas = document.querySelector('#threeContainer canvas');
+              canvas.toDataURL = (...args) => window.exportedStageImage = HTMLCanvasElement.prototype.toDataURL.apply(canvas,args);
+            }""")
+        with page.expect_download() as saved:
+            modal.locator('#downloadPptxBtn').click()
+        download=saved.value
+        assert download.suggested_filename==f'小科智教_{title}_互动实验页.pptx'
+        with ZipFile(download.path()) as archive:
+            expected={'[Content_Types].xml', '_rels/.rels', 'ppt/presentation.xml',
+                      'ppt/_rels/presentation.xml.rels', 'ppt/slideMasters/slideMaster1.xml',
+                      'ppt/slideMasters/_rels/slideMaster1.xml.rels', 'ppt/slideLayouts/slideLayout1.xml',
+                      'ppt/slideLayouts/_rels/slideLayout1.xml.rels', 'ppt/theme/theme1.xml',
+                      'ppt/media/image1.png', 'ppt/slides/slide1.xml', 'ppt/slides/_rels/slide1.xml.rels'}
+            assert set(archive.namelist())==expected and archive.testzip() is None
+            assert all(file.compress_type==ZIP_STORED for file in archive.infolist())
+            png=archive.read('ppt/media/image1.png')
+            xml={path: ElementTree.fromstring(archive.read(path)) for path in expected if not path.endswith('.png')}
+            rels='ppt/slides/_rels/slide1.xml.rels'
+            target=next(rel for rel in xml[rels] if rel.attrib['Id']=='rId2')
+            assert target.attrib['Target']==url and target.attrib['TargetMode']=='External',target.attrib
+            assert url.replace('&','&amp;').encode() in archive.read(rels)
+            slide=xml['ppt/slides/slide1.xml']
+            sizes=xml['ppt/presentation.xml'].find('{*}sldSz').attrib
+            assert (sizes['cx'],sizes['cy'])==('12192000','6858000')
+            assert len(xml['ppt/presentation.xml'].find('{*}sldIdLst'))==1
+            slide_texts=[item.text for item in slide.findall('.//{*}t')]
+            assert label in slide_texts and '小科智教' in slide_texts, slide_texts
+            picture=slide.find('.//{*}pic/{*}nvPicPr/{*}cNvPr/{*}hlinkClick')
+            button=slide.find('.//{*}cNvPr[@name="打开互动白板"]/{*}hlinkClick')
+            assert all(item is not None and list(item.attrib.values())==['rId2'] for item in (picture,button))
+        data_url='data:image/png;base64,'+base64.b64encode(png).decode()
+        if exact_canvas:
+            assert data_url==page.evaluate('exportedStageImage')
+        width,height,color_count=page.evaluate("""async (src) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          const c = document.createElement('canvas');
+          c.width = c.height = 48;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(image,0,0,48,48);
+          return [image.width, image.height, new Set(new Uint32Array(ctx.getImageData(0,0,48,48).data.buffer)).size];
+        }""", data_url)
+        assert color_count>30 and (size is None or [width,height]==size),(width,height,color_count)
+        if keep and os.environ.get('ZHIHUI_VERIFY_PPTX'):
+            download.save_as(os.environ['ZHIHUI_VERIFY_PPTX'])
+
+    page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async (text) => { window.copiedLink = text; } }
+    })""")
+    page.locator('#lessonEmbedBtn').click()
+    expect(modal).to_be_visible()
+    expect(modal.locator('#pptStageCaptureTip')).to_be_visible()
+    expect(link).to_have_value(ppt_url+'&inquiry=standard')
+    download_pptx('摆的快慢',ppt_url+'&inquiry=standard','动手做',[1280,720])
+    modal.get_by_text('⚠️ 模拟做错',exact=True).click()
+    expect(link).to_have_value(ppt_url+'&inquiry=trial')
+    download_pptx('摆的快慢',ppt_url+'&inquiry=trial','模拟做错',[1280,720])
+    modal.get_by_role('button',name='PowerPoint').click()
+    expect(modal.locator('#pptGuide-powerpoint')).to_be_visible()
+    expect(modal.locator('#pptGuide-seewo')).to_be_hidden()
+    modal.get_by_role('button',name='WPS 演示').click()
+    expect(modal.locator('#pptGuide-wps')).to_be_visible()
+    copy.click()
+    expect(copy).to_have_text('✅ 已复制')
+    assert page.evaluate('copiedLink')==ppt_url+'&inquiry=trial'
+    expect(copy).to_have_text('📋 一键复制',timeout=3500)
+    page.keyboard.press('Escape')
+    expect(modal).to_be_hidden()
+    expect(page.locator('#lessonEmbedBtn')).to_be_focused()
+
+    page.locator('#directWhiteboardBtn').click()
+    waitstate('s.engine==="pendulum"')
+    assert page.evaluate('qa.labDirection.recommended && qa.step===3')
+    whiteboard()
+    page.set_viewport_size({'width':1280,'height':720})
+    whiteboard()
+    dock_fits()
+    assert page.locator('#pendLenSlider').evaluate('(e) => e.offsetHeight')>=42
+    page.locator('#toggleDockBtn').click()
+    expect(page.locator('#whiteboardControls')).to_be_hidden()
+    expect(page.locator('#toggleDockBtn')).to_have_text('🎛️ 展开操控')
+    expect(page.locator('#stageHud')).to_be_hidden()
+    assert page.evaluate("""() => {
+      const area = [...document.querySelectorAll('.stage-topbar button, #stageLessonTitle, #toggleDockBtn')]
+        .reduce((sum, el) => { const box = el.getBoundingClientRect(); return sum + box.width * box.height; }, 0);
+      return area < innerWidth * innerHeight * .05;
+    }""")
+    page.locator('#toggleDockBtn').click()
+    expect(page.locator('#whiteboardControls')).to_be_visible()
+    page.locator('#whiteboardFullscreenBtn').click()
+    page.wait_for_function('document.fullscreenElement === document.documentElement')
+    whiteboard()
+    page.locator('#whiteboardFullscreenBtn').click()
+    page.wait_for_function('!document.fullscreenElement')
+    mode('trial')
+    dock_fits()
+    fault('push_release')
+    dock_fits()
+    page.keyboard.press('Escape')
+    expect(page.locator('#appShell')).to_have_class(re.compile('whiteboard-mode'))
+    mode('mystery')
+    dock_fits()
+    page.locator('[data-inquiry-guess="0"]').click()
+    expect(page.locator('#whiteboardHint')).to_be_visible()
+    assert page.locator('#whiteboardHint').inner_text().endswith('？')
+    expect(page.locator('#whiteboardHint')).not_to_contain_text('单程去一次')
+    dock_fits()
+    page.evaluate("""() => {
+      navigator.clipboard.writeText = async () => { throw Error('Clipboard unavailable'); };
+      document.execCommand = (cmd) => {
+        window.fallbackLink = document.activeElement.value;
+        return cmd === 'copy';
+      };
+    }""")
+    page.locator('#stageEmbedBtn').click()
+    expect(modal.locator('#pptStageCaptureTip')).to_be_hidden()
+    expect(link).to_have_value(ppt_url+'&inquiry=mystery')
+    download_pptx('摆的快慢',ppt_url+'&inquiry=mystery','大家来找错',[1280,720],exact_canvas=True,keep=True)
+    copy.click()
+    expect(copy).to_have_text('✅ 已复制')
+    assert page.evaluate('fallbackLink')==ppt_url+'&inquiry=mystery'
+    page.evaluate("document.execCommand = () => false")
+    page.once('dialog',lambda prompt: assert_prompt(prompt,ppt_url+'&inquiry=mystery'))
+    copy.click()
+    page.mouse.click(5,5)
+    expect(modal).to_be_hidden()
+    page.set_viewport_size({'width':1920,'height':1080})
+    whiteboard()
+    dock_fits()
+    page.set_viewport_size({'width':390,'height':844})
+    whiteboard()
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    page.set_viewport_size({'width':1366,'height':768})
+    page.locator('#whiteboardBtn').click()
+    expect(page.locator('.lab-copilot-col')).to_be_visible()
+    expect(page.locator('#whiteboardHint')).to_be_hidden()
+    expect(page.locator('.lab-stage-col > #controlDeck')).to_have_count(1)
+    expect(page.locator('.lab-stage-col > .stage-viewport > #stageHud')).to_have_count(1)
+    page.locator('#stageEmbedBtn').click()
+    modal.get_by_text('✅ 动手做',exact=True).click()
+    expect(link).to_have_value(ppt_url+'&inquiry=standard')
+    download_pptx('摆的快慢',ppt_url+'&inquiry=standard','动手做',exact_canvas=True)
+    expect(page.locator('[data-inquiry-mode="mystery"]')).to_have_attribute('aria-pressed','true')
+    modal.get_by_role('button',name='关闭').click()
+    expect(modal).to_be_hidden()
+    print('课件页下载、ZIP/CRC/XML/PNG、三种模式跳转、原场景截图和复制兜底通过',flush=True)
+    print('首页减负、直选与白板回切、触控尺寸和无剧透提示通过',flush=True)
+
+    embed_page=browser.new_page(viewport={'width':1280,'height':720},ignore_https_errors=True)
+    embed_page.on('pageerror',lambda e: errors.append(str(e)))
+    embed_page.on('console',lambda m: errors.append(m.text) if m.type=='error' else None)
+    pendulum_url=BASE+'?lesson=5a-u3-l3&mode=whiteboard&embed=1'
+    circuit_url=BASE+'?lesson=4b-u2-l2&mode=whiteboard&inquiry=mystery&embed=1'
+    embed_page.goto(pendulum_url)
+    whiteboard(embed_page,embed=True)
+    expect(embed_page.locator('#stageLessonTitle')).to_have_text('摆的快慢')
+    expect(embed_page.locator('[data-inquiry-mode="standard"]')).to_have_attribute('aria-pressed','true')
+    dock_fits(embed_page)
+    comparison=embed_page.locator('#boardComparisonBtn')
+    expect(comparison).to_have_text('📊 实测对比 (0)')
+    expect(embed_page.locator('#boardComparison')).to_be_hidden()
+    comparison.click()
+    expect(embed_page.locator('#boardComparisonEmpty')).to_be_visible()
+    embed_page.locator('#pendSpeedBtn').click()
+    embed_page.locator('#pendTimerBtn').click()
+    expect(comparison).to_have_text('📊 实测对比 (1)',timeout=20000)
+    expect(embed_page.locator('#boardComparisonRows tr')).to_have_count(1)
+    expect(embed_page.locator('#boardComparisonRows')).to_contain_text('15 秒实测')
+    whiteboard(embed_page,embed=True)
+    dock_fits(embed_page)
+    for _ in range(5):
+        embed_page.locator('#pendRecordBtn').click()
+    expect(comparison).to_have_text('📊 实测对比 (6)')
+    expect(embed_page.locator('#boardComparisonRows tr')).to_have_count(5)
+    embed_page.locator('#boardClearRecordsBtn').click()
+    expect(comparison).to_have_text('📊 实测对比 (0)')
+    expect(embed_page.locator('#boardComparisonEmpty')).to_be_visible()
+    embed_page.locator('#boardCloseComparisonBtn').click()
+    expect(comparison).to_be_focused()
+    expect(embed_page.locator('#boardComparison')).to_be_hidden()
+
+    class SlidesPage(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Type','text/html; charset=utf-8')
+            self.end_headers()
+            self.wfile.write((f'<html><body style="margin:0"><iframe name="classroom" width="960" height="540" '
+                f'style="border:0" src="{circuit_url.replace("&", "&amp;")}"></iframe></body></html>').encode())
+
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(('127.0.0.1',0),SlidesPage) as slides:
+        Thread(target=slides.serve_forever,daemon=True).start()
+        try:
+            embed_page.goto(f'http://127.0.0.1:{slides.server_port}/')
+            classroom=embed_page.frame(name='classroom')
+            whiteboard(classroom,embed=True)
+            expect(classroom.locator('[data-inquiry-mode="mystery"]')).to_have_attribute('aria-pressed','true')
+            expect(classroom.locator('#inquiryNotice')).to_contain_text('小灯泡')
+            expect(classroom.locator('#faultCameraBtn')).to_be_hidden()
+            dock_fits(classroom)
+            classroom.locator('#whiteboardFullscreenBtn').click()
+            expect(classroom.locator('#pageFeedback')).to_contain_text('课件控制全屏')
+            classroom.locator('[data-inquiry-mode="standard"]').click()
+            classroom.locator('[data-cbat="2"]').click()
+            expect(classroom.locator('[data-cbat="2"]')).to_have_class(re.compile('active'))
+            whiteboard(classroom,embed=True)
+        finally:
+            slides.shutdown()
+
+    embed_page.set_viewport_size({'width':1280,'height':720})
+    embed_page.goto(BASE+'?lesson=4b-u2-l2&mode=whiteboard&embed=1')
+    whiteboard(embed_page,embed=True)
+    dock_fits(embed_page)
+    expect(embed_page.locator('#boardPlaybookNav')).to_be_visible()
+    expect(embed_page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 1/4 幕')
+    expect(embed_page.locator('#boardPlaybookPrevBtn')).to_be_disabled()
+    expect(embed_page.locator('#boardPlaybookNextBtn')).to_be_enabled()
+    embed_page.locator('#boardPlaybookNextBtn').click()
+    expect(embed_page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 2/4 幕')
+    dock_fits(embed_page)
+    whiteboard(embed_page,embed=True)
+    embed_page.locator('#boardPlaybookNextBtn').click()
+    expect(embed_page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 3/4 幕')
+    expect(embed_page.locator('#faultCameraBtn')).to_be_hidden()
+    dock_fits(embed_page)
+    embed_page.locator('#boardPlaybookNextBtn').click()
+    expect(embed_page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 4/4 幕')
+    expect(embed_page.locator('[data-inquiry-mode="standard"]')).to_have_attribute('aria-pressed','true')
+    dock_fits(embed_page)
+    embed_page.locator('#boardPlaybookPrevBtn').click()
+    expect(embed_page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 3/4 幕')
+    print('PPT 嵌入白板默认 4 幕剧本与 1280x720 零溢出校验通过',flush=True)
+
+    embed_page.goto(BASE+'?lesson=1b-u1-l2&mode=whiteboard&embed=1')
+    expect(embed_page.locator('#stepView1')).to_be_visible()
+    expect(embed_page.locator('#whiteboardBtn')).to_be_disabled()
+    expect(embed_page.locator('#whiteboardBtn')).to_have_attribute('title','该课需先生成 3D 实验再进入白板')
+    expect(embed_page.locator('#lessonEmbedBtn')).to_be_hidden()
+    expect(embed_page.locator('#blueprintCard')).to_be_hidden()
+    embed_page.goto(BASE+'?lesson=6a-u3-l2')
+    expect(embed_page.locator('#inspectorLessonTitle')).to_have_text('斜面')
+    expect(embed_page.locator('#stepView1')).to_be_visible()
+    expect(embed_page.locator('#lessonEmbedBtn')).to_be_visible()
+    embed_page.locator('#customTopicDetails summary').click()
+    embed_page.locator('#customTopicInput').fill('自定义单摆实验')
+    embed_page.locator('#applyCustomTopicBtn').click()
+    expect(embed_page.locator('#lessonEmbedBtn')).to_be_hidden()
+    embed_page.locator('#directWhiteboardBtn').click()
+    whiteboard(embed_page,embed=False,shareable=False)
+    embed_page.close()
+    print('PPT 直达链接、复制与兜底、16:9 跨域嵌入、全屏和沙盒入口保护通过',flush=True)
+
+    choose('4b-u2-l1','circuit')
+    expect(page.locator('#lessonPlanTab')).to_have_attribute('aria-selected','true')
+    expect(page.locator('#lessonPlanPanel')).to_be_visible()
+    expect(page.locator('#lessonPlanPanel [data-prep-rehearse]')).to_have_count(3)
+    expect(page.locator('#copilotPanel')).to_be_hidden()
+    with page.expect_download() as early_plan:
+        page.locator('#prepExportBtn').click()
+    early_html=Path(early_plan.value.path()).read_text(encoding='utf-8')
+    assert early_plan.value.suggested_filename.startswith('小科智教_') and early_plan.value.suggested_filename.endswith('_备课教案.html')
+    assert '🎬 智能体课堂 3D 演练剧本' in early_html and '<table class="playbook-table">' in early_html and '本轮尚无试错或破案记录' in early_html and early_html.count('<article class="note">')==3
+    page.locator('#prepPptBtn').click()
+    expect(modal).to_be_visible()
+    expect(modal.locator('#pptStageCaptureTip')).to_be_hidden()
+    modal.get_by_role('button',name='关闭').click()
+    page.locator('[data-prep-rehearse="reverse_battery"]').click()
+    waitstate('qa.inquiry.mode==="trial" && s.faultType==="reverse_battery"')
+    page.wait_for_function('labCamera.position.distanceTo(labTarget) < 2.1')
+    mode('standard')
+    page.locator('#circuitRecordBtn').click()
+    expect(page.locator('#recordsTabCount')).to_have_text('(1)')
+    stage_run=page.evaluate('qa.labRun')
+    page.locator('#prepWhiteboardBtn').click()
+    whiteboard()
+    page.locator('#whiteboardBtn').click()
+    expect(page.locator('.lab-copilot-col')).to_be_visible()
+    expect(page.locator(rows)).to_have_count(1)
+    assert page.evaluate('qa.labRun')==stage_run
+    page.locator('#recordsTab').click()
+    expect(page.locator('#recordsPanel')).to_be_visible()
+    expect(page.locator('#lessonPlanPanel')).to_be_hidden()
+    page.locator('#clearRecordsBtn').click()
+    chat('演示一下电池装反会怎样')
+    waitstate('s.faultType==="reverse_battery" && s.effectiveVoltage===0 && !s.isLit && s.switchClosed')
+    page.wait_for_function('labCamera.position.distanceTo(labTarget) < 2.1')
+    page.wait_for_function("labScenes.at(-1).getObjectByName('⚡ + ⚔ + 正极相对，电压抵消！').visible")
+    camera_control=page.locator('#faultCameraBtn')
+    expect(camera_control).to_have_text('🔭 回到全景')
+    expect(page.locator('.stage-viewport')).to_have_class(re.compile('fault-closeup'))
+    camera_control.click()
+    page.wait_for_function('labCamera.position.distanceTo(labTarget) > 6')
+    camera_control.click()
+    canvas=page.locator('#threeContainer canvas')
+    canvas.hover()
+    page.mouse.down()
+    held=page.evaluate('labCamera.position.toArray()')
+    expect(camera_control).to_have_text('🎥 聚焦错误特写')
+    page.wait_for_timeout(800)
+    stationary=page.evaluate('labCamera.position.toArray()')
+    assert math.dist(stationary,held)<1e-4,(held,stationary)
+    bounds=canvas.bounding_box()
+    page.mouse.move(bounds['x']+bounds['width']/2+18,bounds['y']+bounds['height']/2)
+    page.mouse.up()
+    camera_control.click()
+    canvas.hover()
+    page.mouse.wheel(0,-50)
+    expect(camera_control).to_have_text('🎥 聚焦错误特写')
+    expect(page.locator('[data-inquiry-fault]')).to_have_count(3)
+    def battery():
+        return page.evaluate("""() => {
+            const scene=labScenes.at(-1);
+            const holder=scene.children.find(x=>x.children.filter(y=>y.isGroup && y.position.y===0.38).length===2);
+            const [first,second]=holder.children.filter(x=>x.isGroup);
+            const capX=cell=>{const cap=cell.children[1]; return cap.getWorldPosition(cap.position.clone()).x};
+            const electrons=scene.children.find(x=>x.isGroup && x.children.length===26);
+            return [second.rotation.y, capX(first), capX(second), electrons.visible, electrons.children[0].position.toArray()];
+        }""")
+    page.wait_for_timeout(150)
+    r=battery()
+    near(r[0], math.pi)
+    near(r[2]-r[1], 0.08)
+    assert r[3]
+    page.wait_for_timeout(180)
+    assert r[4]==battery()[4]
+    action('record')
+    expect(page.locator(rows).last).to_contain_text('[试错对照]')
+    fault('short')
+    waitstate('s.isShortAlarm && !s.isLit')
+    expect(page.locator('#stageHud')).to_contain_text('短路警报')
+    assert page.evaluate("labScenes.at(-1).children.some(x=>x.isPointLight && x.color.getHex()===0xef4444)")
+    fault('fault')
+    waitstate('!s.isLit')
+    mode('mystery')
+    page.wait_for_function('labCamera.position.distanceTo(labTarget)>6')
+    expect(page.locator('#inquiryNotice')).not_to_contain_text('装反')
+    expect(page.locator('#stageHud')).not_to_contain_text('相对')
+    expect(page.locator('#controlDeck')).to_be_hidden()
+    if not OFFLINE:
+        diagnosis=[]
+        def mock_diagnosis(route):
+            payload=route.request.post_data_json
+            data=json.loads(payload['messages'][0]['content'])
+            diagnosis.append(data)
+            assert '猜错时严禁透露答案' in payload['systemPrompt']
+            text=data['approvedReply'] if data['correct'] else '直接公布答案：两节电池正负极装反了'
+            route.fulfill(json={'content':json.dumps({'reply':text},ensure_ascii=False)})
+        page.route('**/api/chat',mock_diagnosis)
+        page.locator('#openSettingsBtn').click()
+        page.locator('#apiKeyInput').fill('verify-local-mocked-key')
+        page.locator('#saveApiBtn').click()
+        wrong(0,'两节电池正负极装反了')
+        correct(1,'我猜电池装反了')
+        expect(last_ai()).to_contain_text('电动势互相抵消')
+        assert len(diagnosis)==2 and not diagnosis[0]['correct'] and diagnosis[1]['correct']
+        assert diagnosis[0]['trueFault']=='reverse_battery' and diagnosis[0]['studentGuess']=='开关坏了'
+        assert {'lesson','casePhenomenon','trueFault','studentGuess'} <= diagnosis[0].keys()
+        page.unroute('**/api/chat',mock_diagnosis)
+        page.locator('#modeToggleBtn').click()
+    else:
+        wrong(0,'两节电池正负极装反了')
+        correct(1,'我猜电池装反了')
+    waitstate('s.isLit && s.effectiveVoltage===3')
+    page.wait_for_function("labScenes.at(-1).children.find(x=>x.children.filter(y=>y.isGroup && y.position.y===0.38).length===2).children.filter(x=>x.isGroup)[1].rotation.y===0")
+    page.wait_for_function('labCamera.position.distanceTo(labTarget)>6')
+    action('next')
+    waitstate('s.faultType==="fault" && !s.isLit && s.batteries===2 && s.switchClosed')
+    wrong(1,'导线未接通灯泡侧壁金属连接点')
+    correct(0)
+    waitstate('s.isLit')
+    with page.expect_download() as dl:
+        page.locator('#exportMdBtn').click()
+    doc=Path(dl.value.path()).read_text(encoding='utf-8')
+    assert dl.value.suggested_filename.startswith('小科智教_') and dl.value.suggested_filename.endswith('_备课教案.html')
+    assert '🎬 智能体课堂 3D 演练剧本' in doc and '<table class="playbook-table">' in doc and '双向错因探究与破案复盘' in doc and '[试错对照]' in doc and doc.count('已重演')==2, doc[:500]
+    with TemporaryDirectory() as directory:
+        report_path=Path(directory)/'lesson.html'
+        dl.value.save_as(report_path)
+        report=browser.new_page()
+        report.goto(report_path.as_uri())
+        expect(report.locator('header')).to_contain_text('2022 年版')
+        expect(report.locator('.note')).to_have_count(3)
+        expect(report.locator('.records tbody tr').first).to_be_visible()
+        assert report.get_by_role('link',name='打开课中白板').get_attribute('href')==BASE+'?lesson=4b-u2-l1&mode=whiteboard'
+        assert report.get_by_role('link',name='打开 PPT / 希沃白板嵌入版').get_attribute('href')==BASE+'?lesson=4b-u2-l1&mode=whiteboard&embed=1'
+        expect(report.get_by_role('button',name='打印 / 存为 PDF')).to_be_visible()
+        report.emulate_media(media='print')
+        expect(report.locator('.toolbar')).to_be_hidden()
+        report.close()
+    print('备课标签页、特写演练、A4 本地教案、实测数据及可点击直达链接通过',flush=True)
+
+    choose('5a-u3-l3','pendulum')
+    page.evaluate('qa.activeScene.applyControl({lengthCm:30,speed:2})')
+    mode('trial')
+    fault('push_release')
+    waitstate('s.amplitude===0.62 && s.timerRunning')
+    page.wait_for_function("labScenes.at(-1).getObjectByName('swing-angle-sectors').visible")
+    near(state()['periodSec']/(2*math.pi*math.sqrt(.30/9.8)),1.12)
+    def pendulum_geometry():
+        return page.evaluate("""() => {
+            const pivot=labScenes.at(-1).children.find(x => x.isGroup && x.children.some(y=>y.geometry?.type==='TorusKnotGeometry'));
+            return [pivot.rotation.z,pivot.children[0].scale.y,pivot.children[1].visible];
+        }""")
+    fault('half_as_one')
+    page.wait_for_function("labScenes.at(-1).getObjectByName('wrong-left-count').visible")
+    page.wait_for_function("labScenes.at(-1).getObjectByName('wrong-right-count').visible")
+    waitstate('s.canRecord && s.swingCount===27',timeout=18000)
+    expect(page.locator(rows).last).to_contain_text('15 秒实测 27 次')
+    expect(page.locator(rows).last).to_contain_text('[试错对照]')
+    length_before=pendulum_geometry()[1]
+    fault('shortened_knot')
+    assert state()['effectiveLengthCm']==22 and state()['lengthCm']==30
+    assert pendulum_geometry()[1]<length_before and pendulum_geometry()[2]
+    mode('mystery')
+    waitstate('s.faultType==="half_as_one" && s.timerRunning && s.speed===2 && s.timerElapsed>0')
+    waitstate('s.swingCount>=3')
+    assert page.evaluate("['wrong-left-count','wrong-right-count'].every(id=>!labScenes.at(-1).getObjectByName(id).visible)")
+    expect(page.locator('#inquiryNotice')).to_contain_text('2x 自动开始')
+    waitstate('!s.timerRunning && s.timerElapsed===15 && s.swingCount===27')
+    action('replay')
+    waitstate('s.timerRunning')
+    wrong(0,'单程去一次')
+    correct(1)
+    waitstate('s.timerRunning && s.countPerHalfSwing===0.5')
+    page.wait_for_function("labScenes.at(-1).getObjectByName('right-count').visible")
+    action('next')
+    waitstate('s.faultType==="shortened_knot" && s.lengthCm===30')
+    wrong(2,'打结导致')
+    correct(0)
+    assert state()['effectiveLengthCm']==30
+    page.wait_for_function("!labScenes.at(-1).children.find(x => x.isGroup && x.children.some(y=>y.geometry?.type==='TorusKnotGeometry')).children[1].visible")
+    mode('standard')
+    page.evaluate("qa.activeScene.applyControl({faultType:'push_release',revealVisuals:false})")
+    page.wait_for_function("!labScenes.at(-1).getObjectByName('swing-angle-sectors').visible")
+
+    choose('6a-u3-l2','mechanics')
+    expect(page.locator('#stageHud .hud-metric:visible')).to_have_text('当前测力计实时读数 0.00 N')
+    chat('模拟测力计没归零')
+    waitstate('s.faultType==="unzeroed_gauge" && s.gaugeReading===0.8 && !s.running')
+    page.wait_for_function("labScenes.at(-1).getObjectByName('gauge-zero-offset-band').visible && labCamera.position.distanceTo(labTarget)<1.7")
+    expect(page.locator('#stageHud .hud-metric:visible')).to_have_text('当前测力计实时读数 0.80 N')
+    action('record')
+    expect(page.locator(rows).last).to_contain_text('空载读数 0.80 N')
+    page.locator('#mechanicsStart').click()
+    waitstate('s.canRecord')
+    near(state()['gaugeReading']-state()['inclinedForce'],0.8)
+    expect(page.locator(rows).last).to_contain_text('3.93 N')
+    fault('jerky_pull')
+    waitstate('s.canRecord')
+    assert state()['peakReading']-state()['inclinedForce']>1
+    expect(page.locator(rows).last).to_contain_text('非匀速拉力峰值')
+    fault('steep_rough')
+    waitstate('s.angle===55 && s.surface==="towel" && s.canRecord && s.gaugeReading>s.directForce')
+    mode('mystery')
+    waitstate('s.gaugeReading===0.8 && !s.running')
+    assert page.evaluate("!labScenes.at(-1).getObjectByName('gauge-zero-offset-band').visible")
+    expect(page.locator('#stageHud .hud-metric:visible')).to_have_text('当前测力计实时读数 0.80 N')
+    wrong(1,'未归零')
+    page.evaluate("""() => {
+        const needle=labScenes.at(-1).getObjectByName('gauge-needle');
+        const spring=needle.parent.children.find(x=>x.geometry?.type==='TubeGeometry');
+        window.gaugeRepairFrames=[];
+        const sample=now=>{
+            if(qa.activeScene.getState().faultType==='none') gaugeRepairFrames.push([needle.position.x,spring.scale.x]);
+            if(gaugeRepairFrames.length<30) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+    }""")
+    correct(0)
+    waitstate('s.canRecord && s.gaugeReading===s.inclinedForce')
+    assert page.evaluate("""() => gaugeRepairFrames.some(([needle, spring], index) =>
+        index > 0 && needle < gaugeRepairFrames[index-1][0] && spring < gaugeRepairFrames[index-1][1])""")
+    action('next')
+    waitstate('s.faultType==="jerky_pull"')
+    wrong(2,'没有保持匀速直线运动')
+    correct(0)
+    waitstate('s.canRecord && s.peakReading===s.inclinedForce')
+    mode('standard')
+    mode('trial')
+    page.locator('[data-scene-mode="lever"]').click()
+    expect(page.locator('#inquiryModes')).to_be_hidden()
+    expect(page.locator('#inquiryPanel')).to_be_hidden()
+    chat('模拟测力计没归零')
+    expect(last_ai()).to_contain_text('当前实验未启用')
+    waitstate('s.mode==="lever" && s.faultType==="none"')
+    page.locator('[data-scene-mode="inclined_plane"]').click()
+    expect(page.locator('[data-inquiry-mode="standard"]')).to_have_attribute('aria-pressed','true')
+    expect(page.locator('#inquiryModes')).to_be_visible()
+    page.locator('#recordsTab').click()
+    page.locator('#clearRecordsBtn').click()
+    page.locator('#stageWhiteboardBtn').click()
+    page.locator('#mechanicsStart').click()
+    expect(page.locator('#boardComparisonBtn')).to_have_text('📊 实测对比 (1)')
+    page.locator('#boardComparisonBtn').click()
+    expect(page.locator('#boardComparisonRows')).to_contain_text('斜面拉力')
+    whiteboard()
+    dock_fits()
+    page.locator('#whiteboardBtn').click()
+    expect(page.locator('#recordsTabCount')).to_have_text('(1)')
+
+    for id, submode in [('3b-u1-l3','cart'),('4a-u3-l1','cart'),('6a-u3-l3','lever')]:
+        choose(id,'mechanics')
+        waitstate(f's.mode==="{submode}"')
+    choose('4a-u3-l2','mechanics')
+    waitstate('s.mode==="inclined_plane"')
+    chat('模拟测力计没归零')
+    waitstate('s.mode==="inclined_plane" && s.faultType==="unzeroed_gauge"')
+
+    choose('3b-u3-l1','optics')
+    chat('模拟卡纸错位')
+    expect(last_ai()).to_contain_text('当前实验未启用')
+    waitstate('s.mode==="shadow" && s.faultType==="none"')
+    choose('5a-u1-l3','optics')
+    waitstate('s.mode==="reflect"')
+    mode('trial')
+    expect(page.locator('[data-inquiry-fault="misaligned_card"]')).to_have_count(0)
+    fault('wrong_mirror_angle')
+    waitstate('s.mode==="reflect" && s.mirrorAngle===27 && !s.hit')
+    assert page.evaluate("labScenes.at(-1).getObjectByName('calibrated-reflection-reference').visible")
+    page.wait_for_function('Math.abs(labCamera.position.z + 1.593) < 0.01')
+    def reflection_in_frame():
+        assert page.evaluate("""async () => {
+            const { Vector3, Raycaster } = await import('three');
+            const scene = labScenes.at(-1);
+            const mirror = scene.getObjectByName('reflection-mirror');
+            const lamp = scene.getObjectByName('reflection-target-lamp');
+            const bulb = lamp.getWorldPosition(new Vector3());
+            const visible = [mirror.getWorldPosition(new Vector3()), bulb, new Vector3(-1.5, 0.98, 2.5)].every(point => {
+                const p = point.clone().project(labCamera);
+                return Math.abs(p.x) < .98 && Math.abs(p.y) < .98 && Math.abs(p.z) < 1;
+            });
+            const sight = new Raycaster(labCamera.position, bulb.clone().sub(labCamera.position).normalize());
+            return visible && sight.intersectObject(lamp.parent)[0]?.object === lamp;
+        }""")
+    reflection_in_frame()
+    page.locator('#stageWhiteboardBtn').click()
+    whiteboard()
+    assert page.locator('#inquiryPanel').bounding_box()['y'] < page.locator('#controlDeck').bounding_box()['y']
+    reflection_in_frame()
+    page.locator('#whiteboardBtn').click()
+    chat('模拟卡纸错位')
+    expect(last_ai()).to_contain_text('另一种光学实验')
+    waitstate('s.mode==="reflect" && s.faultType==="wrong_mirror_angle"')
+    mode('mystery')
+    waitstate('s.mode==="reflect" && s.faultType==="wrong_mirror_angle"')
+    assert page.evaluate("!labScenes.at(-1).getObjectByName('calibrated-reflection-reference').visible")
+    wrong(1,'没有校准')
+    correct(0)
+    waitstate('s.mode==="reflect" && s.hit')
+    reflection_in_frame()
+    assert page.evaluate("labScenes.at(-1).getObjectByName('reflection-target-lamp').material.color.getHex()===0x45ff9a")
+
+    choose('5a-u1-l2','optics')
+    waitstate('s.hit')
+    mode('trial')
+    fault('misaligned_card')
+    waitstate('s.blockedCard===2 && !s.hit && s.offset===0.24')
+    action('record')
+    expect(page.locator(rows).last).to_contain_text('光斑停在 2 号挡板')
+    expect(page.locator('[data-inquiry-fault="wrong_mirror_angle"]')).to_have_count(0)
+    action('clear')
+    waitstate('s.mode==="straight" && s.hit && s.faultType==="none"')
+    expect(camera_control).to_be_hidden()
+    mode('mystery')
+    waitstate('s.blockedCard===2 && !s.hit')
+    wrong(1,'卡纸没有对齐')
+    correct(0)
+    waitstate('s.hit && s.offset===0')
+    mode('standard')
+    page.locator('[data-scene-mode="shadow"]').click()
+    expect(page.locator('#inquiryModes')).to_be_hidden()
+
+    choose('5a-u2-l2','earth')
+    expect(page.locator('#lessonPlanContent .lesson-plan-note')).to_have_count(2)
+    expect(page.locator('[data-prep-rehearse]')).to_have_count(0)
+    if not OFFLINE:
+        choose('6b-u3-l3','solar_sandbox')
+        expect(page.frame_locator('#sandboxFrame').locator('#stage canvas')).to_be_visible(timeout=25000)
+        solar=page.frame_locator('#sandboxFrame').locator('#stage canvas')
+        page.locator('#stageEmbedBtn').click()
+        expect(modal.locator('#pptInquiryModes')).to_be_hidden()
+        download_pptx(page.locator('#stageLessonTitle').inner_text(),
+                      BASE+'?lesson=6b-u3-l3&mode=whiteboard&embed=1','动手做',
+                      solar.evaluate('(c) => [c.width,c.height]'))
+        modal.get_by_role('button',name='关闭').click()
+        page.locator('#stageWhiteboardBtn').click()
+        expect(page.locator('#sandboxFrame')).to_be_visible()
+        expect(page.locator('#whiteboardBtn')).to_have_text('📝 返回课前备课')
+        page.locator('#whiteboardBtn').click()
+    else:
+        assert all(url.startswith(BASE) for url in requested),requested
+    assert not errors,errors
+    print('断网冷启动、错因案件及内置 WebGL 引擎通过' if OFFLINE else '错因案件、课例隔离及六个引擎交互，AI 请求的模拟防泄题和记录导出通过',flush=True)
+
+    # End-to-end Agent Prep & Dual-End Playbook verification
+    page.set_viewport_size({'width':1366,'height':768})
+    page.evaluate('localStorage.clear()')
+    page.goto(BASE,wait_until='networkidle',timeout=60000)
+    assert page.evaluate('!qa.liveMode')
+
+    # a) Demo chip -> 4-step #agentRunPanel -> Step 3 5a-u3-l3 with 4 acts
+    page.locator('.agent-demo-chip[data-agent-demo="pendulum"]').click()
+    expect(page.locator('#agentRunPanel')).to_be_visible()
+    expect(page.locator('#agentRunPanel .agent-run-step')).to_have_count(4)
+    expect(page.locator('#agentRunPanel .agent-run-step.done')).to_have_count(4,timeout=10000)
+    expect(page.locator('#stepView3')).to_be_visible()
+    waitstate('s.engine==="pendulum"')
+    assert page.evaluate('qa.lessonId==="5a-u3-l3"')
+    expect(page.locator('#stageLessonTitle')).to_have_text('摆的快慢')
+    expect(page.locator('#lessonPlaybookSection')).to_be_visible()
+    expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(4)
+    expect(page.locator('#lessonPlaybookSection [data-playbook-act]')).to_have_count(4)
+    expect(page.locator('[data-playbook-act="0"]')).to_have_attribute('aria-pressed','true')
+
+    # b) Click [data-playbook-act] buttons
+    page.locator('[data-playbook-act="1"]').click()
+    waitstate('qa.inquiry.mode==="trial" && s.faultType==="half_as_one"')
+    expect(page.locator('[data-playbook-act="1"]')).to_have_attribute('aria-pressed','true')
+    page.locator('[data-playbook-act="2"]').click()
+    waitstate('qa.inquiry.mode==="mystery" && s.faultType==="half_as_one"')
+    expect(page.locator('#faultCameraBtn')).to_be_hidden()
+    expect(page.locator('#inquiryNotice')).not_to_contain_text('半摆当一摆')
+    expect(page.locator('[data-playbook-act="2"]')).to_have_attribute('aria-pressed','true')
+    page.locator('[data-playbook-act="3"]').click()
+    waitstate('qa.inquiry.mode==="standard" && s.faultType==="none"')
+    expect(page.locator('[data-playbook-act="3"]')).to_have_attribute('aria-pressed','true')
+    page.locator('[data-playbook-act="0"]').click()
+    waitstate('qa.inquiry.mode==="standard" && s.faultType==="none"')
+
+    # c) Whiteboard Playbook at 1280x720 + mutual exclusion with #boardComparison
+    page.set_viewport_size({'width':1280,'height':720})
+    page.locator('#prepWhiteboardBtn').click()
+    whiteboard()
+    dock_fits()
+    expect(page.locator('#boardPlaybookNav')).to_be_visible()
+    expect(page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 1/4 幕')
+    expect(page.locator('#boardPlaybookPrevBtn')).to_be_disabled()
+    expect(page.locator('#boardPlaybookNextBtn')).to_be_enabled()
+    page.locator('#boardPlaybookNextBtn').click()
+    expect(page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 2/4 幕')
+    waitstate('qa.inquiry.mode==="trial" && s.faultType==="half_as_one"')
+    dock_fits()
+    page.locator('#boardPlaybookNextBtn').click()
+    expect(page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 3/4 幕')
+    waitstate('qa.inquiry.mode==="mystery" && s.faultType==="half_as_one"')
+    expect(page.locator('#faultCameraBtn')).to_be_hidden()
+    dock_fits()
+    page.locator('#boardPlaybookCueBtn').click()
+    expect(page.locator('#boardPlaybookCue')).to_be_visible()
+    expect(page.locator('#boardPlaybookCueBtn')).to_have_attribute('aria-expanded','true')
+    expect(page.locator('#boardComparison')).to_be_hidden()
+    expect(page.locator('#boardPlaybookActPills [data-board-act]')).to_have_count(4)
+    whiteboard()
+    dock_fits()
+    page.locator('#boardComparisonBtn').click()
+    expect(page.locator('#boardComparison')).to_be_visible()
+    expect(page.locator('#boardPlaybookCue')).to_be_hidden()
+    page.locator('#boardPlaybookCueBtn').click()
+    expect(page.locator('#boardPlaybookCue')).to_be_visible()
+    expect(page.locator('#boardComparison')).to_be_hidden()
+    page.locator('#boardPlaybookPrevBtn').click()
+    expect(page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 2/4 幕')
+    waitstate('qa.inquiry.mode==="trial" && s.faultType==="half_as_one"')
+    page.locator('#boardPlaybookCloseBtn').click()
+    expect(page.locator('#boardPlaybookCue')).to_be_hidden()
+    expect(page.locator('#boardPlaybookCueBtn')).to_be_focused()
+    page.locator('#whiteboardBtn').click()
+    expect(page.locator('.lab-copilot-col')).to_be_visible()
+
+    # e) Natural-language input for non-built-in lesson (ai_sandbox) and custom topic
+    page.set_viewport_size({'width':1366,'height':768})
+    page.locator('[data-step-btn="1"]').click()
+    page.locator('#agentGoalInput').fill('三年级《水沸腾了》')
+    page.locator('#runAgentPrepBtn').click()
+    expect(page.locator('#agentRunPanel .agent-run-step.done')).to_have_count(4,timeout=10000)
+    expect(page.locator('#stepView3')).to_be_visible()
+    page.wait_for_function('() => qa.activeEngine === "ai_sandbox" && qa.labLesson?.title === "水沸腾了"')
+    expect(page.locator('#stageLessonTitle')).to_have_text('水沸腾了')
+    expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(3)
+
+    page.locator('[data-step-btn="1"]').click()
+    page.locator('#agentGoalInput').fill('探究降落伞下降快慢')
+    page.locator('#agentGoalInput').press('Enter')
+    expect(page.locator('#agentRunPanel .agent-run-step.done')).to_have_count(4,timeout=10000)
+    expect(page.locator('#stepView3')).to_be_visible()
+    page.wait_for_function('() => qa.activeEngine === "ai_sandbox" && qa.labLesson?.title === "探究降落伞下降快慢"')
+    expect(page.locator('#stageLessonTitle')).to_have_text('探究降落伞下降快慢')
+    expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(3)
+    assert not errors,errors
+    print('智能体一键备课、双端剧本联动、白板互排浮层及非内置课例保留通过',flush=True)
+
+    # Check the rendered review desk without approving or publishing any template.
+    review=browser.new_page(ignore_https_errors=True)
+    review.on('pageerror',lambda e: errors.append(str(e)))
+    if '127.0.0.1' in BASE and not OFFLINE:
+        review.goto(BASE+'review_templates.html',wait_until='domcontentloaded',timeout=25000)
+        expect(review.locator('#lessonList .lesson-item').first).to_be_visible()
+        assert review.locator('#lessonList .lesson-item').count()>=40
+    assert not errors,errors
+    browser.close()

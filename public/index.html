@@ -3,16 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>智绘科探 3D · 基于 2022 新课标的小学科学 3D 实验教具智能体</title>
+  <title>小科智教 · 小学科学 3D 实验智能体</title>
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <script type="importmap">
   {
     "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      "three": "./vendor/three-r160/three.module.min.js",
+      "three/addons/controls/OrbitControls.js": "./vendor/three-r160/OrbitControls.js"
     }
   }
   </script>
-  <link rel="icon" href="data:," />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -20,10 +22,16 @@
     <!-- 顶部向导与全局工具栏 -->
     <header class="topbar">
       <div class="brand">
-        <div class="brand-logo" aria-hidden="true">3D</div>
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3 4.5 7.3v9.4L12 21l7.5-4.3V7.3L12 3Z" />
+            <path d="M4.5 7.3 12 11.6l7.5-4.3" />
+            <path d="M12 11.6V21" />
+          </svg>
+        </div>
         <div class="brand-text">
-          <h1>智绘科探 3D</h1>
-          <p>2022 新课标 · 小学科学 3D 实验教具多智能体</p>
+          <h1>小科智教</h1>
+          <p>小学科学 3D 实验智能体</p>
         </div>
       </div>
 
@@ -50,43 +58,65 @@
           <span id="modeToggleText">演示兜底模式</span>
         </button>
         <button type="button" id="openSettingsBtn" class="tool-btn">⚙️ API 设置</button>
-        <button type="button" id="whiteboardBtn" class="tool-btn" title="教室白板全屏">🖥️ 白板全屏</button>
-        <button type="button" id="exportMdBtn" class="tool-btn primary-outline" title="导出教案与实验记录 (.md)">📥 导出教案</button>
+        <button type="button" id="whiteboardBtn" class="tool-btn" aria-pressed="false">🖥️ 切换课中白板</button>
+        <button type="button" id="exportMdBtn" class="tool-btn primary-outline" title="导出 A4 打印版教案 (.html)">📥 导出教案</button>
       </div>
     </header>
 
     <!-- 主体视图区 -->
     <main class="main-stage">
-      <!-- ================= 步骤一：电子教材级联选课页 ================= -->
+      <!-- ================= 步骤一：Agent-First 备课工作台与级联选课 ================= -->
       <section id="stepView1" class="step-view active">
+        <!-- Layer 1: 一句话智能体备课 Hero -->
+        <section id="agentHero" class="agent-hero card">
+          <span class="hero-eyebrow">✨ AI 智能备课工作台</span>
+          <h2>一句话，生成可上课的 3D 实验与错因剧本</h2>
+          <div class="agent-input-bar">
+            <input id="agentGoalInput" type="text" placeholder="例如：给五年级备一节《摆的快慢》，重点突破“半摆当一摆”计数错误，生成 4 幕课堂白板剧本" aria-label="输入备课需求" />
+            <button type="button" id="runAgentPrepBtn" class="btn primary">✨ 智能体一键备课</button>
+          </div>
+          <div class="agent-demo-chips" role="group" aria-label="示范备课场景">
+            <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">⏱️ 五上《摆的快慢》· 突破“半摆当一摆”计数误区</button>
+            <button type="button" class="agent-demo-chip" data-agent-demo="circuit">💡 四下《简易电路》· 演练电池反接与短路警报</button>
+            <button type="button" class="agent-demo-chip" data-agent-demo="optics">🔦 五上《光的反射》· 镜面偏斜特写纠偏</button>
+            <button type="button" class="agent-demo-chip" data-agent-demo="mechanics">⚖️ 六上《斜面》· 排查测力计未归零与拉动不匀速</button>
+          </div>
+          <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
+        </section>
+
+        <!-- Layer 2: 核心能力一览 -->
+        <section class="core-features-strip" aria-label="核心能力一览">
+          <article class="feature-card">
+            <h3>🔍 双向错因探究</h3>
+            <p>正向模拟做错，逆向特写破案</p>
+          </article>
+          <article class="feature-card">
+            <h3>🎬 智能体课堂剧本</h3>
+            <p>一键编排教案与 4 幕 3D 演练</p>
+          </article>
+          <article class="feature-card">
+            <h3>📊 白板与 PPT 直出</h3>
+            <p>16:9 纯净白板，导出单页互动 PPT</p>
+          </article>
+        </section>
+
+        <!-- Layer 3: 按教材年级浏览选课 -->
         <div class="step1-layout">
           <div class="cascade-panel card">
             <div class="panel-head">
-              <div>
-                <h2>小学科学实验选课</h2>
-                <p class="sub-desc">按年级、单元或 2022 新课标核心概念浏览实验课</p>
-              </div>
-              <div class="quick-demo-chips">
-                <span class="chip-label">精雕与示范速达：</span>
-                <button type="button" class="quick-chip" data-quick-lesson="5a-u3-l3">⏱️ 五上·摆的快慢</button>
-                <button type="button" class="quick-chip" data-quick-lesson="4b-u2-l2">💡 四下·简易电路</button>
-                <button type="button" class="quick-chip" data-quick-lesson="5a-u2-l2">🌍 五上·地球的结构</button>
-                <button type="button" class="quick-chip" data-quick-lesson="5a-u1-l3">🔦 五上·光的反射</button>
-                <button type="button" class="quick-chip" data-quick-lesson="6a-u3-l2">⚖️ 六上·斜面</button>
-                <button type="button" class="quick-chip" data-quick-lesson="6b-u3-l1">🪐 六下·太阳系大家庭</button>
-              </div>
+              <h2>按教材年级浏览选课</h2>
             </div>
 
             <!-- 1. 教材版本 + 核心概念过滤 -->
             <div class="cascade-row-top">
               <div class="field-group">
                 <span class="edition-label">教科版 · 2022 新课标实验课精选</span>
-                <label class="built-in-filter"><input id="builtInOnly" type="checkbox" /> ⚡ 仅看内置精雕 3D 实验课</label>
+                <label class="built-in-filter"><input id="builtInOnly" type="checkbox" /> ⚡ 仅看内置 3D 实验课</label>
               </div>
               <div class="field-group">
-                <label for="conceptFilterSelect">学科核心概念快捷筛选（1–13）</label>
+                <label for="conceptFilterSelect">核心概念</label>
                 <select id="conceptFilterSelect">
-                  <option value="all">全部 13 个学科核心概念（按年级册次浏览）</option>
+                  <option value="all">全部核心概念</option>
                 </select>
               </div>
             </div>
@@ -111,7 +141,7 @@
 
             <!-- 底部紧凑折叠自定义课题 -->
             <details id="customTopicDetails" class="custom-topic-box">
-              <summary>➕ 教材外主题？展开输入「自定义科学课题」</summary>
+              <summary>➕ 自定义科学课题</summary>
               <div class="custom-topic-form">
                 <input id="customTopicInput" type="text" placeholder="例如：探究降落伞下降快慢与伞面面积的关系" />
                 <select id="customConceptSelect" aria-label="选择所属学科核心概念"></select>
@@ -125,42 +155,43 @@
             </details>
           </div>
 
-          <!-- 右侧：2022 版新课标锚点透视卡 -->
-          <aside class="curriculum-inspector card">
-            <div class="inspector-badge">2022 版新课标锚点透视</div>
-            <h3 id="inspectorLessonTitle">摆的快慢</h3>
-            <div id="inspectorLessonMeta" class="inspector-meta">教科版 · 五年级上 · 第三单元 计量时间</div>
-
-            <div class="anchor-box">
-              <div class="anchor-item">
-                <span class="anchor-tag core">学科核心概念</span>
-                <strong id="inspectorCoreConcept">3. 物质的运动与相互作用</strong>
-                <p id="inspectorCoreFocus"></p>
-              </div>
-              <div class="anchor-item">
-                <span class="anchor-tag cross">跨学科概念</span>
-                <strong id="inspectorCrossConcept">稳定与变化</strong>
-                <p id="inspectorCrossDesc"></p>
-              </div>
-              <div class="anchor-item">
-                <span class="anchor-tag band">学段进阶目标</span>
-                <strong id="inspectorGradeBand">5–6 年级 · 制定完整探究方案与系统建模</strong>
-                <p id="inspectorGradeDetail"></p>
-              </div>
-              <div id="inspectorPedagogyBox" class="pedagogy-tip">
-                <div class="tip-title">🎓 课型适配与师范教学提示（<span id="inspectorLessonType">器材实验类</span>）</div>
-                <p id="inspectorPedagogyTip"></p>
-              </div>
+          <aside class="curriculum-inspector card" aria-labelledby="inspectorHeading">
+            <div id="inspectorHeading" class="inspector-heading">📝 课前备课速览</div>
+            <div>
+              <h3 id="inspectorLessonTitle">摆的快慢</h3>
+              <div id="inspectorLessonMeta" class="inspector-meta">五年级上 · 第三单元 计量时间</div>
             </div>
 
-            <div class="inspector-engine-preview">
-              <span>预计匹配引擎：</span>
-              <strong id="inspectorEngineBadge">精雕 3D 物理母版</strong>
+            <div id="inspectorPedagogyBox" class="pedagogy-tip">
+              <div class="tip-title">💡 本课备课要点</div>
+              <p id="inspectorPedagogyTip"></p>
+              <p id="inspectorPitfall" class="prep-reminder"></p>
             </div>
 
-            <button type="button" id="generateDirectionsBtn" class="btn primary large full-width">
-              🧠 依据 2022 课标生成 3 个 3D 构建方向
-            </button>
+            <details class="anchor-details">
+              <summary>📚 查看 2022 新课标依据（点击展开）</summary>
+              <div class="anchor-box">
+                <div class="anchor-item">
+                  <span class="anchor-tag core">学科核心概念</span>
+                  <strong id="inspectorCoreConcept"></strong>
+                  <p id="inspectorCoreFocus"></p>
+                </div>
+                <div class="anchor-item">
+                  <span class="anchor-tag cross">跨学科概念</span>
+                  <strong id="inspectorCrossConcept"></strong>
+                  <p id="inspectorCrossDesc"></p>
+                </div>
+                <div class="anchor-item">
+                  <span class="anchor-tag band">学段进阶目标</span>
+                  <strong id="inspectorGradeBand"></strong>
+                  <p id="inspectorGradeDetail"></p>
+                </div>
+              </div>
+            </details>
+
+            <button type="button" id="generateDirectionsBtn" class="btn primary large full-width">📝 开始课前备课</button>
+            <button type="button" id="directWhiteboardBtn" class="btn secondary large full-width hidden">🖥️ 直接进课中白板</button>
+            <button type="button" id="lessonEmbedBtn" class="btn secondary full-width hidden" aria-haspopup="dialog">📊 插入到 PPT</button>
           </aside>
         </div>
       </section>
@@ -204,10 +235,21 @@
                 <span id="stageDirectionTitle" class="stage-dir-name">方向 A：单摆等时性与摆长控制变量实测台</span>
               </div>
               <div class="stage-top-btns">
-                <button type="button" id="resetCameraBtn" class="btn small secondary">🎯 重置视角</button>
+                <button type="button" id="faultCameraBtn" class="btn small secondary hidden" aria-pressed="false">🎥 聚焦错误特写</button>
+                <button type="button" id="resetCameraBtn" class="btn small secondary" aria-label="重置视角">🎯 重置视角</button>
                 <button type="button" id="backToStep2Btn" class="btn small secondary">🧭 换方向</button>
+                <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
+                <button type="button" id="stageEmbedBtn" class="btn small secondary hidden" aria-haspopup="dialog">📊 插入到 PPT</button>
+                <button type="button" id="stageWhiteboardBtn" class="btn small primary">🖥️ 切到课中白板</button>
               </div>
             </div>
+
+            <div id="inquiryModes" class="inquiry-modes hidden" role="group" aria-label="实验探究模式">
+              <button type="button" data-inquiry-mode="standard" data-whiteboard-label="✅ 动手做" class="seg-btn active" aria-pressed="true">✅ 标准探究</button>
+              <button type="button" data-inquiry-mode="trial" data-whiteboard-label="⚠️ 模拟做错" class="seg-btn" aria-pressed="false">⚠️ 正向试错（做错会怎样）</button>
+              <button type="button" data-inquiry-mode="mystery" data-whiteboard-label="🔍 大家来找错" class="seg-btn" aria-pressed="false">🔍 逆向溯源（翻车找真凶）</button>
+            </div>
+            <div id="inquiryNotice" class="inquiry-notice hidden" role="status"></div>
 
             <!-- 3D 画布与沙箱容器 -->
             <div class="stage-viewport">
@@ -232,12 +274,60 @@
 
             <!-- 底部实体感操作面板（随当前 3D 引擎动态切换） -->
             <div id="controlDeck" class="control-deck"></div>
+            <section id="inquiryPanel" class="inquiry-panel hidden" aria-label="双向错因探究操作"></section>
+            <div id="whiteboardTop" class="board-only"></div>
+            <div id="whiteboardDock" class="board-only">
+              <section id="boardComparison" class="board-comparison hidden" aria-labelledby="boardComparisonTitle">
+                <header>
+                  <h3 id="boardComparisonTitle">实测对比</h3>
+                  <button type="button" id="boardClearRecordsBtn" class="btn secondary small" disabled>清空</button>
+                  <button type="button" id="boardCloseComparisonBtn" class="btn secondary small">收起</button>
+                </header>
+                <p id="boardComparisonEmpty">完成一次测量后，数据会自动记到这里用于全班对比</p>
+                <div class="board-comparison-scroll hidden" tabindex="0" aria-label="最近五条实测记录">
+                  <table id="boardComparisonTable">
+                    <thead><tr><th scope="col">实验条件</th><th scope="col">实测现象与读数</th></tr></thead>
+                    <tbody id="boardComparisonRows"></tbody>
+                  </table>
+                </div>
+              </section>
+              <section id="boardPlaybookCue" class="board-playbook-cue hidden" aria-labelledby="boardPlaybookCueTitle">
+                <header>
+                  <h3 id="boardPlaybookCueTitle">🎬 课堂剧本</h3>
+                  <button type="button" id="boardPlaybookCloseBtn" class="btn secondary small">收起</button>
+                </header>
+                <div id="boardPlaybookCueBody" class="board-playbook-cue-body"></div>
+                <div id="boardPlaybookActPills" class="board-playbook-act-pills" role="group" aria-label="选择幕次"></div>
+              </section>
+              <div class="whiteboard-dock-actions">
+                <button type="button" id="boardComparisonBtn" class="btn secondary" aria-expanded="false" aria-controls="boardComparison" aria-live="polite">📊 实测对比 (0)</button>
+                <div id="boardPlaybookNav" class="board-playbook-nav hidden" role="group" aria-label="课堂剧本翻幕">
+                  <button type="button" id="boardPlaybookPrevBtn" class="btn secondary" aria-label="上一幕">◀</button>
+                  <button type="button" id="boardPlaybookCueBtn" class="btn secondary" aria-expanded="false" aria-controls="boardPlaybookCue">🎬 1/4 幕</button>
+                  <button type="button" id="boardPlaybookNextBtn" class="btn secondary" aria-label="下一幕">▶</button>
+                </div>
+                <button type="button" id="toggleDockBtn" class="btn secondary" aria-expanded="true" aria-controls="whiteboardControls">🎛️ 收起面板</button>
+              </div>
+              <div id="whiteboardControls" role="group" aria-label="白板实验操控"></div>
+            </div>
           </div>
 
           <!-- 右侧智能协同栏（34% 宽度） -->
           <aside class="lab-copilot-col">
-            <!-- 上块：AI 课堂实验助教 + Agent 执行轨迹日志条 -->
-            <div class="copilot-card card">
+            <div class="prep-tabs" role="tablist" aria-label="课前备课工具">
+              <button type="button" id="lessonPlanTab" class="seg-btn" role="tab" aria-selected="true" aria-controls="lessonPlanPanel">📖 备课教案</button>
+              <button type="button" id="copilotTab" class="seg-btn" role="tab" aria-selected="false" aria-controls="copilotPanel" tabindex="-1">🤖 AI 助教</button>
+              <button type="button" id="recordsTab" class="seg-btn" role="tab" aria-selected="false" aria-controls="recordsPanel" tabindex="-1">📊 记录表<span id="recordsTabCount" class="records-tab-count">(0)</span></button>
+            </div>
+            <section id="lessonPlanPanel" class="lesson-plan-card card" role="tabpanel" aria-labelledby="lessonPlanTab">
+              <div id="lessonPlanContent" class="lesson-plan-content" tabindex="0" aria-label="本课备课教案"></div>
+              <div class="lesson-plan-actions">
+                <button type="button" id="prepExportBtn" class="btn primary small">📥 导出打印版教案</button>
+                <button type="button" id="prepPptBtn" class="btn secondary small hidden" aria-haspopup="dialog">📊 插入到 PPT</button>
+                <button type="button" id="prepWhiteboardBtn" class="btn secondary small">🖥️ 切到课中白板</button>
+              </div>
+            </section>
+            <div id="copilotPanel" class="copilot-card card hidden" role="tabpanel" aria-labelledby="copilotTab">
               <div class="copilot-head">
                 <div>
                   <h3>🤖 AI 课堂实验助教</h3>
@@ -255,7 +345,7 @@
                 <div id="agentTraceList" class="trace-list"></div>
               </div>
 
-              <div id="chatHistory" class="chat-history"></div>
+              <div id="chatHistory" class="chat-history" role="log" aria-label="AI 课堂实验助教对话"></div>
 
               <div id="quickPromptsBar" class="quick-prompts"></div>
 
@@ -265,8 +355,7 @@
               </form>
             </div>
 
-            <!-- 下块：《小学科学实验记录表》与规律归纳 -->
-            <div class="records-card card">
+            <div id="recordsPanel" class="records-card card hidden" role="tabpanel" aria-labelledby="recordsTab">
               <div class="records-head">
                 <div>
                   <h3>📋 《小学科学实验记录表》</h3>
@@ -307,6 +396,8 @@
       </section>
     </main>
   </div>
+
+  <p id="pageFeedback" class="page-feedback hidden" role="status"></p>
 
   <!-- ================= API 设置模态弹窗 ================= -->
   <div id="apiModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
@@ -356,6 +447,48 @@
       </div>
     </div>
   </div>
+
+  <dialog id="pptExportModal" class="modal-card ppt-export-modal" aria-labelledby="pptExportTitle">
+    <div class="modal-head">
+      <div>
+        <h3 id="pptExportTitle">📊 插入到 PPT / 希沃白板</h3>
+        <p id="pptExportLesson"></p>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="icon-close" aria-label="关闭">✕</button>
+      </form>
+    </div>
+    <div class="modal-body">
+      <fieldset id="pptInquiryModes" class="ppt-options">
+        <legend>打开时的探究模式</legend>
+        <label><input type="radio" name="pptInquiry" value="standard" checked><span>✅ 动手做</span></label>
+        <label><input type="radio" name="pptInquiry" value="trial"><span>⚠️ 模拟做错</span></label>
+        <label><input type="radio" name="pptInquiry" value="mystery"><span>🔍 大家来找错</span></label>
+      </fieldset>
+      <section class="ppt-option">
+        <h4>方式一：一键生成 16:9 互动课件页（推荐）</h4>
+        <p>下载单页 .pptx 后直接复制粘贴进你的课件，放映时点 3D 画面即开满屏互动白板。</p>
+        <button type="button" id="downloadPptxBtn" class="btn primary">📥 一键下载互动 PPT 页 (.pptx)</button>
+        <p id="pptStageCaptureTip" class="ppt-capture-tip hidden">提示：进入 3D 实验台调好视角后再导出，PPT 封面将自动截取真实 3D 画面。</p>
+        <p id="pptExportStatus" role="status" class="hidden"></p>
+      </section>
+      <section class="ppt-option">
+        <h4>方式二：页内直接嵌入（希沃白板 / Web Viewer）</h4>
+        <div class="ppt-link-row">
+          <input id="pptEmbedUrl" type="url" readonly aria-label="白板嵌入链接">
+          <button type="button" id="copyPptEmbedBtn" class="btn secondary" aria-live="polite">📋 一键复制</button>
+        </div>
+        <div class="ppt-guides" role="group" aria-label="使用的软件">
+          <button type="button" class="seg-btn" data-ppt-guide="seewo" aria-pressed="true">希沃白板 5</button>
+          <button type="button" class="seg-btn" data-ppt-guide="powerpoint" aria-pressed="false">PowerPoint</button>
+          <button type="button" class="seg-btn" data-ppt-guide="wps" aria-pressed="false">WPS 演示</button>
+        </div>
+        <p id="pptGuide-seewo">有网页组件时，点「媒体 → 网页」，粘贴链接后拖满画面。也可给图片添加网页超链接。</p>
+        <p id="pptGuide-powerpoint" class="hidden">在「插入 → 加载项 → 获取加载项」搜索 Web Viewer 2.0，粘贴 HTTPS 链接。免装插件可用上方 .pptx。</p>
+        <p id="pptGuide-wps" class="hidden">点「插入 → 网页」或使用特色应用里的网页组件，粘贴链接。若没有该组件，放映时点击上方课件页的图片即可打开。</p>
+      </section>
+    </div>
+  </dialog>
 
   <script type="module" src="./app.js"></script>
 </body>

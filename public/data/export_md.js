@@ -7,7 +7,10 @@ export function buildLessonMarkdown({
   gradeBand,
   direction,
   customNote,
+  playbook = null,
   records = [],
+  inquiryTrials = [],
+  inquiryCases = [],
   summaryText = '',
   chatMessages = [],
   agentLogs = []
@@ -15,7 +18,7 @@ export function buildLessonMarkdown({
   const now = new Date().toLocaleString('zh-CN', { hour12: false });
   const lines = [];
 
-  lines.push(`# 智绘科探 3D · 小学科学教案与课堂实验记录`);
+  lines.push(`# 小科智教 · 小学科学教案与课堂实验记录`);
   lines.push('');
   lines.push(`> 导出时间：${now} | 依据：《义务教育科学课程标准（2022年版）》`);
   lines.push('');
@@ -45,6 +48,19 @@ export function buildLessonMarkdown({
   }
   lines.push('');
 
+  if (playbook && Array.isArray(playbook.acts) && playbook.acts.length > 0) {
+    lines.push('## 智能体课堂 3D 演练剧本');
+    if (playbook.goalSummary) {
+      lines.push(`- **剧本概述**：${playbook.goalSummary}`);
+    }
+    playbook.acts.forEach((act, idx) => {
+      lines.push(`${idx + 1}. **${act.title || `第 ${idx + 1} 幕`}**（${act.stageActionLabel || act.inquiryMode || '3D 演练'}）`);
+      if (act.goal) lines.push(`   - **环节目标**：${act.goal}`);
+      if (act.teacherSay) lines.push(`   - **讲授话术**：${act.teacherSay}`);
+    });
+    lines.push('');
+  }
+
   lines.push('## 三、《小学科学实验记录表》');
   if (records.length === 0) {
     lines.push('（暂无实验记录行，可在 3D 实验台完成测量或点击“记入实验表”后导出）');
@@ -55,6 +71,25 @@ export function buildLessonMarkdown({
       const esc = (v) => String(v || '-').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
       lines.push(`| ${index + 1} | ${esc(row.condition)} | ${esc(row.observation)} | ${esc(row.conclusion)} |`);
     });
+  }
+  lines.push('');
+
+  lines.push('## 双向错因探究与破案复盘');
+  if (inquiryTrials.length || inquiryCases.length) {
+    if (inquiryTrials.length) {
+      lines.push('### 正向试错');
+      inquiryTrials.forEach(({ label, effect, principle }) => lines.push(`- **${label}** → ${effect} → ${principle}`));
+    }
+    if (inquiryCases.length) {
+      lines.push('### 逆向溯源');
+      inquiryCases.forEach(({ phenomenon, cause, fault, fixed }) => {
+        lines.push(`- **课堂现象**：${phenomenon}`);
+        lines.push(`  - **因果复盘**：${cause} → ${fault.effect} → ${fault.correction}`);
+        lines.push(`  - **修正重演**：${fixed ? '已重演' : '待重演'}`);
+      });
+    }
+  } else {
+    lines.push('（本轮尚无试错或破案记录）');
   }
   lines.push('');
 

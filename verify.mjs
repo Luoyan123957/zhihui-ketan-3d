@@ -11,6 +11,7 @@ import {
   TEXTBOOK_EDITION,
   TEXTBOOK_VOLUMES,
   getCoreConceptById,
+  getCrossConceptByName,
   getLessonLocationById,
   createCustomLesson,
   getFallbackDirections
@@ -24,6 +25,14 @@ import {
   extractHtmlFromResponse
 } from './public/data/sandbox_presets.js';
 import { buildLessonMarkdown } from './public/data/export_md.js';
+import { buildLessonHtml } from './public/data/export_lesson_html.js';
+import { buildLessonNotes } from './public/data/lesson_plan.js';
+import { AGENT_DEMO_PROMPTS, getDefaultPlaybookForLesson, planLessonWithAgent } from './public/data/agent_planner.js';
+import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './public/data/fault_inquiry.js';
+import {
+  advancePendulumCounter, circuitSupply, firstObstructedCard, gaugeIndication,
+  inclineSample, OPTICS_FAULT_SETTINGS, pendulumFaultParameters
+} from './public/scenes/fault_physics.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -53,6 +62,10 @@ const ENGINE_LESSONS = {
 };
 
 const SCENES = Object.keys(ENGINE_LESSONS).filter((engine) => engine !== 'solar_sandbox');
+const INQUIRY_PRESETS = {
+  '3b-u1-l3': 'cart', '3b-u3-l1': 'shadow', '4a-u3-l1': 'cart', '4a-u3-l2': 'inclined_plane',
+  '5a-u1-l2': 'straight', '5a-u1-l3': 'reflect', '6a-u3-l2': 'inclined_plane', '6a-u3-l3': 'lever'
+};
 
 async function testCurriculumData() {
   assert.deepEqual(CORE_CONCEPTS.map((concept) => concept.id), Array.from({ length: 13 }, (_, i) => i + 1));
@@ -91,6 +104,9 @@ async function testCurriculumData() {
     const directions = getFallbackDirections(lesson, coreConcept, gradeBand);
     assert.deepEqual(directions.map((dir) => dir.id), ['A', 'B', 'C']);
     assert.ok(directions.every((dir) => dir.engineType === lesson.presetEngine));
+    if (INQUIRY_PRESETS[lesson.id]) {
+      assert.ok(directions.every((dir) => dir.initialPreset.mode === INQUIRY_PRESETS[lesson.id]), lesson.id);
+    }
     const prompt = buildSandboxUserPrompt({ lesson, coreConcept, gradeBand, direction: directions[0] });
     assert.ok(prompt.includes(lesson.interactionBlueprint));
     assert.ok(prompt.includes(lesson.equipmentList.join('、')));
@@ -100,31 +116,68 @@ async function testCurriculumData() {
   console.log('✔ 精确删除 48 节，保留 11 册 / 26 单元 / 61 课，其中 21 课映射到六大内置引擎');
 }
 
-async function testThreeScenesContract() {
-  const syntaxFiles = ['server.mjs', 'public/app.js', 'public/data/textbook_2022.js',
-    'public/data/sandbox_presets.js', 'public/scenes/scene_utils.js', ...SCENES.map((scene) => 'public/scenes/' + scene + '.js')];
-  for (const file of syntaxFiles) {
-    const check = spawnSync(process.execPath, ['--check', file], { cwd: __dirname, encoding: 'utf8' });
-    assert.equal(check.status, 0, check.stderr || file);
+async function testJavaScriptSyntax(dir = __dirname) {
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory() && !['.git', 'node_modules'].includes(entry.name)) {
+      await testJavaScriptSyntax(file);
+    } else if (entry.isFile() && /\.m?js$/.test(entry.name)) {
+      const check = spawnSync(process.execPath, ['--check', file], { cwd: __dirname, encoding: 'utf8' });
+      assert.equal(check.status, 0, check.stderr || file);
+    }
   }
+}
+
+async function testThreeScenesContract() {
   const read = (file) => fs.readFile(path.join(__dirname, 'public', file), 'utf8');
   const app = await read('app.js');
   const html = await read('index.html');
   assert.ok(!html.includes('editionSelect') && html.includes('builtInOnly') && html.includes('blueprintCard'));
+  assert.deepEqual(Array.from(html.matchAll(/data-inquiry-mode="(.*?)"/g), ([, mode]) => mode), ['standard', 'trial', 'mystery']);
+  assert.match(html, /"three": "\.\/vendor\/three-r160\/three\.module\.min\.js"/);
   const sceneUtils = await read('scenes/scene_utils.js');
   assert.ok(sceneUtils.includes('Raycaster'));
+  for (const name of ['focusCamera', 'createBadgeSprite', 'createPulseRing']) {
+    assert.match(sceneUtils, new RegExp('export function ' + name + '\\('));
+  }
+  assert.ok(Number(sceneUtils.match(/minDistance = ([\d.]+)/)?.[1]) <= 1.2);
+  assert.match(sceneUtils, /controls\.addEventListener\('start', cancel\)/);
+  assert.match(sceneUtils, /resetCamera\(animate = true\)/);
+  assert.match(html, /id="faultCameraBtn"/);
+  assert.match(app, /🔍 可双向试错/);
+  assert.doesNotMatch(app, /lesson-card-foot/);
+  assert.match(html, /<details class="anchor-details">/);
+  assert.match(html, /id="directWhiteboardBtn"/);
+  for (const id of ['lessonEmbedBtn', 'stageEmbedBtn', 'whiteboardFullscreenBtn', 'toggleDockBtn', 'pptExportModal', 'downloadPptxBtn', 'pptEmbedUrl']) {
+    assert.ok(html.includes(`id="${id}"`), `白板缺少 ${id}`);
+  }
+  assert.match(app, /new URLSearchParams\(location\.search\)/);
+  assert.match(app, /navigator\.clipboard\.writeText/);
+  assert.match(app, /document\.execCommand\('copy'\)/);
+  assert.match(app, /document\.addEventListener\('fullscreenchange'/);
+  assert.match(app, /window\.dispatchEvent\(new Event\('resize'\)\)/);
+  assert.doesNotMatch(app, /from '\.\/scenes\//, '场景必须在进入实验台后才加载');
   for (const name of SCENES) {
     const code = await read('scenes/' + name + '.js');
     assert.ok(app.includes(name + ": () => import('./scenes/" + name + ".js')"), name + ' 未接入路由');
     for (const method of ['createScene', 'applyControl', 'resetCamera', 'dispose', 'recordCurrent', 'bindScenePicking']) {
       assert.ok(code.includes(method), name + ' 缺少 ' + method);
     }
+    if (name !== 'earth') {
+      assert.match(code, /focusFault/);
+      assert.match(code, /revealFault\(cmd, \w+, state\.faultType\)/);
+      assert.match(code, /cmd\.revealVisuals/);
+    }
   }
   const pendulum = await read('scenes/pendulum.js');
-  assert.match(pendulum, /while \(nextTurnTime <= state\.timerElapsed\)\s*\{\s*state\.swingCount \+= 0\.5/);
+  assert.match(pendulum, /nextTurnTime = advancePendulumCounter\(state, nextTurnTime\)/);
+  assert.match(pendulum, /angleDial\.visible = showReference && state\.faultType === 'push_release'/);
   assert.ok(pendulum.includes("conclusion: '待多组对照后归纳'"));
   assert.doesNotMatch(pendulum, /15\s*\/\s*(?:t|state\.periodSec)\b/);
   const mechanics = await read('scenes/mechanics.js');
+  assert.match(mechanics, /gaugeReading = gaugeIndication\([^\n]+state\.faultType\)/);
+  assert.match(mechanics, /spring\.scale\.x = 0\.22 \+ needleReading \* 0\.075/);
+  assert.match(mechanics, /distance \* pullSample\(\)\.progress/);
   assert.match(mechanics, /cartRig\.add\(axle, pulley, towRope, dropRope, bendRope, hangingPan\)/);
   assert.match(mechanics, /panTop - displacement/);
   assert.match(mechanics, /weightCount = Math\.round\(state\.pullForce \/ cartWeightForce\);\s*cartWeights\.forEach\(\(item, i\) => \{ item\.visible = i < weightCount;/);
@@ -133,10 +186,14 @@ async function testThreeScenesContract() {
   assert.doesNotMatch(mechanics, /kg·m/);
   assert.match(mechanics, /deck\.material = wood;\s*cloth\.dispose\(\);\s*towel\.dispose\(\);\s*disposeSceneResources\(scene, renderer\);/);
   const optics = await read('scenes/optics.js');
+  assert.match(optics, /firstObstructedCard\(cards, atX, holeRadius, cardHalfWidth\)/);
   assert.match(optics, /function labelMaterial\(label\)[\s\S]+?new THREE\.CanvasTexture\(canvas\)/);
   assert.match(optics, /\['东', [\d.]+, 0\], \['南', 0, [\d.]+\], \['西', -[\d.]+, 0\], \['北', 0, -[\d.]+\]/);
   assert.match(optics, /labelMaterial\(label\), x,[^;]+;[\s\S]+?shadow\.add\(marker\)/);
   assert.match(optics, /shadowLine\.position\.set\(-east \* length \/ 2, [\d.]+, north \* length \/ 2\)/);
+  const circuit = await read('scenes/circuit.js');
+  assert.match(circuit, /cell2\.rotation\.y = secondCellAngle/);
+  assert.match(circuit, /const speed = stopped \? 0 : isShort/);
   console.log('✔ 小车滑轮与砝码、斜面和杠杆记录、毛巾资源清理及影子方位标校验通过');
   assert.match(app, /other\.series === row\.series && other\.condition !== row\.condition/);
   assert.match(app, /comparisons\.length < 2/);
@@ -146,7 +203,86 @@ async function testThreeScenesContract() {
   assert.match(getSolarSandboxHtml('6b-u3-l3'), /data-model="eclipse"/);
   assert.match(getSolarSandboxHtml('3b-u3-l2'), /data-model="phase"/);
   assert.match(SOLAR_SYSTEM_SANDBOX_HTML, /function applyControl\(cmd\)/);
+  assert.ok(app.includes('./data/templates/manifest.json') && app.includes('./data/templates/'));
+  assert.ok(app.includes('✨ 用我的 API 重新生成新版本'));
+  assert.match(app, /if \(proposed === approvedReply\) reply = proposed/);
+  assert.match(app, /resetFault: true,\s*revealVisuals: false,[\s\S]+?activeScene\.resetCamera\(false\)/);
+  assert.match(app, /await scene\.focusFault\(\);[\s\S]+?faultRepairCommand\(engine\)[\s\S]+?applyInquiryControl\(\{ \.\.\.control, revealVisuals: true \}\)/);
   console.log('✔ 语法、六大引擎控制协议、单摆计数、蓝图与静态站点路由校验通过');
+}
+
+function testFaultInquiry() {
+  assert.equal(Object.values(FAULT_CASES).flat().length, 7);
+  assert.deepEqual(Object.values(FAULTS).map((group) => Object.keys(group).length), [3, 3, 3, 2]);
+  for (const [engine, cases] of [...Object.entries(FAULT_CASES), ['optics', REFLECTION_CASES]]) {
+    for (const mystery of cases) {
+      const fault = FAULTS[engine][mystery.fault];
+      assert.equal(mystery.suspects.length, 3);
+      assert.ok(fault.correction && !mystery.phenomenon.includes(fault.label));
+      mystery.suspects.forEach((suspect, index) => {
+        const result = judgeFaultGuess(engine, mystery, index);
+        assert.equal(result.studentGuess, suspect);
+        assert.equal(result.correct, index === mystery.correct);
+        assert.equal(judgeFaultGuess(engine, mystery, '我选 ' + suspect).correct, result.correct);
+        if (!result.correct) {
+          assert.ok(result.hint.endsWith('？'));
+          assert.ok(!result.hint.includes(fault.label) && !result.hint.includes(mystery.suspects[mystery.correct]));
+        }
+      });
+      assert.ok(faultRepairCommand(engine).resetFault);
+    }
+  }
+  assert.deepEqual(findFaultCommand('circuit', '演示一下电池装反会怎样'), { faultType: 'reverse_battery' });
+  assert.deepEqual(findFaultCommand('pendulum', '模拟摆锤推一把释放的误差'), { faultType: 'push_release' });
+  assert.deepEqual(findFaultCommand('mechanics', '模拟测力计没归零'), { faultType: 'unzeroed_gauge' });
+  assert.deepEqual(findFaultCommand('mechanics', '恢复标准'), { resetFault: true });
+
+  const normalSupply = circuitSupply(2, 'none');
+  assert.deepEqual(normalSupply, { reversed: false, secondCellAngle: 0, effectiveVoltage: 3 });
+  assert.deepEqual(circuitSupply(2, 'reverse_battery'), { reversed: true, secondCellAngle: Math.PI, effectiveVoltage: 0 });
+
+  function measurePendulum(faultType) {
+    const setup = pendulumFaultParameters(30, faultType);
+    const periodSec = 2 * Math.PI * Math.sqrt(setup.effectiveLengthCm / 100 / 9.8) * setup.periodScale;
+    const state = { ...setup, periodSec, swingCount: 0, timerElapsed: 0 };
+    let next = periodSec / 2;
+    for (let frame = 1; frame <= 900; frame++) {
+      state.timerElapsed = frame / 60;
+      next = advancePendulumCounter(state, next);
+    }
+    return state;
+  }
+  const normal = measurePendulum('none');
+  assert.equal(normal.swingCount, 13.5);
+  assert.equal(measurePendulum('half_as_one').swingCount, normal.swingCount * 2);
+  const pushed = measurePendulum('push_release');
+  assert.equal(pushed.amplitude, 0.62);
+  assert.ok(Math.abs(pushed.periodSec / normal.periodSec - 1.12) < 1e-9 && pushed.swingCount < normal.swingCount);
+  const knot = measurePendulum('shortened_knot');
+  assert.equal(knot.effectiveLengthCm, 22);
+  assert.equal(knot.swingCount, 15.5);
+
+  assert.equal(gaugeIndication(0, 'unzeroed_gauge'), 0.8);
+  assert.ok(Math.abs(gaugeIndication(3.13, 'unzeroed_gauge') - 3.93) < 1e-9);
+  const jerky = inclineSample('jerky_pull', 3.13, 1 / 16, 2, 2.7, 0.5);
+  const steady = inclineSample('none', 3.13, 1 / 16, 2, 2.7, 0.5);
+  assert.ok(jerky.progress < steady.progress && jerky.force - steady.force > 1 && jerky.force - steady.force < 1.2);
+
+  const cards = [0, OPTICS_FAULT_SETTINGS.misaligned_card.offset, 0].map((z, x) => ({ position: { x, z } }));
+  const levelRay = () => ({ z: 0 });
+  assert.equal(firstObstructedCard(cards, levelRay, 0.125, 1.11), 1);
+  cards[1].position.z = 0;
+  assert.equal(firstObstructedCard(cards, levelRay, 0.125, 1.11), -1);
+  const missDegrees = 45 - OPTICS_FAULT_SETTINGS.wrong_mirror_angle.mirrorAngle;
+  assert.equal(missDegrees, 18);
+  assert.ok(Math.tan(missDegrees * 2 * Math.PI / 180) * 2.05 > 0.27);
+  const fault = FAULTS.circuit.reverse_battery;
+  const report = buildLessonMarkdown({
+    inquiryTrials: [fault],
+    inquiryCases: [{ fault, phenomenon: FAULT_CASES.circuit[0].phenomenon, cause: FAULT_CASES.circuit[0].suspects[1], fixed: true }]
+  });
+  assert.ok(report.includes('## 双向错因探究与破案复盘') && report.includes(fault.correction) && report.includes('已重演'));
+  console.log('✔ 四个引擎故障计算、七案盲猜与修正指令、实时 AI 防泄题及 Markdown 复盘校验通过');
 }
 
 function testSandboxAndMarkdown() {
@@ -174,11 +310,186 @@ function testSandboxAndMarkdown() {
     coreConcept: { id: 3, name: '物质的运动与相互作用' },
     gradeBand: { label: '5-6 年级', goal: '制定完整探究方案与系统建模' },
     direction: { id: 'A', category: '控制变量器材实验台', title: '单摆实测台', engineLabel: '精雕 3D 物理母版', description: '单摆测试', variables: ['摆长'], standardAlignment: '对齐核心概念3' },
+    playbook: getDefaultPlaybookForLesson(getLessonLocationById('5a-u3-l3').lesson, null, 'half_as_one'),
     records: [{ condition: '摆长 30cm', observation: '15 秒实测 13.5 次', conclusion: '待多组对照后归纳' }],
     summaryText: '摆长越短摆动越快。'
   });
-  assert.ok(md.includes('# 智绘科探 3D') && md.includes('摆长 30cm') && md.includes('摆长越短摆动越快'));
+  assert.ok(md.includes('# 小科智教') && md.includes('## 智能体课堂 3D 演练剧本') && md.includes('摆长 30cm') && md.includes('摆长越短摆动越快'));
   console.log('✔ 沙箱生成规范、报错捕获注入器、太阳系预设及 Markdown 导出校验通过');
+}
+
+async function testAgentPlanner() {
+  const plannerCode = await fs.readFile(path.join(__dirname, 'public/data/agent_planner.js'), 'utf8');
+  assert.doesNotMatch(plannerCode, /['"]\.\/scenes\/|from\s+['"]three['"]|import\s*\(\s*['"]three['"]\s*\)/, 'agent_planner.js 严禁导入 ./scenes/ 或 three');
+
+  assert.equal(AGENT_DEMO_PROMPTS.length, 4);
+  assert.deepEqual(AGENT_DEMO_PROMPTS.map((item) => item.id), ['pendulum', 'circuit', 'optics', 'mechanics']);
+
+  const expectedStepIds = ['search_curriculum', 'compose_playbook', 'configure_3d_stage', 'prepare_artifacts'];
+  const assertToolSteps = (plan) => {
+    assert.deepEqual(plan.toolSteps.map((s) => s.id), expectedStepIds);
+    for (const step of plan.toolSteps) {
+      assert.ok(step.label.trim() && step.summary.trim(), `toolStep ${step.id} 缺少内容`);
+    }
+  };
+  const assertFaultPlaybook = (playbook, engine, caseList, expectedTrialFault = null) => {
+    assert.equal(playbook.acts.length, 4);
+    assert.deepEqual(playbook.acts.map((a) => a.inquiryMode), ['standard', 'trial', 'mystery', 'standard']);
+    assert.equal(playbook.acts[0].faultType, null);
+    assert.ok(Object.hasOwn(FAULTS[engine], playbook.acts[1].faultType), `${engine} Act 2 错因无效`);
+    if (expectedTrialFault) assert.equal(playbook.acts[1].faultType, expectedTrialFault);
+    assert.ok(caseList.some((c) => c.fault === playbook.acts[2].faultType), `${engine} Act 3 破案错因不在案例表`);
+    assert.equal(playbook.acts[3].faultType, null);
+    assert.equal(playbook.acts[3].control?.resetFault, true);
+  };
+
+  // 1. 4 大错因引擎精确与关键词匹配 + 错因优先级
+  const pendulumPlan = await planLessonWithAgent(AGENT_DEMO_PROMPTS[0].goalText);
+  assert.equal(pendulumPlan.lesson.id, '5a-u3-l3');
+  assert.equal(pendulumPlan.isCustom, false);
+  assertToolSteps(pendulumPlan);
+  assertFaultPlaybook(pendulumPlan.playbook, 'pendulum', FAULT_CASES.pendulum, 'half_as_one');
+
+  const knotPlan = await planLessonWithAgent('摆长实验时摆绳打结怎么演示');
+  assert.equal(knotPlan.lesson.id, '5a-u3-l3');
+  assertFaultPlaybook(knotPlan.playbook, 'pendulum', FAULT_CASES.pendulum, 'shortened_knot');
+
+  const circuitPlan = await planLessonWithAgent(AGENT_DEMO_PROMPTS[1].goalText);
+  assert.equal(circuitPlan.lesson.id, '4b-u2-l2');
+  assertToolSteps(circuitPlan);
+  assertFaultPlaybook(circuitPlan.playbook, 'circuit', FAULT_CASES.circuit);
+  assert.notEqual(circuitPlan.playbook.acts[1].faultType, circuitPlan.playbook.acts[2].faultType, '双错因需求应优先拆分为 Act 2 试错 + Act 3 破案');
+  assert.ok(['reverse_battery', 'short'].includes(circuitPlan.playbook.acts[1].faultType));
+
+  const opticsReflectPlan = await planLessonWithAgent(AGENT_DEMO_PROMPTS[2].goalText);
+  assert.equal(opticsReflectPlan.lesson.id, '5a-u1-l3');
+  assertToolSteps(opticsReflectPlan);
+  assertFaultPlaybook(opticsReflectPlan.playbook, 'optics', REFLECTION_CASES, 'wrong_mirror_angle');
+
+  const opticsStraightPlan = await planLessonWithAgent('光沿直线传播与卡纸错位对照');
+  assert.equal(opticsStraightPlan.lesson.id, '5a-u1-l2');
+  assertFaultPlaybook(opticsStraightPlan.playbook, 'optics', FAULT_CASES.optics, 'misaligned_card');
+
+  const mechanicsPlan = await planLessonWithAgent(AGENT_DEMO_PROMPTS[3].goalText);
+  assert.equal(mechanicsPlan.lesson.id, '6a-u3-l2');
+  assertToolSteps(mechanicsPlan);
+  assertFaultPlaybook(mechanicsPlan.playbook, 'mechanics', FAULT_CASES.mechanics);
+  assert.ok(['unzeroed_gauge', 'jerky_pull'].includes(mechanicsPlan.playbook.acts[1].faultType));
+
+  // 2. 非错因内置引擎（地球结构、太阳系日食、杠杆）与 ai_sandbox、自定义课题
+  const earthPlan = await planLessonWithAgent('五上《地球的结构》观察地幔');
+  assert.equal(earthPlan.lesson.id, '5a-u2-l2');
+  assert.equal(earthPlan.playbook.acts.length, 3);
+  assert.deepEqual(earthPlan.playbook.acts.map((a) => a.control.cutAngle), [0, 95, 145]);
+  assertToolSteps(earthPlan);
+
+  const solarPlan = await planLessonWithAgent('六下《日食》');
+  assert.equal(solarPlan.lesson.id, '6b-u3-l3');
+  assert.equal(solarPlan.playbook.acts.length, 3);
+  assert.ok(solarPlan.playbook.acts.every((a) => a.inquiryMode === 'standard'));
+  assertToolSteps(solarPlan);
+
+  const leverPlan = await planLessonWithAgent('六年级杠杆平衡与支点');
+  assert.equal(leverPlan.lesson.id, '6a-u3-l3');
+  assert.equal(leverPlan.playbook.acts.length, 3);
+  assert.ok(leverPlan.playbook.acts.every((a) => a.inquiryMode === 'standard' && a.control.mode === 'lever'));
+
+  const boilPlan = await planLessonWithAgent('三年级《水沸腾了》');
+  assert.equal(boilPlan.isCustom, false);
+  assert.equal(boilPlan.lesson.id, '3a-u1-l2');
+  assert.equal(boilPlan.lesson.presetEngine, 'ai_sandbox');
+  assert.equal(boilPlan.playbook.acts.length, 3);
+  assert.ok(boilPlan.playbook.acts.every((a) => a.inquiryMode === 'standard' && a.faultType === null));
+  assertToolSteps(boilPlan);
+
+  const customPlan = await planLessonWithAgent('探究降落伞下降快慢');
+  assert.equal(customPlan.isCustom, true);
+  assert.equal(customPlan.lesson.title, '探究降落伞下降快慢');
+  assert.equal(customPlan.lesson.presetEngine, 'ai_sandbox');
+  assert.equal(customPlan.playbook.acts.length, 3);
+  assert.ok(customPlan.playbook.acts.every((a) => a.inquiryMode === 'standard'));
+  assertToolSteps(customPlan);
+
+  // 3. 实时 AI 润色兜底与白名单约束校验
+  const fallbackOnError = await planLessonWithAgent(AGENT_DEMO_PROMPTS[0].goalText, {}, {
+    liveMode: true,
+    callChatApi: async () => { throw new Error('network error'); }
+  });
+  assert.equal(fallbackOnError.source, 'local');
+  assert.equal(fallbackOnError.playbook.acts.length, 4);
+
+  const refined = await planLessonWithAgent(AGENT_DEMO_PROMPTS[0].goalText, {}, {
+    liveMode: true,
+    callChatApi: async () => ({
+      content: JSON.stringify({
+        goalSummary: 'AI 润色后的总目标',
+        acts: [
+          { id: 'act-1', title: '润色第一幕', goal: '润色目标', teacherSay: '润色话术', inquiryMode: 'mystery', faultType: 'hacked' }
+        ]
+      })
+    })
+  });
+  assert.equal(refined.source, 'live');
+  assert.equal(refined.playbook.acts[0].title, '润色第一幕');
+  assert.equal(refined.playbook.acts[0].inquiryMode, 'standard');
+  assert.equal(refined.playbook.acts[0].faultType, null);
+  console.log('✔ 智能体备课规划器（全课例匹配、四幕/三幕剧本、错因优先级、自定义课题及 AI 白名单兜底）校验通过');
+}
+
+function testPrintableLesson() {
+  for (const [engine, ids] of Object.entries(ENGINE_LESSONS)) {
+    for (const id of ids) {
+      const { lesson } = getLessonLocationById(id);
+      const coreConcept = getCoreConceptById(lesson.coreConceptId);
+      const direction = getFallbackDirections(lesson, coreConcept).find((item) => item.recommended);
+      const notes = buildLessonNotes(lesson, direction);
+      const count = (engine === 'mechanics' && direction.initialPreset.mode === 'inclined_plane')
+        || engine === 'circuit' || engine === 'pendulum' ? 3
+        : engine === 'optics' && direction.initialPreset.mode !== 'shadow' ? 1 : 2;
+      assert.equal(notes.length, count, lesson.title);
+      assert.ok(notes.every((note) => note.question.endsWith('？') && note.correction), lesson.title);
+    }
+  }
+  const ctx = getLessonLocationById('5a-u3-l3');
+  const defaultHtml = buildLessonHtml({
+    ...ctx,
+    edition: TEXTBOOK_EDITION,
+    coreConcept: getCoreConceptById(ctx.lesson.coreConceptId),
+    crossConcept: getCrossConceptByName(ctx.lesson.crossConcept),
+    gradeBand: GRADE_BANDS[ctx.volume.gradeBand],
+    customNote: '<img src=x onerror=alert(1)>',
+    records: [{ condition: '摆长 30 cm', observation: '15 秒实测 13.5 次', conclusion: '待归纳' }],
+    whiteboardUrl: 'javascript:alert(1)',
+    embedUrl: 'https://example.org/site/?lesson=5a-u3-l3&mode=whiteboard&embed=1'
+  });
+  assert.match(defaultHtml, /@page \{ size: A4/);
+  assert.match(defaultHtml, /lesson=5a-u3-l3&amp;mode=whiteboard&amp;embed=1/);
+  assert.ok(defaultHtml.includes('小科智教 · 小学科学备课教案'));
+  assert.ok(defaultHtml.includes('🎬 智能体课堂 3D 演练剧本') && defaultHtml.includes('<table class="playbook-table">'));
+  for (const fault of Object.values(FAULTS.pendulum)) assert.ok(defaultHtml.includes(fault.label));
+  assert.ok(defaultHtml.includes('15 秒实测 13.5 次') && defaultHtml.includes('&lt;img src='));
+  assert.doesNotMatch(defaultHtml, /<img|href="javascript:/);
+
+  const xssPlaybookHtml = buildLessonHtml({
+    ...ctx,
+    edition: TEXTBOOK_EDITION,
+    coreConcept: getCoreConceptById(ctx.lesson.coreConceptId),
+    crossConcept: getCrossConceptByName(ctx.lesson.crossConcept),
+    gradeBand: GRADE_BANDS[ctx.volume.gradeBand],
+    playbook: {
+      acts: [{
+        id: 'act-1',
+        title: '<script>alert(1)</script>',
+        goal: '<img src=x onerror=alert(2)>',
+        teacherSay: '"><svg onload=alert(3)>',
+        stageActionLabel: '<b>动作</b>'
+      }]
+    }
+  });
+  assert.ok(xssPlaybookHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(xssPlaybookHtml.includes('&lt;img src=x onerror=alert(2)&gt;'));
+  assert.doesNotMatch(xssPlaybookHtml, /<script>|<img|<svg|<b>动作<\/b>/);
+  console.log('✔ 21 节内置课的备课提示、A4 教案剧本表、XSS 转义与安全分享链接校验通过');
 }
 
 function waitForServerReady(proc, port) {
@@ -226,14 +537,34 @@ async function testServerHttpAndSecurity() {
     const cfgJson = JSON.parse(cfgText);
     assert.deepEqual(cfgJson, { hasEnvGeminiKey: true });
 
-    // 2. 静态资源可达性
+    // 2. 静态资源与 PWA manifest 可达性
+    const manifestRes = await fetch(`${base}/manifest.webmanifest`);
+    assert.equal(manifestRes.status, 200, `manifest.webmanifest 返回非 200: ${manifestRes.status}`);
+    assert.match(manifestRes.headers.get('content-type') || '', /manifest\+json/i);
+    const manifestData = await manifestRes.json();
+    assert.equal(manifestData.name, '小科智教');
+    assert.equal(manifestData.display, 'standalone');
+    assert.equal(manifestData.theme_color, '#2563eb');
+
     const paths = [
       '/',
       '/style.css',
       '/app.js',
+      '/manifest.webmanifest',
+      '/icon.svg',
+      '/icon-192.png',
+      '/icon-512.png',
       '/data/textbook_2022.js',
+      '/data/agent_planner.js',
       '/data/sandbox_presets.js',
       '/data/export_md.js',
+      '/data/export_pptx.js',
+      '/data/export_lesson_html.js',
+      '/data/lesson_plan.js',
+      '/data/fault_inquiry.js',
+      '/scenes/fault_physics.js',
+      '/vendor/three-r160/three.module.min.js',
+      '/vendor/three-r160/OrbitControls.js',
       '/scenes/scene_utils.js',
       '/scenes/pendulum.js',
       '/scenes/circuit.js',
@@ -254,7 +585,91 @@ async function testServerHttpAndSecurity() {
     });
     assert.equal(badCompatRes.status, 400);
 
-    console.log('✔ server.mjs 启动、静态路由、/api/config-status 零明文密钥泄露与 /api/chat 参数校验通过');
+    // 4. 审核台页面与待审/发布模板接口校验
+    const reviewHtmlRes = await fetch(`${base}/review_templates.html`);
+    assert.equal(reviewHtmlRes.status, 200);
+    const reviewHtml = await reviewHtmlRes.text();
+    assert.ok(
+      reviewHtml.includes('sandbox="allow-scripts"')
+      && reviewHtml.includes('/api/staging-templates')
+      && reviewHtml.includes('/api/promote-templates')
+      && reviewHtml.includes('injectSandboxErrorBridge'),
+      'review_templates.html 缺少审核台核心要素'
+    );
+
+    const manifestPath = path.join(__dirname, 'public', 'data', 'templates', 'manifest.json');
+    const stagingDir = path.join(__dirname, 'public', 'data', 'templates_staging');
+    const publishedDir = path.join(__dirname, 'public', 'data', 'templates');
+    const tmpId = '__verify_tmp_lesson';
+    const tmpStagingPath = path.join(stagingDir, `${tmpId}.html`);
+    const tmpPublishedPath = path.join(publishedDir, `${tmpId}.html`);
+
+    const origManifest = await fs.readFile(manifestPath, 'utf8');
+    assert.ok(Array.isArray(JSON.parse(origManifest)), 'manifest.json 必须是 JSON 数组');
+
+    const manifestHttpRes = await fetch(`${base}/data/templates/manifest.json`);
+    assert.equal(manifestHttpRes.status, 200);
+    assert.ok(Array.isArray(await manifestHttpRes.json()));
+
+    try {
+      await fs.mkdir(stagingDir, { recursive: true });
+      await fs.writeFile(
+        tmpStagingPath,
+        '<!DOCTYPE html><html><head><title>verify</title></head><body><canvas></canvas><script>console.log("ok")</script></body></html>',
+        'utf8'
+      );
+
+      const listRes = await fetch(`${base}/api/staging-templates`);
+      assert.equal(listRes.status, 200);
+      const listJson = await listRes.json();
+      assert.ok(Array.isArray(listJson.stagingIds) && listJson.stagingIds.includes(tmpId));
+
+      const badPromoteType = await fetch(`${base}/api/promote-templates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvedIds: 'not-array' })
+      });
+      assert.equal(badPromoteType.status, 400);
+
+      const badPromoteTraversal = await fetch(`${base}/api/promote-templates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvedIds: ['../evil'] })
+      });
+      assert.equal(badPromoteTraversal.status, 400);
+
+      const promoteRes = await fetch(`${base}/api/promote-templates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvedIds: [tmpId] })
+      });
+      assert.equal(promoteRes.status, 200);
+      const promoteJson = await promoteRes.json();
+      assert.equal(promoteJson.ok, true);
+      assert.deepEqual(promoteJson.approvedIds, [tmpId]);
+
+      const pubFileRes = await fetch(`${base}/data/templates/${tmpId}.html`);
+      assert.equal(pubFileRes.status, 200);
+      const updatedManifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+      assert.deepEqual(updatedManifest, [tmpId]);
+    } finally {
+      await fs.rm(tmpStagingPath, { force: true });
+      await fs.rm(tmpPublishedPath, { force: true });
+      await fs.writeFile(manifestPath, origManifest, 'utf8');
+    }
+
+    console.log('✔ server.mjs 启动、静态路由、/api/config-status 零明文密钥泄露、/api/chat 与模板审核发布接口校验通过');
+    // Browser checks are optional so the core suite still needs only Node.js.
+    for (const [flag, args] of [['--browser', []], ['--offline-browser', ['--offline-local']]]) {
+      if (!process.argv.includes(flag)) continue;
+      const result = spawnSync(process.env.ZHIHUI_VERIFY_PYTHON || 'python',
+        ['tests/verify_inquiry_browser.py', base + '/', ...args], {
+          cwd: __dirname,
+          env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+          stdio: 'inherit'
+        });
+      assert.equal(result.status, 0, result.error?.message || 'Chrome 回归失败 ' + flag);
+    }
   } finally {
     child.kill();
   }
@@ -309,9 +724,13 @@ async function testCloudAdapters() {
 }
 
 async function main() {
+  await testJavaScriptSyntax();
   await testCurriculumData();
   await testThreeScenesContract();
+  testFaultInquiry();
   testSandboxAndMarkdown();
+  await testAgentPlanner();
+  testPrintableLesson();
   await testServerHttpAndSecurity();
   await testCloudAdapters();
   console.log('\n🎉 全部自动化自检通过！');

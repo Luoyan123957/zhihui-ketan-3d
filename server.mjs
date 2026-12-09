@@ -13,6 +13,10 @@ const __dirname = path.dirname(__filename);
 
 const DEFAULT_PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.resolve(__dirname, 'public');
+const TEMPLATES_STAGING_DIR = path.resolve(PUBLIC_DIR, 'data', 'templates_staging');
+const TEMPLATES_PUBLISHED_DIR = path.resolve(PUBLIC_DIR, 'data', 'templates');
+const TEMPLATES_MANIFEST_PATH = path.join(TEMPLATES_PUBLISHED_DIR, 'manifest.json');
+const SAFE_TEMPLATE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -20,6 +24,7 @@ const MIME_TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -107,7 +112,7 @@ async function serveStatic(req, res, pathname) {
   res.writeHead(200, {
     'Content-Type': mimeType,
     'Content-Length': stat.size,
-    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300'
+    'Cache-Control': ext === '.html' || ext === '.json' ? 'no-cache' : 'public, max-age=300'
   });
 
   if (req.method === 'HEAD') {
@@ -123,6 +128,99 @@ async function serveStatic(req, res, pathname) {
     res.end('Internal Server Error');
   });
   stream.pipe(res);
+}
+
+async function listStagingTemplateIds() {
+  let entries;
+  try {
+    entries = await fs.promises.readdir(TEMPLATES_STAGING_DIR, { withFileTypes: true });
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return [];
+    throw err;
+  }
+  return entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.html'))
+    .map((entry) => entry.name.slice(0, -5))
+    .filter((id) => SAFE_TEMPLATE_ID_RE.test(id))
+    .sort((a, b) => a.localeCompare(b));
+}
+
+async function promoteTemplates(approvedIds) {
+  if (!Array.isArray(approvedIds)) {
+    throw Object.assign(new Error('approvedIds 必须是字符串数组'), { statusCode: 400 });
+  }
+  const uniqueIds = [];
+  const seen = new Set();
+  for (const rawId of approvedIds) {
+    if (typeof rawId !== 'string' || !SAFE_TEMPLATE_ID_RE.test(rawId)) {
+      throw Object.assign(new Error('包含非法的 lessonId'), { statusCode: 400 });
+    }
+    if (!seen.has(rawId)) {
+      seen.add(rawId);
+      uniqueIds.push(rawId);
+    }
+  }
+
+  await fs.promises.mkdir(TEMPLATES_PUBLISHED_DIR, { recursive: true });
+  const promotedIds = [];
+  const copiedIds = [];
+  const keptIds = [];
+  const missingIds = [];
+
+  for (const id of uniqueIds) {
+    const srcPath = path.resolve(TEMPLATES_STAGING_DIR, `${id}.html`);
+    const destPath = path.resolve(TEMPLATES_PUBLISHED_DIR, `${id}.html`);
+    if (
+      !srcPath.startsWith(TEMPLATES_STAGING_DIR + path.sep)
+      || !destPath.startsWith(TEMPLATES_PUBLISHED_DIR + path.sep)
+    ) {
+      throw Object.assign(new Error('包含非法的 lessonId'), { statusCode: 400 });
+    }
+
+    let srcExists = false;
+    try {
+      const stat = await fs.promises.stat(srcPath);
+      srcExists = stat.isFile();
+    } catch {
+      srcExists = false;
+    }
+
+    if (srcExists) {
+      await fs.promises.copyFile(srcPath, destPath);
+      promotedIds.push(id);
+      copiedIds.push(id);
+      continue;
+    }
+
+    let destExists = false;
+    try {
+      const stat = await fs.promises.stat(destPath);
+      destExists = stat.isFile();
+    } catch {
+      destExists = false;
+    }
+
+    if (destExists) {
+      promotedIds.push(id);
+      keptIds.push(id);
+    } else {
+      missingIds.push(id);
+    }
+  }
+
+  await fs.promises.writeFile(
+    TEMPLATES_MANIFEST_PATH,
+    `${JSON.stringify(promotedIds, null, 2)}\n`,
+    'utf8'
+  );
+
+  return {
+    ok: true,
+    approvedIds: promotedIds,
+    copiedCount: copiedIds.length,
+    keptCount: keptIds.length,
+    missingIds
+  };
 }
 
 export function createAppServer() {
@@ -146,6 +244,27 @@ export function createAppServer() {
       return;
     }
 
+    if (req.method === 'GET' && pathname === '/api/staging-templates') {
+      try {
+        const stagingIds = await listStagingTemplateIds();
+        sendJson(res, 200, { stagingIds, count: stagingIds.length });
+      } catch (err) {
+        sendJson(res, err.statusCode || 500, { error: err.message || '扫描待审模板目录失败' });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/promote-templates') {
+      try {
+        const body = await readJsonBody(req);
+        const result = await promoteTemplates(body?.approvedIds);
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, err.statusCode || 500, { error: err.message || '发布已通过模板失败' });
+      }
+      return;
+    }
+
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       sendJson(res, 405, { error: 'Method Not Allowed' });
       return;
@@ -159,6 +278,6 @@ const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === __filen
 if (isDirectRun) {
   const server = createAppServer();
   server.listen(DEFAULT_PORT, () => {
-    console.log(`智绘科探 3D 已启动: http://localhost:${DEFAULT_PORT}`);
+    console.log(`小科智教 已启动: http://localhost:${DEFAULT_PORT}`);
   });
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { bindScenePicking, createRendererAndControls, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
+import { firstObstructedCard, OPTICS_FAULT_SETTINGS } from './fault_physics.js';
+import { bindScenePicking, createRendererAndControls, createFaultVisuals, createGlowTexture, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
 
 const { degToRad, radToDeg, clamp } = THREE.MathUtils;
 const height = 0.98;
@@ -7,11 +8,12 @@ const mirrorX = 0.35;
 const targetZ = 2.05;
 
 export function createScene(container, callbacks = {}) {
-  const { scene, camera, renderer, controls, resetCamera, destroyResize } = createRendererAndControls(container, {
+  const rig = createRendererAndControls(container, {
     cameraPos: [-3.1, 5.7, 8.8], targetPos: [0, 0.36, 0], bgColor: 0x121c2b, maxDistance: 16
   });
+  const { scene, camera, renderer, controls, destroyResize } = rig;
   setupStudioLighting(scene, { keyIntensity: 2.1 });
-  const state = { engine: 'optics', mode: 'straight', offset: 0, mirrorAngle: 25, laserAngle: 0, sunAltitude: 50, sunAzimuth: 35 };
+  const state = { engine: 'optics', mode: 'straight', faultType: 'none', offset: 0, mirrorAngle: 25, laserAngle: 0, sunAltitude: 50, sunAzimuth: 35 };
   const laserPivot = new THREE.Vector3(-3, height, 0);
   const vector = (x, y, z) => new THREE.Vector3(x, y, z);
   const metal = new THREE.MeshStandardMaterial({ color: 0x7a91a9, metalness: 0.68, roughness: 0.24 });
@@ -136,8 +138,29 @@ export function createScene(container, callbacks = {}) {
   }
   const directLamp = makeTarget(straight, 3, 0, true);
   const reflectLamp = makeTarget(reflect, mirrorX, targetZ, false);
+  mirror.name = 'reflection-mirror';
+  reflectLamp.name = 'reflection-target-lamp';
   const spot = mesh(new THREE.SphereGeometry(0.055, 16, 12), red);
-  optics.add(spot);
+  const spotGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: createGlowTexture('rgba(255, 40, 74, 0.95)', 'rgba(255, 34, 64, 0)'), transparent: true, depthWrite: false, toneMapped: false
+  }));
+  spotGlow.scale.setScalar(0.48);
+  optics.add(spot, spotGlow);
+  const reference = new THREE.Group();
+  const dashGeometry = new THREE.CylinderGeometry(0.012, 0.012, 1, 8);
+  const dashMaterial = new THREE.MeshBasicMaterial({ color: 0x78ffd3, toneMapped: false });
+  for (let i = 0; i < 11; i++) reference.add(new THREE.Mesh(dashGeometry, dashMaterial));
+  reference.name = 'calibrated-reflection-reference';
+  reflect.add(reference);
+  let showReference = false;
+  let repairPose;
+  const { apply: revealFault, update: updateFaultVisuals, resetCamera, focusFault, dispose: disposeFaultVisuals } = createFaultVisuals(rig, {
+    misaligned_card: { point: [-0.196, height, 0.12], view: [-0.94, 0.49, 1.24], radius: 0.29, aim: 0.14, badgeY: 0.53,
+      label: '🔴 2 号卡纸错位 2.4cm，光路被挡！' },
+    wrong_mirror_angle: { point: [mirrorX - 0.04, height, 0.05], lookAt: [mirrorX - 0.55, height + 0.14, targetZ * 0.54],
+      view: [-2.02, 2.65, -2.7], radius: 0.31, badgeY: 0.61,
+      label: '📐 镜面偏斜，反射光偏离标靶！' }
+  }, callbacks.onFaultViewChange);
 
   const beamPieces = [0, 1].map(() => {
     const piece = new THREE.Group();
@@ -169,7 +192,7 @@ export function createScene(container, callbacks = {}) {
     shadow.add(marker);
   }
 
-  function update() {
+  function update(now = performance.now()) {
     optics.visible = state.mode !== 'shadow';
     straight.visible = state.mode === 'straight';
     reflect.visible = state.mode === 'reflect';
@@ -177,6 +200,7 @@ export function createScene(container, callbacks = {}) {
     state.hit = false;
     state.blockedCard = 0;
     state.incidence = state.reflection = null;
+    reference.visible = spotGlow.visible = false;
     if (shadow.visible) {
       const az = degToRad(state.sunAzimuth);
       const alt = degToRad(state.sunAltitude);
@@ -198,21 +222,26 @@ export function createScene(container, callbacks = {}) {
     const from = laserPivot.clone().addScaledVector(dir, 0.39);
     const ray = new THREE.Ray(from, dir);
     const atX = (x) => ray.at((x - from.x) / dir.x, new THREE.Vector3());
-    cards[1].position.z = state.offset;
+    const t = repairPose ? THREE.MathUtils.smoothstep(now - repairPose.started, 0, 450) : 1;
+    cards[1].position.z = repairPose ? THREE.MathUtils.lerp(repairPose.offset, state.offset, t) : state.offset;
     beamPieces[1].visible = spot.visible = false;
-    mirror.rotation.y = degToRad(state.mirrorAngle);
+    spot.scale.setScalar(1);
+    mirror.rotation.y = degToRad(repairPose ? THREE.MathUtils.lerp(repairPose.mirrorAngle, state.mirrorAngle, t) : state.mirrorAngle);
+    if (t === 1) repairPose = null;
 
     if (straight.visible) {
       let end = atX(3);
-      for (const [index, card] of cards.entries()) {
-        const hit = atX(card.position.x - 0.004);
-        const gap = hit.z - card.position.z;
-        if (Math.abs(gap) > holeRadius && Math.abs(gap) <= cardHalfWidth) {
-          state.blockedCard = index + 1;
-          spot.visible = true;
-          spot.position.copy(hit);
-          end = hit;
-          break;
+      const blocked = firstObstructedCard(cards, atX, holeRadius, cardHalfWidth);
+      if (blocked >= 0) {
+        end = atX(cards[blocked].position.x - 0.004);
+        state.blockedCard = blocked + 1;
+        spot.visible = true;
+        spot.position.copy(end);
+        if (blocked === 1 && (state.faultType === 'misaligned_card' || repairPose)) {
+          spot.scale.setScalar(1.65);
+          spotGlow.visible = true;
+          spotGlow.position.copy(end);
+          spotGlow.position.x -= 0.037;
         }
       }
       state.hit = !state.blockedCard && Math.abs(end.z) <= 0.27;
@@ -232,6 +261,13 @@ export function createScene(container, callbacks = {}) {
     drawRay(beamPieces[0], from, point);
     spot.visible = true;
     spot.position.copy(point);
+    if (showReference && state.faultType === 'wrong_mirror_angle') {
+      reference.visible = true;
+      const origin = point.clone().add(vector(0, 0.027, 0));
+      const normalTarget = vector(mirrorX, height + 0.027, targetZ - 0.05);
+      reference.children.forEach((dash, index) => drawRay(dash,
+        origin.clone().lerp(normalTarget, index / 11), origin.clone().lerp(normalTarget, (index + 0.64) / 11)));
+    }
     const out = dir.clone().reflect(normal);
     const reflectedRay = new THREE.Ray(point, out);
     const targetPoint = reflectedRay.intersectPlane(new THREE.Plane(vector(0, 0, -1), targetZ - 0.053), new THREE.Vector3());
@@ -259,12 +295,32 @@ export function createScene(container, callbacks = {}) {
 
   const getState = () => ({ ...state });
   function applyControl(cmd = {}) {
+    const previousFault = state.faultType;
+    const previousOffset = cards[1].position.z;
+    const previousAngle = radToDeg(mirror.rotation.y);
+    if (cmd.resetFault || cmd.faultType === 'none') {
+      if (state.faultType === 'misaligned_card') Object.assign(state, { offset: 0, laserAngle: 0 });
+      if (state.faultType === 'wrong_mirror_angle') Object.assign(state, { mirrorAngle: 45, laserAngle: 0 });
+      state.faultType = 'none';
+    }
     if (['straight', 'reflect', 'shadow'].includes(cmd.mode)) state.mode = cmd.mode;
     for (const [key, min, max] of [['offset', -0.8, 0.8], ['mirrorAngle', -60, 60], ['laserAngle', -12, 12], ['sunAltitude', 30, 80], ['sunAzimuth', 0, 359]]) {
       if (Number.isFinite(cmd[key])) state[key] = clamp(cmd[key], min, max);
     }
+    if (Object.hasOwn(OPTICS_FAULT_SETTINGS, cmd.faultType)) {
+      Object.assign(state, OPTICS_FAULT_SETTINGS[cmd.faultType], { faultType: cmd.faultType });
+    } else {
+      const setup = OPTICS_FAULT_SETTINGS[state.faultType];
+      if (setup && Object.keys(setup).some((key) => state[key] !== setup[key])) state.faultType = 'none';
+    }
+    if (previousFault !== state.faultType) {
+      repairPose = cmd.revealVisuals && previousFault !== 'none' && state.faultType === 'none' && state.mode !== 'shadow'
+        ? { offset: previousOffset, mirrorAngle: previousAngle, started: performance.now() } : null;
+    }
+    if (typeof cmd.revealVisuals === 'boolean') showReference = cmd.revealVisuals;
     if (cmd.reset) resetCamera();
     update();
+    revealFault(cmd, previousFault, state.faultType);
     if (cmd.record) recordCurrent();
     callbacks.onStateChange?.(getState());
     return getState();
@@ -276,7 +332,8 @@ export function createScene(container, callbacks = {}) {
   let previousStart, startOffset;
   const dragPlane = new THREE.Plane(vector(1, 0, 0), -card.position.x);
   const unbindPicking = bindScenePicking(renderer.domElement, camera,
-    () => state.mode === 'straight' ? [card, barrel] : state.mode === 'reflect' ? [mirror, barrel] : [],
+    () => callbacks.canManipulate?.() === false ? []
+      : state.mode === 'straight' ? [card, barrel] : state.mode === 'reflect' ? [mirror, barrel] : [],
     (hit) => {
       if (hit === barrel) applyControl({ laserAngle: state.laserAngle >= 6 ? 0 : state.laserAngle + 3 });
       else if (state.mode === 'reflect') applyControl({ mirrorAngle: state.mirrorAngle >= 60 ? -60 : state.mirrorAngle + 5 });
@@ -296,16 +353,23 @@ export function createScene(container, callbacks = {}) {
   );
 
   update();
-  renderer.setAnimationLoop(() => {
+  renderer.setAnimationLoop((now) => {
+    if (repairPose) {
+      const hit = state.hit;
+      update(now);
+      if (hit !== state.hit || !repairPose) callbacks.onStateChange?.(getState());
+    }
     controls.update();
+    updateFaultVisuals(now);
     renderer.render(scene, camera);
   });
 
   return {
-    getState, applyControl, recordCurrent, resetCamera,
+    getState, applyControl, recordCurrent, focusFault, resetCamera,
     dispose() {
       renderer.setAnimationLoop(null);
       unbindPicking();
+      disposeFaultVisuals();
       controls.dispose();
       destroyResize();
       disposeSceneResources(scene, renderer);

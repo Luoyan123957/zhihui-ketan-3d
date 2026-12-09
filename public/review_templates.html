@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小科智教 · 本地模板快速翻牌审核台</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #dce4f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --primary-soft: #eff6ff;
+      --accent: #0f766e;
+      --accent-soft: #ecfdf5;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --radius: 12px;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input { font-family: inherit; }
+    .hidden { display: none !important; }
+
+    .review-shell {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 18px;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #1d4ed8, #0ea5e9);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .stats-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .stat-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-muted);
+    }
+    .stat-pill.gen { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+    .stat-pill.ok { background: #ecfdf5; border-color: #86efac; color: #166534; }
+    .stat-pill.rej { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: 0.15s;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn.primary { background: var(--primary); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn.secondary { background: var(--surface-soft); border-color: var(--border); color: var(--text); }
+    .btn.secondary:hover:not(:disabled) { background: #e2e8f0; }
+    .btn.approve { background: #16a34a; color: #fff; }
+    .btn.approve:hover:not(:disabled) { background: #15803d; }
+    .btn.reject { background: #dc2626; color: #fff; }
+    .btn.reject:hover:not(:disabled) { background: #b91c1c; }
+
+    .notice-bar {
+      padding: 8px 18px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .notice-bar.info { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
+    .notice-bar.ok { background: #ecfdf5; color: #166534; border-color: #86efac; }
+    .notice-bar.warn { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+    .notice-bar.error { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: 14px;
+      padding: 14px 18px;
+    }
+
+    .sidebar, .stage-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .sidebar-controls {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--surface-soft);
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .filter-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .filter-tab {
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .filter-tab.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .lesson-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .lesson-item {
+      width: 100%;
+      text-align: left;
+      padding: 10px 11px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: 0.12s;
+    }
+    .lesson-item:hover {
+      border-color: #93c5fd;
+      background: #f8fbff;
+    }
+    .lesson-item.active {
+      border-color: var(--primary);
+      background: #eff6ff;
+      box-shadow: 0 3px 10px rgba(29, 78, 216, 0.12);
+    }
+
+    .lesson-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .lesson-item-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .lesson-item-id {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+      background: #f1f5f9;
+      padding: 1px 6px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+    .lesson-item-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .lesson-item-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+    .badge.gen-yes { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
+    .badge.gen-no { background: #f1f5f9; color: #64748b; border-color: #e2e8f0; }
+    .badge.rev-pending { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+    .badge.rev-approved { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .badge.rev-rejected { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+    .badge.err-flag { background: #dc2626; color: #fff; }
+    .badge.pub-live { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+
+    .stage-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--surface-soft);
+    }
+    .stage-header h2 {
+      margin: 0;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .stage-meta {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .stage-meta code {
+      background: #e2e8f0;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 11.5px;
+    }
+
+    .stage-runtime-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .stage-runtime-pill.ready {
+      background: #ecfdf5;
+      border-color: #86efac;
+      color: #166534;
+    }
+    .stage-runtime-pill.error {
+      background: #fef2f2;
+      border-color: #fca5a5;
+      color: #b91c1c;
+    }
+
+    .runtime-error-banner {
+      padding: 10px 16px;
+      background: #dc2626;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .stage-viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      background: #eef2f7;
+    }
+
+    #previewFrame {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+      background: #fff;
+    }
+
+    .empty-stage {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+    .empty-card {
+      max-width: 560px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      box-shadow: var(--shadow);
+    }
+    .empty-card h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      color: var(--text);
+    }
+    .empty-card p {
+      margin: 6px 0;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .empty-card code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 12px;
+      color: #0f172a;
+    }
+
+    .stage-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .action-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .shortcut-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 960px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: 260px minmax(360px, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="review-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">3D</div>
+        <div>
+          <h1>小科智教 · 本地 3D 模板快速翻牌审核台</h1>
+          <p>待审目录：<code>public/data/templates_staging/</code> → 发布目录：<code>public/data/templates/</code></p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div id="statsStrip" class="stats-strip"></div>
+        <a class="btn secondary" href="./index.html">← 返回主应用</a>
+        <button type="button" id="publishApprovedBtn" class="btn primary">📦 一键发布已通过模板</button>
+      </div>
+    </header>
+
+    <div id="globalNotice" class="notice-bar hidden" role="status"></div>
+
+    <main class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-controls">
+          <input
+            id="searchInput"
+            class="search-input"
+            type="search"
+            placeholder="搜索课名、单元、年级或 lessonId（如 5a-u1-l4）"
+          />
+          <div id="filterTabs" class="filter-tabs">
+            <button type="button" class="filter-tab active" data-filter="all">全部</button>
+            <button type="button" class="filter-tab" data-filter="pending_generated">已生成待审</button>
+            <button type="button" class="filter-tab" data-filter="approved">已通过</button>
+            <button type="button" class="filter-tab" data-filter="rejected">已淘汰</button>
+            <button type="button" class="filter-tab" data-filter="ungenerated">未生成</button>
+          </div>
+        </div>
+        <div id="lessonList" class="lesson-list"></div>
+      </aside>
+
+      <section class="stage-panel">
+        <div class="stage-header">
+          <div>
+            <h2>
+              <span id="currentLessonTitle">加载中…</span>
+              <span id="currentLessonIdBadge" class="lesson-item-id">--</span>
+            </h2>
+            <div id="currentLessonMeta" class="stage-meta"></div>
+          </div>
+          <div id="runtimeStatusPill" class="stage-runtime-pill">等待预览</div>
+        </div>
+
+        <div id="runtimeErrorBanner" class="runtime-error-banner hidden" role="alert">
+          <span id="runtimeErrorText"></span>
+          <button type="button" id="copyErrorBtn" class="btn secondary" style="padding:4px 10px;font-size:12px;">复制报错</button>
+        </div>
+
+        <div class="stage-viewport">
+          <iframe
+            id="previewFrame"
+            sandbox="allow-scripts"
+            title="待审 3D 模板实时预览"
+            class="hidden"
+          ></iframe>
+          <div id="emptyStage" class="empty-stage hidden">
+            <div class="empty-card">
+              <h3 id="emptyStageTitle">当前课文尚未生成待审 3D 模板</h3>
+              <p id="emptyStageDesc"></p>
+              <p id="emptyStageBlueprint"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-footer">
+          <div class="action-group">
+            <button type="button" id="approveBtn" class="btn approve">✅ 通过入库（按 Y）</button>
+            <button type="button" id="rejectBtn" class="btn reject">❌ 淘汰（按 N）</button>
+            <button type="button" id="nextBtn" class="btn secondary">⏭️ 下一课（按 →）</button>
+            <button type="button" id="refreshBtn" class="btn secondary">🔄 刷新列表</button>
+          </div>
+          <div class="shortcut-hint">快捷键：Y 通过 · N 淘汰 · → 下一课 · ← 上一课</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { TEXTBOOK_VOLUMES, getCoreConceptById } from './data/textbook_2022.js';
+    import { injectSandboxErrorBridge } from './data/sandbox_presets.js';
+
+    const DECISION_STORAGE_KEY = 'zhihui_ketan_review_decisions_v1';
+
+    const sandboxLessons = [];
+    for (const volume of TEXTBOOK_VOLUMES) {
+      for (const unit of volume.units) {
+        for (const lesson of unit.lessons) {
+          if (lesson.presetEngine === 'ai_sandbox') {
+            sandboxLessons.push({
+              id: lesson.id,
+              volumeLabel: volume.label,
+              unitTitle: unit.title,
+              lesson,
+              coreConcept: getCoreConceptById(lesson.coreConceptId)
+            });
+          }
+        }
+      }
+    }
+
+    const state = {
+      lessons: sandboxLessons,
+      stagingIds: new Set(),
+      publishedIds: new Set(),
+      decisions: loadSavedDecisions(),
+      errorsById: new Map(),
+      filter: 'all',
+      search: '',
+      selectedId: sandboxLessons[0]?.id || '',
+      currentBuildId: '',
+      buildSeq: 0,
+      lastErrorText: '',
+      serverOnline: true
+    };
+
+    const els = {
+      statsStrip: document.getElementById('statsStrip'),
+      publishApprovedBtn: document.getElementById('publishApprovedBtn'),
+      globalNotice: document.getElementById('globalNotice'),
+      searchInput: document.getElementById('searchInput'),
+      filterTabs: document.getElementById('filterTabs'),
+      lessonList: document.getElementById('lessonList'),
+      currentLessonTitle: document.getElementById('currentLessonTitle'),
+      currentLessonIdBadge: document.getElementById('currentLessonIdBadge'),
+      currentLessonMeta: document.getElementById('currentLessonMeta'),
+      runtimeStatusPill: document.getElementById('runtimeStatusPill'),
+      runtimeErrorBanner: document.getElementById('runtimeErrorBanner'),
+      runtimeErrorText: document.getElementById('runtimeErrorText'),
+      copyErrorBtn: document.getElementById('copyErrorBtn'),
+      previewFrame: document.getElementById('previewFrame'),
+      emptyStage: document.getElementById('emptyStage'),
+      emptyStageTitle: document.getElementById('emptyStageTitle'),
+      emptyStageDesc: document.getElementById('emptyStageDesc'),
+      emptyStageBlueprint: document.getElementById('emptyStageBlueprint'),
+      approveBtn: document.getElementById('approveBtn'),
+      rejectBtn: document.getElementById('rejectBtn'),
+      nextBtn: document.getElementById('nextBtn'),
+      refreshBtn: document.getElementById('refreshBtn')
+    };
+
+    function loadSavedDecisions() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(DECISION_STORAGE_KEY) || '{}');
+        return raw && typeof raw === 'object' ? raw : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveDecisions() {
+      try {
+        localStorage.setItem(DECISION_STORAGE_KEY, JSON.stringify(state.decisions));
+      } catch {
+        // 忽略本地存储限制
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function isGenerated(id) {
+      return state.stagingIds.has(id) || state.publishedIds.has(id);
+    }
+
+    function getDecision(id) {
+      const val = state.decisions[id];
+      if (val === 'approved' || val === 'rejected' || val === 'pending') return val;
+      return state.publishedIds.has(id) ? 'approved' : 'pending';
+    }
+
+    function showNotice(text, tone = 'info') {
+      if (!text) {
+        els.globalNotice.classList.add('hidden');
+        return;
+      }
+      els.globalNotice.className = `notice-bar ${tone}`;
+      els.globalNotice.textContent = text;
+    }
+
+    function getFilteredLessons() {
+      const q = state.search.trim().toLowerCase();
+      return state.lessons.filter((item) => {
+        const gen = isGenerated(item.id);
+        const dec = getDecision(item.id);
+        if (state.filter === 'pending_generated' && !(gen && dec === 'pending')) return false;
+        if (state.filter === 'approved' && dec !== 'approved') return false;
+        if (state.filter === 'rejected' && dec !== 'rejected') return false;
+        if (state.filter === 'ungenerated' && gen) return false;
+        if (!q) return true;
+        const haystack = `${item.id} ${item.lesson.title} ${item.volumeLabel} ${item.unitTitle}`.toLowerCase();
+        return haystack.includes(q);
+      });
+    }
+
+    function renderStats() {
+      let generated = 0;
+      let pendingGen = 0;
+      let approved = 0;
+      let rejected = 0;
+      for (const item of state.lessons) {
+        const gen = isGenerated(item.id);
+        const dec = getDecision(item.id);
+        if (gen) generated++;
+        if (gen && dec === 'pending') pendingGen++;
+        if (dec === 'approved') approved++;
+        if (dec === 'rejected') rejected++;
+      }
+      els.statsStrip.innerHTML = [
+        `<span class="stat-pill">共 ${state.lessons.length} 节 ai_sandbox 课</span>`,
+        `<span class="stat-pill gen">已生成 ${generated}</span>`,
+        `<span class="stat-pill">已生成待审 ${pendingGen}</span>`,
+        `<span class="stat-pill ok">已通过 ${approved}</span>`,
+        `<span class="stat-pill rej">已淘汰 ${rejected}</span>`,
+        `<span class="stat-pill ok">线上清单 ${state.publishedIds.size}</span>`
+      ].join('');
+    }
+
+    function renderLessonList() {
+      const filtered = getFilteredLessons();
+      if (filtered.length > 0 && !filtered.some((item) => item.id === state.selectedId)) {
+        state.selectedId = filtered[0].id;
+      }
+      if (filtered.length === 0) {
+        els.lessonList.innerHTML = '<div style="padding:18px;text-align:center;color:#64748b;font-size:13px;">当前筛选条件下暂无课程。</div>';
+        return;
+      }
+
+      els.lessonList.innerHTML = filtered.map((item) => {
+        const active = item.id === state.selectedId ? 'active' : '';
+        const inStaging = state.stagingIds.has(item.id);
+        const inPublished = state.publishedIds.has(item.id);
+        const gen = inStaging || inPublished;
+        const dec = getDecision(item.id);
+        const hasErr = state.errorsById.has(item.id);
+
+        const genBadge = gen
+          ? `<span class="badge gen-yes">${inStaging ? '待审目录已生成' : '已发布目录已有'}</span>`
+          : '<span class="badge gen-no">未生成</span>';
+        const decBadge = dec === 'approved'
+          ? '<span class="badge rev-approved">已通过</span>'
+          : dec === 'rejected'
+            ? '<span class="badge rev-rejected">已淘汰</span>'
+            : '<span class="badge rev-pending">待审</span>';
+        const pubBadge = inPublished ? '<span class="badge pub-live">已入库</span>' : '';
+        const errBadge = hasErr ? '<span class="badge err-flag">⚠️ 报错</span>' : '';
+
+        return `<button type="button" class="lesson-item ${active}" data-lesson-id="${escapeHtml(item.id)}">
+          <div class="lesson-item-top">
+            <span class="lesson-item-title">${escapeHtml(item.lesson.title)}</span>
+            <span class="lesson-item-id">${escapeHtml(item.id)}</span>
+          </div>
+          <div class="lesson-item-meta">${escapeHtml(item.volumeLabel)} · ${escapeHtml(item.unitTitle)}</div>
+          <div class="lesson-item-badges">${genBadge}${decBadge}${pubBadge}${errBadge}</div>
+        </button>`;
+      }).join('');
+    }
+
+    function clearErrorBanner() {
+      state.lastErrorText = '';
+      els.runtimeErrorBanner.classList.add('hidden');
+      els.runtimeErrorText.textContent = '';
+    }
+
+    function showErrorBanner(lessonId, message) {
+      state.lastErrorText = message;
+      state.errorsById.set(lessonId, message);
+      els.runtimeErrorBanner.classList.remove('hidden');
+      els.runtimeErrorText.textContent = `🚨 运行时捕获 JS/3D 报错：${message}`;
+      els.runtimeStatusPill.className = 'stage-runtime-pill error';
+      els.runtimeStatusPill.textContent = '❌ 捕获报错';
+      renderLessonList();
+    }
+
+    function stripExistingBridge(html) {
+      return String(html || '').replace(/<script\s+data-zhihui-bridge="1">[\s\S]*?<\/script>\s*/gi, '');
+    }
+
+    async function loadSelectedLessonPreview() {
+      const item = state.lessons.find((entry) => entry.id === state.selectedId);
+      if (!item) return;
+
+      const buildId = `review-${++state.buildSeq}-${item.id}`;
+      state.currentBuildId = buildId;
+      clearErrorBanner();
+
+      const inStaging = state.stagingIds.has(item.id);
+      const inPublished = state.publishedIds.has(item.id);
+
+      els.currentLessonTitle.textContent = item.lesson.title;
+      els.currentLessonIdBadge.textContent = item.id;
+      els.currentLessonMeta.innerHTML = `${escapeHtml(item.volumeLabel)} · ${escapeHtml(item.unitTitle)} · 核心概念 ${item.coreConcept.id}.${escapeHtml(item.coreConcept.name)}<br/>目标文件：<code>public/data/templates_staging/${escapeHtml(item.id)}.html</code> · 器材：${escapeHtml(item.lesson.equipmentList.join('、'))}`;
+
+      els.approveBtn.disabled = !(inStaging || inPublished);
+
+      if (!inStaging && !inPublished) {
+        els.previewFrame.classList.add('hidden');
+        els.previewFrame.removeAttribute('srcdoc');
+        els.emptyStage.classList.remove('hidden');
+        els.emptyStageTitle.textContent = `《${item.lesson.title}》尚未生成待审模板`;
+        els.emptyStageDesc.innerHTML = `请将 AI 生成的单页 3D HTML 放入 <code>public/data/templates_staging/${escapeHtml(item.id)}.html</code>，然后点击下方「🔄 刷新列表」。`;
+        els.emptyStageBlueprint.textContent = `交互蓝图要求：${item.lesson.interactionBlueprint}`;
+        els.runtimeStatusPill.className = 'stage-runtime-pill';
+        els.runtimeStatusPill.textContent = '未生成文件';
+        return;
+      }
+
+      const sourceUrl = inStaging
+        ? `./data/templates_staging/${encodeURIComponent(item.id)}.html`
+        : `./data/templates/${encodeURIComponent(item.id)}.html`;
+
+      els.emptyStage.classList.add('hidden');
+      els.previewFrame.classList.remove('hidden');
+      els.runtimeStatusPill.className = 'stage-runtime-pill';
+      els.runtimeStatusPill.textContent = inStaging ? '⏳ 正在加载待审模板…' : '⏳ 正在加载已发布模板…';
+
+      try {
+        const res = await fetch(sourceUrl, { cache: 'no-store' });
+        if (buildId !== state.currentBuildId) return;
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} 读取模板失败`);
+        }
+        const rawHtml = await res.text();
+        if (buildId !== state.currentBuildId) return;
+        state.errorsById.delete(item.id);
+        const instrumented = injectSandboxErrorBridge(stripExistingBridge(rawHtml), buildId);
+        els.previewFrame.srcdoc = instrumented;
+        els.runtimeStatusPill.textContent = inStaging ? '🔍 检测 3D Canvas 中…' : '🔍 预览已发布模板中…';
+      } catch (err) {
+        if (buildId !== state.currentBuildId) return;
+        showErrorBanner(item.id, err.message || '加载待审 HTML 失败');
+      }
+    }
+
+    async function refreshTemplateLists({ keepSelection = true } = {}) {
+      let serverOk = true;
+      let stagingIds = [];
+      let publishedIds = [];
+
+      try {
+        const res = await fetch('/api/staging-templates', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        stagingIds = Array.isArray(data?.stagingIds) ? data.stagingIds : [];
+      } catch {
+        serverOk = false;
+      }
+
+      try {
+        const res = await fetch('./data/templates/manifest.json', { cache: 'no-store' });
+        if (res.ok) {
+          const arr = await res.json();
+          if (Array.isArray(arr)) publishedIds = arr;
+        }
+      } catch {
+        publishedIds = [];
+      }
+
+      state.serverOnline = serverOk;
+      state.stagingIds = new Set(stagingIds);
+      state.publishedIds = new Set(publishedIds);
+
+      for (const id of state.publishedIds) {
+        if (!state.decisions[id]) {
+          state.decisions[id] = 'approved';
+        }
+      }
+
+      if (!serverOk) {
+        showNotice('未检测到本地审核接口 (/api/staging-templates)。请执行 node server.mjs 后通过 http://localhost:3000/review_templates.html 访问。', 'warn');
+      } else {
+        showNotice(`已刷新：待审目录发现 ${state.stagingIds.size} 个模板，已发布清单共有 ${state.publishedIds.size} 个模板。`, 'info');
+      }
+
+      if (!keepSelection || !state.selectedId) {
+        const firstGen = state.lessons.find((item) => isGenerated(item.id));
+        if (firstGen) state.selectedId = firstGen.id;
+      }
+
+      renderStats();
+      renderLessonList();
+      await loadSelectedLessonPreview();
+    }
+
+    function selectLessonById(id) {
+      if (!id || state.selectedId === id) return;
+      state.selectedId = id;
+      renderLessonList();
+      const activeEl = els.lessonList.querySelector(`[data-lesson-id="${CSS.escape(id)}"]`);
+      activeEl?.scrollIntoView({ block: 'nearest' });
+      loadSelectedLessonPreview();
+    }
+
+    function moveSelection(delta = 1) {
+      const filtered = getFilteredLessons();
+      if (!filtered.length) return;
+      const idx = filtered.findIndex((item) => item.id === state.selectedId);
+      const nextIdx = idx < 0
+        ? 0
+        : (idx + delta + filtered.length) % filtered.length;
+      selectLessonById(filtered[nextIdx].id);
+    }
+
+    function setCurrentDecision(decision) {
+      const id = state.selectedId;
+      if (!id) return;
+      if (decision === 'approved' && !isGenerated(id)) {
+        showNotice(`《${state.lessons.find((x) => x.id === id)?.lesson.title || id}》尚未生成 HTML 文件，无法通过入库。`, 'warn');
+        return;
+      }
+      state.decisions[id] = decision;
+      saveDecisions();
+      renderStats();
+      renderLessonList();
+      const filtered = getFilteredLessons();
+      if (filtered.length > 1) {
+        const idx = filtered.findIndex((item) => item.id === id);
+        if (idx >= 0 && idx + 1 < filtered.length) {
+          selectLessonById(filtered[idx + 1].id);
+        }
+      }
+    }
+
+    async function publishApprovedTemplates() {
+      if (!state.serverOnline) {
+        showNotice('当前离线或非本地服务环境，无法调用 /api/promote-templates。请通过 node server.mjs 访问。', 'error');
+        return;
+      }
+
+      const approvedIds = state.lessons
+        .filter((item) => getDecision(item.id) === 'approved' && isGenerated(item.id))
+        .map((item) => item.id);
+
+      els.publishApprovedBtn.disabled = true;
+      const origText = els.publishApprovedBtn.textContent;
+      els.publishApprovedBtn.textContent = '⏳ 正在入库并更新 manifest.json…';
+
+      try {
+        const res = await fetch('/api/promote-templates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approvedIds })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        state.publishedIds = new Set(Array.isArray(data.approvedIds) ? data.approvedIds : approvedIds);
+        renderStats();
+        renderLessonList();
+        const missingTip = Array.isArray(data.missingIds) && data.missingIds.length
+          ? `（跳过缺失 ${data.missingIds.length} 项：${data.missingIds.join(', ')}）`
+          : '';
+        showNotice(
+          `📦 发布成功！本次新拷贝 ${data.copiedCount || 0} 个、保留已发布 ${data.keptCount || 0} 个，线上 manifest.json 现共 ${state.publishedIds.size} 课${missingTip}。`,
+          'ok'
+        );
+      } catch (err) {
+        showNotice(`发布失败：${err.message}`, 'error');
+      } finally {
+        els.publishApprovedBtn.disabled = false;
+        els.publishApprovedBtn.textContent = origText;
+      }
+    }
+
+    window.addEventListener('message', (event) => {
+      if (event.source !== els.previewFrame.contentWindow) return;
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object' || msg.buildId !== state.currentBuildId) return;
+
+      if (msg.type === 'SANDBOX_ERROR') {
+        const loc = msg.lineno ? ` (L${msg.lineno}${msg.colno ? ':' + msg.colno : ''})` : '';
+        showErrorBanner(state.selectedId, `${String(msg.message || '未知脚本错误')}${loc}`);
+      } else if (msg.type === 'SANDBOX_READY') {
+        els.runtimeStatusPill.className = 'stage-runtime-pill ready';
+        els.runtimeStatusPill.textContent = '✅ 已检测到 3D Canvas（暂无报错）';
+      }
+    });
+
+    els.searchInput.addEventListener('input', () => {
+      state.search = els.searchInput.value;
+      renderLessonList();
+      loadSelectedLessonPreview();
+    });
+
+    els.filterTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-filter]');
+      if (!btn) return;
+      state.filter = btn.dataset.filter;
+      els.filterTabs.querySelectorAll('.filter-tab').forEach((tab) => {
+        tab.classList.toggle('active', tab === btn);
+      });
+      renderLessonList();
+      loadSelectedLessonPreview();
+    });
+
+    els.lessonList.addEventListener('click', (e) => {
+      const item = e.target.closest('[data-lesson-id]');
+      if (item) selectLessonById(item.dataset.lessonId);
+    });
+
+    els.approveBtn.addEventListener('click', () => setCurrentDecision('approved'));
+    els.rejectBtn.addEventListener('click', () => setCurrentDecision('rejected'));
+    els.nextBtn.addEventListener('click', () => moveSelection(1));
+    els.refreshBtn.addEventListener('click', () => refreshTemplateLists({ keepSelection: true }));
+    els.publishApprovedBtn.addEventListener('click', publishApprovedTemplates);
+
+    els.copyErrorBtn.addEventListener('click', async () => {
+      if (!state.lastErrorText) return;
+      try {
+        await navigator.clipboard.writeText(state.lastErrorText);
+        els.copyErrorBtn.textContent = '已复制';
+        setTimeout(() => { els.copyErrorBtn.textContent = '复制报错'; }, 1200);
+      } catch {
+        // 忽略剪贴板权限拒绝
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'y' || e.key === 'Y') {
+        e.preventDefault();
+        setCurrentDecision('approved');
+      } else if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        setCurrentDecision('rejected');
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        moveSelection(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        moveSelection(-1);
+      }
+    });
+
+    refreshTemplateLists({ keepSelection: false });
+  </script>
+</body>
+</html>
