@@ -157,6 +157,9 @@
 
             <button type="button" id="generateDirectionsBtn" class="btn primary large full-width">📝 开始课前备课</button>
             <button type="button" id="directWhiteboardBtn" class="btn secondary large full-width hidden">🖥️ 直接进课中白板</button>
+            <button type="button" id="lessonEmbedBtn" class="btn secondary full-width hidden" data-embed-copy>
+              <span class="copy-label">📋 复制 PPT 嵌入链接</span><span class="copy-success">✅ 已复制（可粘贴到 PPT / 希沃网页组件）</span>
+            </button>
           </aside>
         </div>
       </section>
@@ -203,12 +206,16 @@
                 <button type="button" id="faultCameraBtn" class="btn small secondary hidden" aria-pressed="false">🎥 聚焦错误特写</button>
                 <button type="button" id="resetCameraBtn" class="btn small secondary" aria-label="重置视角">🎯 重置视角</button>
                 <button type="button" id="backToStep2Btn" class="btn small secondary">🧭 换方向</button>
+                <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
+                <button type="button" id="stageEmbedBtn" class="btn small secondary hidden" data-embed-copy aria-label="复制 PPT 嵌入链接">
+                  <span class="copy-label">📋 复制 PPT 嵌入链接</span><span class="copy-success">✅ 已复制（可粘贴到 PPT / 希沃网页组件）</span>
+                </button>
                 <button type="button" id="stageWhiteboardBtn" class="btn small primary">🖥️ 切到课中白板</button>
               </div>
             </div>
 
             <div id="inquiryModes" class="inquiry-modes hidden" role="group" aria-label="实验探究模式">
-              <button type="button" data-inquiry-mode="standard" data-whiteboard-label="✅ 动手实验" class="seg-btn active" aria-pressed="true">✅ 标准探究</button>
+              <button type="button" data-inquiry-mode="standard" data-whiteboard-label="✅ 动手做" class="seg-btn active" aria-pressed="true">✅ 标准探究</button>
               <button type="button" data-inquiry-mode="trial" data-whiteboard-label="⚠️ 模拟做错" class="seg-btn" aria-pressed="false">⚠️ 正向试错（做错会怎样）</button>
               <button type="button" data-inquiry-mode="mystery" data-whiteboard-label="🔍 大家来找错" class="seg-btn" aria-pressed="false">🔍 逆向溯源（翻车找真凶）</button>
             </div>
@@ -238,6 +245,11 @@
             <!-- 底部实体感操作面板（随当前 3D 引擎动态切换） -->
             <div id="controlDeck" class="control-deck"></div>
             <section id="inquiryPanel" class="inquiry-panel hidden" aria-label="双向错因探究操作"></section>
+            <div id="whiteboardTop" class="board-only"></div>
+            <div id="whiteboardDock" class="board-only">
+              <button type="button" id="toggleDockBtn" class="btn secondary" aria-expanded="true" aria-controls="whiteboardControls">🎛️ 收起面板</button>
+              <div id="whiteboardControls" role="group" aria-label="白板实验操控"></div>
+            </div>
           </div>
 
           <!-- 右侧智能协同栏（34% 宽度） -->
@@ -313,6 +325,8 @@
       </section>
     </main>
   </div>
+
+  <p id="pageFeedback" class="page-feedback hidden" role="status"></p>
 
   <!-- ================= API 设置模态弹窗 ================= -->
   <div id="apiModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">

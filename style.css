@@ -920,6 +920,9 @@ button, input, select, textarea {
 .inquiry-notice strong {
   display: block;
 }
+.app-shell:not(.whiteboard-mode) .inquiry-notice.trial-empty {
+  display: none;
+}
 .inquiry-panel {
   display: grid;
   flex: none;
@@ -1349,10 +1352,28 @@ button, input, select, textarea {
 }
 
 /* ================= 课中白板 ================= */
+.app-shell:not(.whiteboard-mode) .board-only,
+[data-embed-copy]:not(.copied) .copy-success,
+[data-embed-copy].copied .copy-label,
+.whiteboard-mode.embed-mode :is(#whiteboardBtn, #stageEmbedBtn),
 .whiteboard-mode :is(.topbar, .lab-copilot-col, #stageEngineTag, #stageDirectionTitle, #backToStep2Btn,
-  #stageWhiteboardBtn, #trialRecordStatus, [data-inquiry-action="record"], .hud-instruction,
+  #stageWhiteboardBtn, #trialRecordStatus, [data-inquiry-action="record"], .prep-hud,
   #pendRecordBtn, #circuitRecordBtn, #earthRecordBtn, #newSceneRecord) {
   display: none;
+}
+
+html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.app-shell.whiteboard-mode,
+.whiteboard-mode :is(.main-stage, #stepView3, .lab-workspace, .lab-stage-col) {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .whiteboard-mode .main-stage {
@@ -1360,97 +1381,245 @@ button, input, select, textarea {
 }
 
 .whiteboard-mode .lab-workspace {
-  grid-template-columns: minmax(0, 1fr);
-  width: 100%;
-  height: auto;
-  min-height: 0;
+  display: block;
 }
 
 .whiteboard-mode .lab-stage-col {
+  position: relative;
+  display: block;
   padding: 0;
-  gap: 0;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  overflow: visible;
+}
+
+.whiteboard-mode .lab-stage-col .stage-viewport {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.whiteboard-mode .stage-topbar,
+.whiteboard-mode #whiteboardControls {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  box-shadow: 0 7px 24px rgba(15, 23, 42, 0.18);
+}
+
+.whiteboard-mode #whiteboardTop {
+  position: absolute;
+  inset: 12px 16px auto;
+  z-index: 20;
+  display: grid;
+  gap: 6px;
+  pointer-events: none;
 }
 
 .whiteboard-mode .stage-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  justify-content: flex-start;
-  padding: 8px clamp(10px, 2vw, 28px);
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  pointer-events: auto;
 }
 
 .whiteboard-mode #stageLessonTitle {
-  font-size: clamp(19px, 2vw, 25px);
+  padding-inline: 4px;
+  font-size: clamp(18px, 1.9vw, 26px);
 }
 
 .whiteboard-mode .stage-top-btns {
-  margin-left: auto;
+  gap: 6px;
 }
 
 .whiteboard-mode .inquiry-modes {
   padding: 0;
   border: 0;
   background: transparent;
-  flex: 0 1 auto;
+  gap: 6px;
 }
 
-.whiteboard-mode .lab-stage-col .stage-viewport {
-  flex: none;
-  min-height: 68vh;
-  height: calc(100vh - 220px);
+.whiteboard-mode .inquiry-modes .seg-btn {
+  border-radius: 999px;
+}
+
+.whiteboard-mode .inquiry-modes .seg-btn[aria-pressed="true"] {
+  background: var(--primary);
+  color: #fff;
+}
+
+.whiteboard-mode .inquiry-notice {
+  justify-self: center;
+  max-width: min(100%, 1120px);
+  padding: 6px 12px;
   border: 0;
-  border-radius: 0;
+  border-radius: 16px;
+  background: rgba(255, 243, 218, 0.94);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+}
+
+.whiteboard-mode .inquiry-notice:is(:hover, :focus) {
+  white-space: normal;
+}
+
+.whiteboard-mode .inquiry-notice strong {
+  display: inline;
+  margin-right: 0.6em;
+}
+
+.whiteboard-mode #whiteboardDock {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 15;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(94vw, 980px);
+}
+
+.whiteboard-mode #toggleDockBtn {
+  border-radius: 999px;
+  min-height: 42px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  color: var(--text);
+  font-size: 15px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
+}
+
+.whiteboard-mode #whiteboardControls {
+  width: 100%;
+  min-width: 0;
+  max-height: min(56vh, 375px);
+  max-height: min(56dvh, 375px);
+  overflow: auto;
+  scrollbar-width: none;
+  border-radius: 18px;
 }
 
 .whiteboard-mode :is(.control-deck, .inquiry-panel) {
-  padding: 12px clamp(12px, 2vw, 28px);
+  padding: 8px 12px;
+  border: 0;
   border-radius: 0;
-  gap: 12px;
+  background: transparent;
+  gap: 8px;
 }
 
-.whiteboard-mode :is(.deck-group, .inquiry-actions, .inquiry-suspects, .stage-top-btns) {
-  gap: 10px;
+.whiteboard-mode .control-deck {
+  justify-content: center;
 }
 
-.whiteboard-mode :is(.stage-topbar, .control-deck, .inquiry-panel) :is(button, select) {
-  min-height: 44px;
-  font-size: 16px;
-  padding: 8px 14px;
+.whiteboard-mode #inquiryPanel:has([data-inquiry-fault]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
 }
 
-.whiteboard-mode :is(.deck-label, .deck-val, .scene-range, .inquiry-notice, .inquiry-panel h3, .inquiry-solved dl) {
-  font-size: 16px;
+.whiteboard-mode .inquiry-suspects {
+  justify-content: center;
+}
+
+.whiteboard-mode .inquiry-suspects button {
+  flex: 0 1 auto;
+}
+
+.whiteboard-mode .inquiry-panel:not(.hidden) + .control-deck {
+  border-top: 1px solid var(--border);
+}
+
+.whiteboard-mode .inquiry-panel > h3,
+.whiteboard-mode .inquiry-actions:not(:has(button:not([data-inquiry-action="record"]))) {
+  display: none;
+}
+
+.whiteboard-mode :is(.stage-topbar, #whiteboardControls) :is(button, select) {
+  min-height: 42px;
+  font-size: 15px;
+  padding: 6px 10px;
+}
+
+.whiteboard-mode :is(.deck-label, .deck-val, .scene-range, .inquiry-solved dl) {
+  font-size: 15px;
 }
 
 .whiteboard-mode .deck-slider {
-  width: clamp(110px, 23vw, 220px);
-  height: 44px;
+  width: clamp(84px, 15vw, 148px);
+  height: 42px;
   margin-block: 0;
 }
 
 .whiteboard-mode #whiteboardHint:not(:empty) {
   display: block;
   margin: 0;
-  padding: 10px 14px;
+  padding: 7px 10px;
   border-radius: 8px;
   background: #fffbeb;
   color: #78350f;
-  font-size: 16px;
+  font-size: 15px;
+}
+
+.whiteboard-mode .stage-hud {
+  position: static;
+  justify-content: flex-start;
+}
+
+.whiteboard-mode .hud-box.hud-instruction,
+.whiteboard-mode .hud-box > :not(.hud-metric),
+.whiteboard-mode.dock-collapsed :is(.stage-hud, .inquiry-notice) {
+  display: none;
 }
 
 .whiteboard-mode .hud-box {
   padding: 6px 10px;
-  font-size: clamp(13px, 1.1vw, 15px);
+  border-radius: 999px;
 }
 
 .whiteboard-mode .hud-metric {
-  font-size: clamp(16px, 1.55vw, 22px);
+  font-size: clamp(16px, 1.6vw, 23px);
+}
+
+.whiteboard-mode.dock-collapsed .stage-topbar {
+  background: transparent;
+  backdrop-filter: none;
+  border-color: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.whiteboard-mode.dock-collapsed .stage-topbar button {
+  pointer-events: auto;
+}
+
+.whiteboard-mode.dock-collapsed #stageLessonTitle {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.page-feedback {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  z-index: 70;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #172554;
+  color: #fff;
+  font-size: 14px;
+  pointer-events: none;
 }
 
 /* ================= API 设置模态框 ================= */
@@ -1648,7 +1817,10 @@ button, input, select, textarea {
   .topbar { flex-wrap: wrap; }
   .topbar-actions { flex-wrap: wrap; }
   .wizard-nav { order: 3; width: 100%; justify-content: center; }
-  .whiteboard-mode .stage-topbar { position: static; }
+  .whiteboard-mode #whiteboardTop { inset: 8px 8px auto; }
+  .whiteboard-mode #whiteboardDock { bottom: 8px; }
+  .whiteboard-mode .stage-topbar button { min-height: 36px; padding: 5px 8px; font-size: 13px; }
+  .whiteboard-mode .stage-topbar { gap: 6px; padding: 5px 6px; }
 }
 
 @media (max-width: 1120px) {
