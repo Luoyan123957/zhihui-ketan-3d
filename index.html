@@ -25,12 +25,12 @@
   }
   </script>
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=glass-motion" />
+  <link rel="stylesheet" href="./style.css?v=template-gallery" />
 </head>
 <body>
-  <div id="appShell" class="app-shell">
-    <!-- 顶部向导与全局工具栏 -->
-    <header class="topbar">
+  <div id="appShell" class="app-shell gallery-home">
+    <aside id="appSidebar" class="app-sidebar" aria-label="工作台导航">
+      <div class="sidebar-brand">
       <div class="brand">
         <div class="brand-logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -41,10 +41,29 @@
         </div>
         <div class="brand-text">
           <h1>小科智教</h1>
-          <p>小学科学 3D 实验智能体</p>
+          <p>科学 3D 工作台</p>
         </div>
       </div>
+      <button type="button" id="sidebarToggleBtn" class="rail-toggle" aria-label="折叠侧栏" aria-expanded="true" aria-controls="sidebarNav">☰</button>
+      </div>
+      <button type="button" id="newAgentPrepBtn" class="sidebar-new" aria-label="新建 AI 备课" title="新建 AI 备课">
+        <span aria-hidden="true">＋</span><span class="rail-label">新建 AI 备课</span>
+      </button>
+      <nav id="sidebarNav" class="sidebar-nav" aria-label="实验与教材">
+        <button type="button" id="galleryNavBtn" data-home-view="gallery" class="rail-item" aria-current="page" aria-label="实验广场" title="实验广场"><span aria-hidden="true">🏠</span><span class="rail-label">实验广场</span></button>
+        <button type="button" id="catalogNavBtn" data-home-view="catalog" class="rail-item" aria-label="教材目录" title="教材目录"><span aria-hidden="true">📚</span><span class="rail-label">教材目录</span></button>
+        <button type="button" id="openSettingsBtn" class="rail-item" aria-label="API 与模式" title="API 与模式"><span aria-hidden="true">⚙️</span><span class="rail-label">API 与模式</span></button>
+      </nav>
+      <div class="sidebar-foot">
+        <button type="button" id="modeToggleBtn" class="rail-item mode-pill demo" aria-label="当前为演示模式，点击切换">
+          <span class="mode-dot" aria-hidden="true"></span><span id="modeToggleText" class="rail-label">演示模式</span>
+        </button>
+        <button type="button" id="exportMdBtn" class="rail-item" title="导出 A4 打印版教案 (.html)" aria-label="导出教案"><span aria-hidden="true">📥</span><span class="rail-label">导出教案</span></button>
+      </div>
+    </aside>
 
+    <div class="workbench">
+    <header class="topbar">
       <nav class="wizard-nav" aria-label="三步构建向导">
         <button type="button" class="step-pill active" data-step-btn="1">
           <span class="step-num">①</span>
@@ -62,59 +81,45 @@
         </button>
       </nav>
 
-      <div class="topbar-actions">
-        <button type="button" id="modeToggleBtn" class="tool-btn mode-pill demo" title="切换演示兜底模式或实时大模型模式">
-          <span class="mode-dot"></span>
-          <span id="modeToggleText">演示兜底模式</span>
-        </button>
-        <button type="button" id="openSettingsBtn" class="tool-btn">⚙️ API 设置</button>
+      <div class="topbar-actions" id="workspaceTools">
         <button type="button" id="whiteboardBtn" class="tool-btn" aria-pressed="false">🖥️ 切换课中白板</button>
-        <button type="button" id="exportMdBtn" class="tool-btn primary-outline" title="导出 A4 打印版教案 (.html)">📥 导出教案</button>
       </div>
     </header>
 
     <!-- 主体视图区 -->
     <main class="main-stage">
-      <!-- ================= 步骤一：Agent-First 备课工作台与级联选课 ================= -->
       <section id="stepView1" class="step-view active">
-        <!-- Layer 1: 一句话智能体备课 Hero -->
-        <section id="agentHero" class="agent-hero card">
-          <span class="hero-eyebrow">✨ AI 智能备课工作台</span>
-          <h2>一句话，生成可上课的 <span class="hero-title-accent">3D 实验与错因剧本</span></h2>
-          <div class="agent-input-bar">
-            <input id="agentGoalInput" type="text" placeholder="例如：给五年级备一节《摆的快慢》，重点突破“半摆当一摆”计数错误，生成 4 幕课堂白板剧本" aria-label="输入备课需求" />
-            <button type="button" id="runAgentPrepBtn" class="btn primary">✨ 智能体一键备课<span class="button-sheen" aria-hidden="true"></span></button>
+        <section id="templateGallery" class="template-gallery" aria-labelledby="galleryHeading">
+          <h2 id="galleryHeading">实验广场</h2>
+          <div id="templateFilters" class="template-filters" role="group" aria-label="筛选实验模板">
+            <button type="button" data-template-filter="all" aria-pressed="true">全部模板</button>
+            <button type="button" data-template-filter="flagship" aria-pressed="false">🔥 双向错因旗舰</button>
+            <button type="button" data-template-filter="forces" aria-pressed="false">⚡ 电学与力学</button>
+            <button type="button" data-template-filter="light" aria-pressed="false">🔦 光学</button>
+            <button type="button" data-template-filter="space" aria-pressed="false">🌍 地球与宇宙</button>
           </div>
-          <div class="agent-demo-chips" role="group" aria-label="示范备课场景">
-            <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">⏱️ 五上《摆的快慢》· 突破“半摆当一摆”计数误区</button>
-            <button type="button" class="agent-demo-chip" data-agent-demo="circuit">💡 四下《简易电路》· 演练电池反接与短路警报</button>
-            <button type="button" class="agent-demo-chip" data-agent-demo="optics">🔦 五上《光的反射》· 镜面偏斜特写纠偏</button>
-            <button type="button" class="agent-demo-chip" data-agent-demo="mechanics">⚖️ 六上《斜面》· 排查测力计未归零与拉动不匀速</button>
+          <div class="template-gallery-scroll" role="region" aria-label="实验模板" tabindex="0">
+            <div id="templateGrid" class="template-grid"></div>
           </div>
-          <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
+          <div id="agentFloatingBar" class="agent-floating">
+            <div class="agent-demo-chips" role="group" aria-label="示范备课场景">
+              <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">试试：摆的快慢 · 半摆当一摆 ↗</button>
+              <div class="agent-extra-chips">
+                <button type="button" class="agent-demo-chip" data-agent-demo="circuit">简易电路 · 电池反接</button>
+                <button type="button" class="agent-demo-chip" data-agent-demo="optics">光的反射 · 镜面偏斜</button>
+                <button type="button" class="agent-demo-chip" data-agent-demo="mechanics">斜面 · 测力计归零</button>
+              </div>
+            </div>
+            <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
+            <div class="agent-input-bar">
+              <label for="agentGoalInput" class="agent-composer-label">✨ AI 备课</label>
+              <input id="agentGoalInput" type="text" placeholder="一句话生成 3D 实验与错因剧本，如：备一节五上《摆的快慢》，重点突破半摆当一摆…" aria-label="输入备课需求" />
+              <button type="button" id="runAgentPrepBtn" class="btn primary" aria-label="发送备课需求" title="发送备课需求">↑</button>
+            </div>
+          </div>
         </section>
 
-        <!-- Layer 2: 核心能力一览 -->
-        <section class="core-features-strip" aria-label="核心能力一览">
-          <article class="feature-card">
-            <span class="bento-spotlight" aria-hidden="true"></span>
-            <h3>🔍 双向错因探究</h3>
-            <p>正向模拟做错，逆向特写破案</p>
-          </article>
-          <article class="feature-card">
-            <span class="bento-spotlight" aria-hidden="true"></span>
-            <h3>🎬 智能体课堂剧本</h3>
-            <p>一键编排教案与 4 幕 3D 演练</p>
-          </article>
-          <article class="feature-card">
-            <span class="bento-spotlight" aria-hidden="true"></span>
-            <h3>📊 白板与 PPT 直出</h3>
-            <p>16:9 纯净白板，导出单页互动 PPT</p>
-          </article>
-        </section>
-
-        <!-- Layer 3: 按教材年级浏览选课 -->
-        <div class="step1-layout" aria-busy="true">
+        <div id="textbookCatalog" class="step1-layout hidden">
           <div class="cascade-panel card">
             <div class="panel-head">
               <h2>按教材年级浏览选课</h2>
@@ -409,6 +414,7 @@
         </div>
       </section>
     </main>
+    </div>
   </div>
 
   <p id="pageFeedback" class="page-feedback hidden" role="status"></p>
@@ -504,6 +510,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=glass-motion"></script>
+  <script type="module" src="./app.js?v=template-gallery"></script>
 </body>
 </html>

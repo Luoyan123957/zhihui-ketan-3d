@@ -21,6 +21,7 @@ import {
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS } from './data/agent_planner.js';
+import { FEATURED_TEMPLATES } from './data/template_covers.js';
 
 const SCENE_LOADERS = {
   pendulum: () => import('./scenes/pendulum.js'),
@@ -116,7 +117,6 @@ const els = {
   whiteboardBtn: document.getElementById('whiteboardBtn'),
   exportMdBtn: document.getElementById('exportMdBtn'),
   // Agent Hero
-  agentHero: document.getElementById('agentHero'),
   agentGoalInput: document.getElementById('agentGoalInput'),
   runAgentPrepBtn: document.getElementById('runAgentPrepBtn'),
   agentRunPanel: document.getElementById('agentRunPanel'),
@@ -254,8 +254,51 @@ function getSelectedDirection() {
   return appState.directions.find((d) => d.id === appState.selectedDirectionId) || appState.directions[0] || null;
 }
 
+const templateGrid = document.getElementById('templateGrid');
+
+function renderTemplateGallery() {
+  if (templateGrid.childElementCount) return;
+  templateGrid.innerHTML = FEATURED_TEMPLATES.map((template, index) => {
+    const { lesson, volume } = getLessonLocationById(template.id);
+    const title = escapeHtml(lesson.title);
+    const { id, category, flagship, badge, detail } = template;
+    const acts = getDefaultPlaybookForLesson(lesson).acts.length;
+    return `<article class="template-card" data-template-id="${id}" data-category="${category}" data-flagship="${Boolean(flagship)}">
+      <div class="template-cover">
+        <img src="./assets/covers/${id}.webp" alt="" width="1280" height="720" ${index > 2 ? 'loading="lazy"' : ''} decoding="async">
+        <button type="button" class="cover-open" data-template-action="prep" aria-label="备课 · ${title}"></button>
+        <span class="cover-badge">${badge}</span>
+        <span class="cover-acts">${acts} 幕剧本</span>
+        <button type="button" class="cover-switch" data-template-action="directions" aria-label="换模板 · ${title}">换模板 ↗</button>
+        <div class="cover-actions">
+          <button type="button" data-template-action="prep">📝 课前备课</button>
+          <button type="button" data-template-action="board">🖥️ 直进白板</button>
+        </div>
+      </div>
+      <h3>${title}</h3>
+      <p>${escapeHtml(volume.label)} · ${detail}</p>
+    </article>`;
+  }).join('');
+}
+
+function openHomeView(view) {
+  const isGallery = view === 'gallery';
+  els.appShell.classList.toggle('gallery-home', isGallery);
+  document.getElementById('templateGallery').classList.toggle('hidden', !isGallery);
+  document.getElementById('textbookCatalog').classList.toggle('hidden', isGallery);
+  document.querySelectorAll('[data-home-view]').forEach((button) => {
+    if (button.dataset.homeView === view) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  goToStep(1);
+  window.scrollTo(0, 0);
+}
+
 function goToStep(stepNum) {
-  if (stepNum === 1) clearAgentRun();
+  if (stepNum === 1) {
+    clearAgentRun();
+    if (els.appShell.classList.contains('gallery-home')) renderTemplateGallery();
+  }
   if (stepNum !== 3 && els.appShell.classList.contains('whiteboard-mode')) setWhiteboardMode(false);
   if (stepNum !== 1) {
     const ctx = getCurrentContext();
@@ -285,7 +328,10 @@ function goToStep(stepNum) {
 function updateModeUI() {
   els.modeToggleBtn.classList.toggle('live', appState.liveMode);
   els.modeToggleBtn.classList.toggle('demo', !appState.liveMode);
-  els.modeToggleText.textContent = appState.liveMode ? '实时 AI 模式' : '演示兜底模式';
+  const label = appState.liveMode ? '实时 AI 模式' : '演示模式';
+  els.modeToggleText.textContent = label;
+  els.modeToggleBtn.setAttribute('aria-label', `当前为${label}，点击切换`);
+  els.modeToggleBtn.title = `当前为${label}，点击切换`;
   els.copilotModeBadge.textContent = appState.liveMode ? '实时大模型联动' : '本地演示引擎联动';
 }
 
@@ -693,18 +739,18 @@ async function runAgentPrepFlow(rawGoal) {
     }).catch((error) => ({ error }));
 
     renderAgentRunSteps(['running', 'pending', 'pending', 'pending']);
-    await delayMs(300);
+    await delayMs(260);
     if (run !== appState.agentRun) return;
     renderAgentRunSteps(['done', 'running', 'pending', 'pending'], resolvedPlan?.toolSteps);
-    await delayMs(300);
+    await delayMs(260);
     if (run !== appState.agentRun) return;
     renderAgentRunSteps(['done', 'done', 'running', 'pending'], resolvedPlan?.toolSteps);
 
-    const [plan] = await Promise.all([planPromise, delayMs(300)]);
+    const [plan] = await Promise.all([planPromise, delayMs(260)]);
     if (run !== appState.agentRun) return;
     if (plan.error) throw plan.error;
     renderAgentRunSteps(['done', 'done', 'done', 'running'], plan.toolSteps);
-    await delayMs(300);
+    await delayMs(260);
     if (run !== appState.agentRun) return;
     renderAgentRunSteps(['done', 'done', 'done', 'done'], plan.toolSteps);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await delayMs(150);
@@ -2778,7 +2824,7 @@ function setWhiteboardMode(active, focus = true) {
     window.scrollTo(0, 0);
   } else {
     els.appShell.classList.remove('embed-mode');
-    els.exportMdBtn.before(els.whiteboardBtn);
+    document.getElementById('workspaceTools').append(els.whiteboardBtn);
     inquiryUi.viewport.before(stageTopbar, inquiryUi.modes, inquiryUi.notice);
     els.sandboxStatusOverlay.before(els.stageHud);
     els.whiteboardTop.before(els.controlDeck, inquiryUi.panel);
@@ -3282,7 +3328,7 @@ function setupInterfaceMotion() {
   let frame = 0;
   document.querySelector('.main-stage').addEventListener('pointermove', (event) => {
     if (!finePointer.matches || event.pointerType !== 'mouse') return;
-    const card = event.target.closest('.feature-card, .dir-card');
+    const card = event.target.closest('.dir-card');
     if (!card) return;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
@@ -3292,19 +3338,68 @@ function setupInterfaceMotion() {
     });
   }, { passive: true });
 
-  const picker = document.querySelector('.step1-layout');
-  picker.removeAttribute('aria-busy');
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      !('IntersectionObserver' in window) || picker.getBoundingClientRect().top < innerHeight) return;
-  const observer = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    observer.disconnect();
-    picker.classList.add('reveal-on-entry');
-  }, { rootMargin: '0px 0px 80px' });
-  picker.addEventListener('animationend', (event) => {
-    if (event.target === picker) picker.classList.remove('reveal-on-entry');
+}
+
+function bindWorkbench() {
+  const sidebar = document.getElementById('appSidebar');
+  const sidebarToggle = document.getElementById('sidebarToggleBtn');
+  const narrow = matchMedia('(max-width: 760px)');
+  const syncRailToggle = () => {
+    const expanded = narrow.matches ? sidebar.classList.contains('rail-open') : !els.appShell.classList.contains('rail-collapsed');
+    sidebarToggle.setAttribute('aria-expanded', String(expanded));
+    sidebarToggle.setAttribute('aria-label', expanded ? '折叠侧栏' : '展开侧栏');
+  };
+  sidebarToggle.addEventListener('click', () => {
+    if (narrow.matches) sidebar.classList.toggle('rail-open');
+    else els.appShell.classList.toggle('rail-collapsed');
+    syncRailToggle();
   });
-  observer.observe(picker);
+  narrow.addEventListener('change', syncRailToggle);
+  syncRailToggle();
+  sidebar.addEventListener('click', (event) => {
+    const nav = event.target.closest('[data-home-view]');
+    const start = event.target.closest('#newAgentPrepBtn');
+    if (!nav && !start) return;
+    openHomeView(nav?.dataset.homeView || 'gallery');
+    sidebar.classList.remove('rail-open');
+    syncRailToggle();
+    if (start) els.agentGoalInput.focus({ preventScroll: true });
+  });
+
+  const filters = document.getElementById('templateFilters');
+  filters.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-template-filter]');
+    if (!button) return;
+    const filter = button.dataset.templateFilter;
+    filters.querySelectorAll('button').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
+    for (const card of templateGrid.children) {
+      const show = filter === 'all' || filter === card.dataset.category ||
+        (filter === 'flagship' && card.dataset.flagship === 'true');
+      card.classList.toggle('hidden', !show);
+    }
+    templateGrid.parentElement.scrollTop = 0;
+  });
+
+  templateGrid.addEventListener('click', (event) => {
+    const card = event.target.closest('[data-template-id]');
+    if (!card) return;
+    const { volume, unit, lesson } = getLessonLocationById(card.dataset.templateId);
+    const action = event.target.closest('[data-template-action]')?.dataset.templateAction;
+    clearAgentRun();
+    Object.assign(appState, {
+      volumeId: volume.id, unitId: unit.id, lessonId: lesson.id, customLessonEntry: null,
+      conceptFilter: 'all', directionLesson: null
+    });
+    els.conceptFilterSelect.value = 'all';
+    els.directionCustomReq.value = '';
+    renderUnitsAndLessons();
+    window.scrollTo(0, 0);
+    const entering = action === 'board' ? setWhiteboardMode(true) : goToStep(action === 'directions' ? 2 : 3);
+    Promise.resolve(entering).catch(() => {
+      goToStep(1);
+      showPageFeedback('3D 实验加载失败，请刷新或使用支持 WebGL 的浏览器。');
+    });
+  });
 }
 
 function init() {
@@ -3317,14 +3412,17 @@ function init() {
   renderUnitsAndLessons();
   updateModeUI();
   bindEvents();
+  bindWorkbench();
   setupInterfaceMotion();
   fetchConfigStatus();
   fetchVerifiedTemplatesManifest();
   addAgentTrace('系统启动', '小科智教 就绪，已加载 2022 新课标 1–6 年级知识库', 'ok');
   if (params.has('lesson') && !selection) {
+    renderTemplateGallery();
     showPageFeedback('未找到该课例，请重新选课。');
   } else if (params.get('mode') === 'whiteboard') {
     if (!canOpenWhiteboard(getCurrentContext().lesson)) {
+      openHomeView('catalog');
       showPageFeedback(sandboxWhiteboardTip);
       return;
     }
@@ -3335,7 +3433,8 @@ function init() {
       goToStep(1);
       showPageFeedback('3D 实验加载失败，请刷新或使用支持 WebGL 的浏览器。');
     });
-  }
+  } else if (selection) openHomeView('catalog');
+  else renderTemplateGallery();
 }
 
 init();
