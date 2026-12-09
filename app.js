@@ -2215,13 +2215,17 @@ function canOpenWhiteboard(lesson) {
     && (appState.step === 3 || appState.labDirection === getSelectedDirection()))));
 }
 
+function getPptLessonLocation(lesson) {
+  return lesson && lesson.presetEngine !== 'ai_sandbox' ? getLessonLocationById(lesson.id) : null;
+}
+
 function syncWhiteboardEntries() {
   const lesson = getCurrentContext().lesson;
   const active = els.appShell.classList.contains('whiteboard-mode');
   const shareLesson = !els.generateDirectionsBtn.disabled && lesson.presetEngine !== 'ai_sandbox';
   els.directWhiteboardBtn.classList.toggle('hidden', !shareLesson);
-  els.lessonEmbedBtn.classList.toggle('hidden', !shareLesson);
-  els.stageEmbedBtn.classList.toggle('hidden', !appState.labLesson || appState.labLesson.presetEngine === 'ai_sandbox');
+  els.lessonEmbedBtn.classList.toggle('hidden', !shareLesson || !getPptLessonLocation(lesson));
+  els.stageEmbedBtn.classList.toggle('hidden', !getPptLessonLocation(appState.labLesson));
   els.whiteboardBtn.disabled = !active && !canOpenWhiteboard(appState.step === 3 ? appState.labLesson : lesson);
   els.stageWhiteboardBtn.disabled = !canOpenWhiteboard(appState.labLesson);
   els.whiteboardBtn.title = els.whiteboardBtn.disabled ? sandboxWhiteboardTip : '';
@@ -2250,7 +2254,7 @@ function setWhiteboardMode(active, focus = true) {
   els.whiteboardBtn.textContent = active ? '📝 返回课前备课' : '🖥️ 切换课中白板';
   els.whiteboardBtn.setAttribute('aria-pressed', String(active));
   els.resetCameraBtn.textContent = active ? '🎯 重置' : '🎯 重置视角';
-  els.stageEmbedBtn.querySelector('.copy-label').textContent = active ? '📋 嵌进 PPT' : '📋 复制 PPT 嵌入链接';
+  els.stageEmbedBtn.textContent = active ? '📊 插入 PPT' : '📊 插入到 PPT';
   inquiryModeButtons.forEach((button, index) => {
     button.textContent = active ? button.dataset.whiteboardLabel : prepModeLabels[index];
   });
@@ -2286,32 +2290,180 @@ function toggleWhiteboardMode() {
   setWhiteboardMode(!els.appShell.classList.contains('whiteboard-mode'));
 }
 
-async function copyEmbedLink(lesson, inquiryMode) {
+function getEmbedUrl(lesson, inquiryMode) {
   const url = new URL(location.pathname, location.origin);
   url.search = new URLSearchParams({ lesson: lesson.id, mode: 'whiteboard', embed: '1' });
-  if (inquiryMode === 'trial' || inquiryMode === 'mystery') url.searchParams.set('inquiry', inquiryMode);
+  if (inquiryMode) url.searchParams.set('inquiry', inquiryMode);
+  return url.href;
+}
+
+async function copyEmbedLink(field) {
+  const url = field.value;
   try {
-    await navigator.clipboard.writeText(url.href);
+    await navigator.clipboard.writeText(url);
     return true;
   } catch {
     const previousFocus = document.activeElement;
-    const field = document.createElement('textarea');
-    field.value = url.href;
-    field.readOnly = true;
-    field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
-    document.body.append(field);
+    field.focus({ preventScroll: true });
     field.select();
     try {
       if (document.execCommand('copy')) return true;
     } catch {
       // Some web views block both clipboard APIs.
     } finally {
-      field.remove();
       previousFocus?.focus({ preventScroll: true });
     }
-    window.prompt('请手动复制 PPT 嵌入链接', url.href);
+    window.prompt('请手动复制 PPT 嵌入链接', url);
     return false;
   }
+}
+
+function drawLessonCover({ title, meta, modeLabel }) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280;
+  canvas.height = 720;
+  const ctx = canvas.getContext('2d');
+  const wash = ctx.createLinearGradient(0, 0, 1280, 720);
+  wash.addColorStop(0, '#f5fbff');
+  wash.addColorStop(1, '#dcecff');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, 1280, 720);
+  ctx.fillStyle = '#195cba';
+  ctx.fillRect(88, 194, 64, 7);
+  ctx.font = '700 32px "Microsoft YaHei", sans-serif';
+  ctx.fillText('智绘科探 3D', 88, 257);
+  ctx.font = '700 64px "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = '#142844';
+  ctx.fillText(title, 84, 365, 755);
+  ctx.font = '30px "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = '#435d78';
+  ctx.fillText(meta, 88, 434, 755);
+  ctx.fillStyle = '#195cba';
+  ctx.fillText(`3D 互动实验  /  ${modeLabel}`, 88, 520, 755);
+
+  const faces = [
+    ['#62bbeb', [1035, 182], [1190, 264], [1035, 346], [880, 264]],
+    ['#3483d5', [880, 264], [1035, 346], [1035, 524], [880, 442]],
+    ['#1858bb', [1035, 346], [1190, 264], [1190, 442], [1035, 524]]
+  ];
+  for (const [color, first, ...points] of faces) {
+    ctx.beginPath();
+    ctx.moveTo(...first);
+    for (const point of points) ctx.lineTo(...point);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  return canvas.toDataURL('image/png');
+}
+
+function captureSolarSnapshot() {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const timeout = setTimeout(() => {
+      port1.close();
+      resolve('');
+    }, 800);
+    port1.onmessage = ({ data }) => {
+      clearTimeout(timeout);
+      port1.close();
+      resolve(typeof data === 'string' && data.length > 100 && data.startsWith('data:image/png;base64,') ? data : '');
+    };
+    els.sandboxFrame.contentWindow.postMessage({ type: 'SOLAR_SNAPSHOT' }, '*', [port2]);
+  });
+}
+
+function bindPptExport() {
+  const modal = document.getElementById('pptExportModal');
+  const modes = modal.querySelector('#pptInquiryModes');
+  const urlField = modal.querySelector('#pptEmbedUrl');
+  const copyButton = modal.querySelector('#copyPptEmbedBtn');
+  const downloadButton = modal.querySelector('#downloadPptxBtn');
+  const status = modal.querySelector('#pptExportStatus');
+  const guides = modal.querySelectorAll('[data-ppt-guide]');
+  let context;
+  let copyTimeout;
+  const resetCopy = () => {
+    clearTimeout(copyTimeout);
+    copyButton.textContent = '📋 一键复制';
+  };
+  const updateLink = () => {
+    resetCopy();
+    urlField.value = getEmbedUrl(context.lesson, modes.classList.contains('hidden') ? null : modes.querySelector(':checked').value);
+  };
+
+  for (const button of [els.lessonEmbedBtn, els.stageEmbedBtn]) {
+    button.addEventListener('click', () => {
+      const isStage = button === els.stageEmbedBtn;
+      const lesson = isStage ? appState.labLesson : getCurrentContext().lesson;
+      const location = getPptLessonLocation(lesson);
+      if (!location || els.appShell.classList.contains('embed-mode')) return;
+      const { volume, unit } = location;
+      context = { lesson, isStage, meta: `${volume.label} · ${unit.title}` };
+      const preset = getFallbackDirections(lesson, getCoreConceptById(lesson.coreConceptId))[0].initialPreset;
+      const supported = supportsFaultInquiry(lesson.presetEngine, preset?.mode);
+      const currentMode = supported && isStage && appState.inquiry?.available ? appState.inquiry.mode : 'standard';
+      modes.classList.toggle('hidden', !supported);
+      modes.querySelector(`[value="${currentMode}"]`).checked = true;
+      modal.querySelector('#pptExportLesson').textContent = lesson.title;
+      status.classList.add('hidden');
+      updateLink();
+      modal.showModal();
+    });
+  }
+  modal.addEventListener('click', (event) => {
+    if (event.target !== modal) return;
+    const rect = modal.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
+  });
+  modes.addEventListener('change', updateLink);
+  for (const guide of guides) {
+    guide.addEventListener('click', () => {
+      for (const button of guides) {
+        button.setAttribute('aria-pressed', String(button === guide));
+        modal.querySelector(`#pptGuide-${button.dataset.pptGuide}`).classList.toggle('hidden', button !== guide);
+      }
+    });
+  }
+  copyButton.addEventListener('click', async () => {
+    const url = urlField.value;
+    if (await copyEmbedLink(urlField) && modal.open && urlField.value === url) {
+      resetCopy();
+      copyButton.textContent = '✅ 已复制';
+      copyTimeout = setTimeout(resetCopy, 2500);
+    }
+  });
+  downloadButton.addEventListener('click', async () => {
+    const { lesson, isStage, meta } = context;
+    const title = lesson.title;
+    const modeLabel = modes.querySelector(':checked').nextElementSibling.textContent.split(' ').slice(1).join(' ');
+    const embedUrl = urlField.value;
+    downloadButton.disabled = true;
+    status.classList.add('hidden');
+    try {
+      let imageDataUrl = '';
+      if (isStage && appState.labLesson === lesson) {
+        const canvas = els.threeContainer.querySelector('canvas');
+        if (canvas?.width && canvas.height) imageDataUrl = canvas.toDataURL('image/png');
+        else if (appState.activeEngine === 'solar_sandbox') imageDataUrl = await captureSolarSnapshot();
+      }
+      if (!imageDataUrl) imageDataUrl = drawLessonCover({ title, meta, modeLabel });
+      const { buildLessonPptxBlob } = await import('./data/export_pptx.js');
+      const url = URL.createObjectURL(buildLessonPptxBlob({ title, meta, modeLabel, embedUrl, imageDataUrl }));
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = `智绘科探3D_${title.replace(/[<>:"/\\|?*]/g, '_')}_互动实验页.pptx`;
+      modal.append(download);
+      download.click();
+      download.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      status.textContent = '课件生成失败，请重试。';
+      status.classList.remove('hidden');
+    } finally {
+      downloadButton.disabled = false;
+    }
+  });
 }
 
 async function toggleWhiteboardFullscreen() {
@@ -2353,19 +2505,7 @@ function bindEvents() {
     window.dispatchEvent(new Event('resize'));
   });
   els.toggleDockBtn.addEventListener('click', () => setDockExpanded(els.toggleDockBtn.getAttribute('aria-expanded') !== 'true'));
-  for (const button of document.querySelectorAll('[data-embed-copy]')) {
-    let restore;
-    button.addEventListener('click', async () => {
-      const isStage = button === els.stageEmbedBtn;
-      const lesson = isStage ? appState.labLesson : getCurrentContext().lesson;
-      if (!lesson || lesson.presetEngine === 'ai_sandbox') return;
-      if (await copyEmbedLink(lesson, isStage ? appState.inquiry?.mode : null)) {
-        clearTimeout(restore);
-        button.classList.add('copied');
-        restore = setTimeout(() => button.classList.remove('copied'), 2500);
-      }
-    });
-  }
+  bindPptExport();
 
   els.exportMdBtn.addEventListener('click', downloadLessonMarkdown);
 
@@ -2610,6 +2750,7 @@ async function testApiConnection() {
 
 function init() {
   const params = new URLSearchParams(location.search);
+  els.appShell.classList.toggle('embed-mode', params.get('embed') === '1');
   const selection = params.has('lesson') ? getLessonLocationById(params.get('lesson')) : null;
   if (selection) Object.assign(appState, { volumeId: selection.volume.id, unitId: selection.unit.id, lessonId: selection.lesson.id });
   initStep1Selectors();
@@ -2627,7 +2768,6 @@ function init() {
       showPageFeedback(sandboxWhiteboardTip);
       return;
     }
-    els.appShell.classList.toggle('embed-mode', params.get('embed') === '1');
     const mode = params.get('inquiry');
     Promise.resolve(setWhiteboardMode(true, false)).then(() => {
       if (els.appShell.classList.contains('whiteboard-mode') && ['trial', 'mystery'].includes(mode)) changeInquiryMode(mode);

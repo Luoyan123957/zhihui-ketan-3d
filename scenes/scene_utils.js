@@ -55,7 +55,7 @@ export function createRendererAndControls(container, options = {}) {
   const camera = new THREE.PerspectiveCamera(fov, width / height, 0.08, 180);
   camera.position.set(...cameraPos);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = true;

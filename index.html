@@ -157,9 +157,7 @@
 
             <button type="button" id="generateDirectionsBtn" class="btn primary large full-width">📝 开始课前备课</button>
             <button type="button" id="directWhiteboardBtn" class="btn secondary large full-width hidden">🖥️ 直接进课中白板</button>
-            <button type="button" id="lessonEmbedBtn" class="btn secondary full-width hidden" data-embed-copy>
-              <span class="copy-label">📋 复制 PPT 嵌入链接</span><span class="copy-success">✅ 已复制（可粘贴到 PPT / 希沃网页组件）</span>
-            </button>
+            <button type="button" id="lessonEmbedBtn" class="btn secondary full-width hidden" aria-haspopup="dialog">📊 插入到 PPT</button>
           </aside>
         </div>
       </section>
@@ -207,9 +205,7 @@
                 <button type="button" id="resetCameraBtn" class="btn small secondary" aria-label="重置视角">🎯 重置视角</button>
                 <button type="button" id="backToStep2Btn" class="btn small secondary">🧭 换方向</button>
                 <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
-                <button type="button" id="stageEmbedBtn" class="btn small secondary hidden" data-embed-copy aria-label="复制 PPT 嵌入链接">
-                  <span class="copy-label">📋 复制 PPT 嵌入链接</span><span class="copy-success">✅ 已复制（可粘贴到 PPT / 希沃网页组件）</span>
-                </button>
+                <button type="button" id="stageEmbedBtn" class="btn small secondary hidden" aria-haspopup="dialog">📊 插入到 PPT</button>
                 <button type="button" id="stageWhiteboardBtn" class="btn small primary">🖥️ 切到课中白板</button>
               </div>
             </div>
@@ -376,6 +372,47 @@
       </div>
     </div>
   </div>
+
+  <dialog id="pptExportModal" class="modal-card ppt-export-modal" aria-labelledby="pptExportTitle">
+    <div class="modal-head">
+      <div>
+        <h3 id="pptExportTitle">📊 插入到 PPT / 希沃白板</h3>
+        <p id="pptExportLesson"></p>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="icon-close" aria-label="关闭">✕</button>
+      </form>
+    </div>
+    <div class="modal-body">
+      <fieldset id="pptInquiryModes" class="ppt-options">
+        <legend>打开时的探究模式</legend>
+        <label><input type="radio" name="pptInquiry" value="standard" checked><span>✅ 动手做</span></label>
+        <label><input type="radio" name="pptInquiry" value="trial"><span>⚠️ 模拟做错</span></label>
+        <label><input type="radio" name="pptInquiry" value="mystery"><span>🔍 大家来找错</span></label>
+      </fieldset>
+      <section class="ppt-option">
+        <h4>方式一：一键生成 16:9 互动课件页（推荐）</h4>
+        <p>下载单页 .pptx 后直接复制粘贴进你的课件，放映时点 3D 画面即开满屏互动白板。</p>
+        <button type="button" id="downloadPptxBtn" class="btn primary">📥 一键下载互动 PPT 页 (.pptx)</button>
+        <p id="pptExportStatus" role="status" class="hidden"></p>
+      </section>
+      <section class="ppt-option">
+        <h4>方式二：页内直接嵌入（希沃白板 / Web Viewer）</h4>
+        <div class="ppt-link-row">
+          <input id="pptEmbedUrl" type="url" readonly aria-label="白板嵌入链接">
+          <button type="button" id="copyPptEmbedBtn" class="btn secondary" aria-live="polite">📋 一键复制</button>
+        </div>
+        <div class="ppt-guides" role="group" aria-label="使用的软件">
+          <button type="button" class="seg-btn" data-ppt-guide="seewo" aria-pressed="true">希沃白板 5</button>
+          <button type="button" class="seg-btn" data-ppt-guide="powerpoint" aria-pressed="false">PowerPoint</button>
+          <button type="button" class="seg-btn" data-ppt-guide="wps" aria-pressed="false">WPS 演示</button>
+        </div>
+        <p id="pptGuide-seewo">有网页组件时，点「媒体 → 网页」，粘贴链接后拖满画面。也可给图片添加网页超链接。</p>
+        <p id="pptGuide-powerpoint" class="hidden">在「插入 → 加载项 → 获取加载项」搜索 Web Viewer 2.0，粘贴 HTTPS 链接。免装插件可用上方 .pptx。</p>
+        <p id="pptGuide-wps" class="hidden">点「插入 → 网页」或使用特色应用里的网页组件，粘贴链接。若没有该组件，放映时点击上方课件页的图片即可打开。</p>
+      </section>
+    </div>
+  </dialog>
 
   <script type="module" src="./app.js"></script>
 </body>

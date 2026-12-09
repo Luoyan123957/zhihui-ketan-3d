@@ -363,8 +363,19 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       if (cmd.record) recordCurrent();
     }
     window.addEventListener('message', (event) => {
-      if (event.source === window.parent && event.data?.type === 'SANDBOX_CONTROL') {
+      if (event.source !== window.parent) return;
+      if (event.data?.type === 'SANDBOX_CONTROL') {
         applyControl(event.data.command || {});
+      } else if (event.data?.type === 'SOLAR_SNAPSHOT' && event.ports[0]) {
+        const port = event.ports[0];
+        try {
+          renderer.render(scene, camera);
+          port.postMessage(renderer.domElement.toDataURL('image/png'));
+        } catch {
+          port.postMessage('');
+        } finally {
+          port.close();
+        }
       }
     });
 

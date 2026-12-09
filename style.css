@@ -1353,9 +1353,8 @@ button, input, select, textarea {
 
 /* ================= 课中白板 ================= */
 .app-shell:not(.whiteboard-mode) .board-only,
-[data-embed-copy]:not(.copied) .copy-success,
-[data-embed-copy].copied .copy-label,
-.whiteboard-mode.embed-mode :is(#whiteboardBtn, #stageEmbedBtn),
+.embed-mode :is(#lessonEmbedBtn, #stageEmbedBtn),
+.whiteboard-mode.embed-mode #whiteboardBtn,
 .whiteboard-mode :is(.topbar, .lab-copilot-col, #stageEngineTag, #stageDirectionTitle, #backToStep2Btn,
   #stageWhiteboardBtn, #trialRecordStatus, [data-inquiry-action="record"], .prep-hud,
   #pendRecordBtn, #circuitRecordBtn, #earthRecordBtn, #newSceneRecord) {
@@ -1669,6 +1668,80 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.ppt-export-modal {
+  width: min(640px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow-y: auto;
+}
+
+.ppt-export-modal::backdrop {
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+}
+
+.ppt-export-modal .modal-head h3 { font-size: 19px; }
+.ppt-export-modal p { margin: 0; color: var(--text-muted); line-height: 1.55; }
+.ppt-export-modal .modal-head p { margin-top: 4px; }
+.ppt-export-modal .icon-close { min-width: 42px; min-height: 42px; }
+
+.ppt-options {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ppt-options legend { padding: 0 0 6px; font-weight: 700; }
+.ppt-options label { position: relative; cursor: pointer; }
+.ppt-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ppt-options span, .ppt-guides .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+}
+
+.ppt-options input:checked + span,
+.ppt-guides [aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.ppt-options input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.ppt-option {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f4f8fc;
+}
+
+.ppt-option h4 { margin: 0; font-size: 16px; }
+.ppt-option > .btn { justify-self: start; }
+.ppt-option .btn { min-height: 42px; }
+.ppt-link-row, .ppt-guides { display: flex; gap: 6px; }
+.ppt-guides { flex-wrap: wrap; }
+.ppt-link-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
 }
 
 .env-notice {
