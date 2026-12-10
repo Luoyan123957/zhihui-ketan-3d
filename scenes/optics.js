@@ -13,8 +13,8 @@ export function createScene(container, callbacks = {}) {
     cameraPos: callbacks.mysteryLayout ? [2.75, 6.3, 7.95] : [-3.1, 5.7, 8.8], targetPos: [0, 0.36, 0],
     initialView: callbacks.initialView, lighting: 'darklab', maxDistance: 16
   });
-  const { scene, camera, renderer, start, captureSnapshot, getCameraView } = rig;
-  const state = { engine: 'optics', mode: 'straight', faultType: 'none', offset: 0, mirrorAngle: 25, laserAngle: 0, secondMirrorAngle: 45, sunAltitude: 50, sunAzimuth: 35 };
+  const { scene, camera, renderer, lights, start, captureSnapshot, getCameraView } = rig;
+  const state = { engine: 'optics', mode: 'straight', faultType: 'none', offset: 0, mirrorAngle: 25, laserAngle: 0, secondMirrorAngle: 45, sunAltitude: 50, sunAzimuth: 135 };
   const laserPivot = new THREE.Vector3(-3, height, 0);
   const vector = (x, y, z) => new THREE.Vector3(x, y, z);
   const metal = new THREE.MeshStandardMaterial({ color: 0x7a91a9, metalness: 0.68, roughness: 0.24 });
@@ -32,7 +32,7 @@ export function createScene(container, callbacks = {}) {
     return item;
   }
 
-  createLabTable(scene, { width: 8, height: 0.26, depth: 5.25, top: -0.03, material: slate });
+  const labTable = createLabTable(scene, { width: 8, height: 0.26, depth: 5.25, top: -0.03, material: slate });
   const grid = new THREE.GridHelper(7.8, 24, 0x577b92, 0x374c63);
   grid.position.y = -0.021;
   grid.scale.z = 0.66;
@@ -275,9 +275,22 @@ export function createScene(container, callbacks = {}) {
 
   const postHeight = 1.15;
   const post = mesh(new THREE.CylinderGeometry(0.075, 0.11, postHeight, 24), metal, 0, postHeight / 2);
+  post.name = 'sun-shadow-post';
   const sun = mesh(new THREE.SphereGeometry(0.25, 24, 18), new THREE.MeshBasicMaterial({ color: 0xffc55d, toneMapped: false }));
-  const shadowLine = mesh(new THREE.BoxGeometry(1, 0.015, 0.17), new THREE.MeshBasicMaterial({ color: 0x0c1628 }));
-  shadow.add(post, sun, shadowLine);
+  sun.castShadow = sun.receiveShadow = false;
+  const daylight = new THREE.DirectionalLight(0xfff3db, 2.35);
+  daylight.name = 'shadow-sunlight';
+  daylight.castShadow = true;
+  daylight.shadow.mapSize.set(2048, 2048);
+  Object.assign(daylight.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 26 });
+  daylight.shadow.normalBias = 0.012;
+  daylight.shadow.bias = -0.00015;
+  const sky = new THREE.Color(0xc8e8ff);
+  const labBackground = scene.background;
+  const yard = createLabTable(shadow, { width: 8, height: 0.26, depth: 5.25,
+    material: new THREE.MeshStandardMaterial({ color: 0xd9cbbb, roughness: 0.92 }) });
+  yard.castShadow = false;
+  shadow.add(post, sun, daylight, daylight.target);
   for (const [label, x, z] of [['东', 3.45, 0], ['南', 0, 2.31], ['西', -3.45, 0], ['北', 0, -2.31]]) {
     const marker = mesh(new THREE.PlaneGeometry(1.02, 0.62), labelMaterial(label), x, 0.001, z);
     marker.rotation.x = -Math.PI / 2;
@@ -297,6 +310,9 @@ export function createScene(container, callbacks = {}) {
     straight.visible = state.mode === 'straight';
     reflect.visible = state.mode === 'reflect';
     shadow.visible = state.mode === 'shadow';
+    scene.background = shadow.visible ? sky : labBackground;
+    labTable.visible = grid.visible = lights.keyLight.visible = lights.rimLight.visible = !shadow.visible;
+    lights.keyLight.castShadow = !shadow.visible;
     state.hit = false;
     state.blockedCard = 0;
     state.mirrorBounces = 0;
@@ -318,9 +334,7 @@ export function createScene(container, callbacks = {}) {
       state.shadowLength = length;
       state.shadowAzimuth = (state.sunAzimuth + 180) % 360;
       sun.position.set(2.8 * Math.cos(alt) * east, 2.8 * Math.sin(alt), -2.8 * Math.cos(alt) * north);
-      shadowLine.position.set(-east * length / 2, 0.008, north * length / 2);
-      shadowLine.rotation.y = Math.PI / 2 - az;
-      shadowLine.scale.x = length;
+      daylight.position.copy(sun.position).multiplyScalar(4);
       return;
     }
     const theta = degToRad(state.laserAngle);
@@ -428,7 +442,7 @@ export function createScene(container, callbacks = {}) {
     }
     if (['straight', 'reflect', 'shadow', 'periscope'].includes(cmd.mode)) state.mode = cmd.mode;
     if (state.mode === 'periscope' && (cmd.reset || previousMode !== state.mode)) state.secondMirrorAngle = 45;
-    for (const [key, min, max] of [['offset', -0.8, 0.8], ['mirrorAngle', -60, 60], ['laserAngle', -12, 12], ['secondMirrorAngle', 25, 65], ['sunAltitude', 30, 80], ['sunAzimuth', 0, 359]]) {
+    for (const [key, min, max] of [['offset', -0.8, 0.8], ['mirrorAngle', -60, 60], ['laserAngle', -12, 12], ['secondMirrorAngle', 25, 65], ['sunAltitude', 30, 80], ['sunAzimuth', 135, 225]]) {
       if (Number.isFinite(cmd[key])) state[key] = clamp(cmd[key], min, max);
     }
     if (Object.hasOwn(OPTICS_FAULT_SETTINGS, cmd.faultType)) {
@@ -444,6 +458,8 @@ export function createScene(container, callbacks = {}) {
     if (typeof cmd.revealVisuals === 'boolean') showReference = cmd.revealVisuals;
     if (state.mode === 'periscope' && (cmd.reset || previousMode !== state.mode)) {
       rig.focusCamera([3.5, 3.9, 8.7], [-0.05, 1.44, 0]);
+    } else if (state.mode === 'shadow' && (cmd.reset || previousMode !== state.mode)) {
+      rig.focusCamera([0, 6.75, 7.65], [0, 0.42, 0]);
     } else if (cmd.reset || previousMode === 'periscope' && state.mode !== previousMode) resetCamera();
     update();
     revealFault(cmd, previousFault, state.faultType);

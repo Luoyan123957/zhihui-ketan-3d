@@ -1408,6 +1408,36 @@ button, input, select, textarea {
   align-items: flex-end;
 }
 
+.stage-science-note {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #142136e6;
+  color: #eef5ff;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.whiteboard-mode .stage-science-note {
+  top: 12%;
+  bottom: auto;
+}
+
+.app-shell:not(.whiteboard-mode) .stage-hud:has(.pendulum-parameter-box) {
+  flex-direction: column;
+  width: min(32%, 200px);
+  right: auto;
+}
+
+.app-shell:not(.whiteboard-mode) .stage-hud:has(.earth-readout) {
+  top: 64px;
+  right: 12px;
+  left: auto;
+  width: min(28%, 190px);
+}
+
 .stage-camera-tools {
   position: absolute;
   top: 12px;

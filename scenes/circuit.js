@@ -19,7 +19,7 @@ export const CIRCUIT_MODES = {
   open: { label: '开关断开（断路熄灭）', statusText: '开关抬起形成断路 · 电流停止' },
   short: { label: '正负极短路（危险警报）', statusText: '⚠️ 严重短路警报！电流绕过灯泡直接回流电池，电池急剧发热！' },
   test: { label: '导体与绝缘体测试', statusText: '闭合开关后更换测试夹中的样品' },
-  fault: { label: '连接点故障（接触不良）', statusText: '灯座导线接点松脱 · 回路中断，灯泡不亮' }
+  fault: { label: '连接点故障（两线同接锡点）', statusText: '两根线都接底端锡点，电流绕过灯丝，灯泡不亮' }
 };
 
 export const TEST_MATERIALS = {
@@ -45,9 +45,9 @@ export function createScene(container, callbacks = {}) {
   const { apply: revealFault, update: updateFaultVisuals, resetCamera, focusFault, dispose: disposeFaultVisuals } = createFaultVisuals(rig, {
     reverse_battery: { point: [-1.75, 0.59, -0.15], view: [0.14, 1.63, 1.15], radius: 0.27, aim: 0.13, badgeY: 0.58,
       label: '⚡ + ⚔ + 正极相对，电压抵消！' },
-    fault: { point: [1.78, 0.17, -0.15], view: [1.26, 1.02, 1.82], radius: 0.19, aim: 0.03, badgeY: 0.69,
+    fault: { point: [1.78, 0.23, -0.15], view: [1.16, 0.79, 1.85], radius: 0.19, aim: 0.03, badgeY: 0.69,
       label: '❌ 两线同接锡点，电流绕过灯丝！' },
-    short: { point: [-1.36, 0.47, -0.21], view: [-0.19, 1.91, 2.08], radius: 0.65, aim: 0.31, badgeY: 0.96,
+    short: { point: [-1.36, 0.47, -0.21], lookAt: [-1.36, 0.38, 0.37], view: [-0.26, 2.55, 2.58], radius: 0.65, badgeY: 0.96,
       label: '🚨 短路危险！电池急剧发烫！' },
     broken_filament: { point: [1.78, 0.70, -0.13], view: [0.51, 0.42, 1.36], radius: 0.13, aim: 0.03, badgeY: 0.43,
       label: '灯丝断开，电流无法通过' },
@@ -170,7 +170,7 @@ export function createScene(container, callbacks = {}) {
   thermometerTexture.colorSpace = THREE.SRGBColorSpace;
   const thermometer = new THREE.Sprite(new THREE.SpriteMaterial({ map: thermometerTexture, depthTest: false, depthWrite: false, toneMapped: false }));
   thermometer.name = 'short-temperature-reading';
-  thermometer.position.set(-2.22, 1.24, 0.23);
+  thermometer.position.set(-2.66, 1.21, 0.04);
   thermometer.scale.set(1.44, 0.36, 1);
   thermometer.renderOrder = 998;
   thermometer.visible = false;
@@ -253,26 +253,37 @@ export function createScene(container, callbacks = {}) {
   scene.add(bulbGroup);
 
   const socketBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.56, 0.62, 0.18, 28),
+    new THREE.CylinderGeometry(0.53, 0.59, 0.14, 28),
     new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 })
   );
   socketBase.name = 'bulb-socket';
-  socketBase.position.y = 0.09;
+  socketBase.position.y = 0.07;
   socketBase.castShadow = true;
   bulbGroup.add(socketBase);
 
   const screwCollar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.24, 0.24, 0.26, 20),
+    new THREE.CylinderGeometry(0.206, 0.206, 0.18, 32),
     new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.85, roughness: 0.28 })
   );
   screwCollar.name = 'bulb-metal-collar';
-  screwCollar.position.y = 0.28;
+  screwCollar.position.y = 0.357;
   bulbGroup.add(screwCollar);
   const bottomContact = new THREE.Mesh(new THREE.SphereGeometry(0.095, 18, 12),
     new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.27 }));
   bottomContact.scale.y = 0.36;
-  bottomContact.position.y = 0.17;
+  bottomContact.name = 'bulb-bottom-tin-contact';
+  bottomContact.position.y = 0.215;
   bulbGroup.add(bottomContact);
+  const insulator = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.115, 0.045, 24),
+    new THREE.MeshStandardMaterial({ color: 0x151c28, roughness: 0.8 }));
+  insulator.position.y = 0.25;
+  bulbGroup.add(insulator);
+  for (let i = 0; i < 4; i++) {
+    const thread = new THREE.Mesh(new THREE.TorusGeometry(0.209, 0.012, 8, 36), screwCollar.material);
+    thread.rotation.x = Math.PI / 2;
+    thread.position.y = 0.296 + i * 0.033;
+    bulbGroup.add(thread);
+  }
 
   const filamentMat = new THREE.MeshStandardMaterial({
     color: 0x64748b,
@@ -327,28 +338,11 @@ export function createScene(container, callbacks = {}) {
   glowSprite.scale.set(1.8, 1.8, 1);
   scene.add(glowSprite);
 
-  // 主回路导线（CatmullRomCurve3）
-  const wireRedPoints = [
-    new THREE.Vector3(-1.05, 0.16, 0.15),
-    new THREE.Vector3(-0.85, 0.16, 0.85),
-    new THREE.Vector3(-0.27, 0.2, 0.92)
-  ];
-  const wireBluePoints = [
-    new THREE.Vector3(0.57, 0.2, 0.92),
-    new THREE.Vector3(0.95, 0.18, 0.92),
-    new THREE.Vector3(1.25, 0.16, 0.85),
-    new THREE.Vector3(1.42, 0.18, 0.12)
-  ];
-  const wireGreenPoints = [
-    new THREE.Vector3(1.78, 0.18, -0.72),
-    new THREE.Vector3(0.2, 0.14, -1.25),
-    new THREE.Vector3(-1.75, 0.18, -0.82)
-  ];
-
-  function makeWire(points, colorHex) {
-    const curve = new THREE.CatmullRomCurve3(points);
+  const point = (x, y, z) => new THREE.Vector3(x, y, z);
+  function makeWire(points, colorHex, radius = 0.029) {
+    const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
     const mesh = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 36, 0.036, 12, false),
+      new THREE.TubeGeometry(curve, 48, radius, 10, false),
       new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45 })
     );
     mesh.castShadow = true;
@@ -356,43 +350,72 @@ export function createScene(container, callbacks = {}) {
     return { curve, mesh };
   }
 
-  makeWire(wireRedPoints, 0xef4444);
+  const switchEntry = point(-0.27, 0.20, 0.92);
+  const switchExit = point(0.57, 0.20, 0.92);
+  const clipRight = point(0.72, 0.29, -1.23);
+  const clipLeft = point(-0.42, 0.29, -1.23);
+  const sideJunction = point(1.78, 0.307, 0.068);
+  const tinJunction = bulbGroup.position.clone().add(bottomContact.position);
+  const rearBend = point(1.78, 0.215, -0.77);
+  const wireBluePoints = [switchExit, point(1.1, 0.16, 0.79), point(1.67, 0.20, 0.48), sideJunction];
   const wireBlue = makeWire(wireBluePoints, 0x3b82f6);
-  const wireGreen = makeWire(wireGreenPoints, 0x10b981);
-  const tinJunction = new THREE.Vector3(bulbGroup.position.x, bottomContact.position.y, bulbGroup.position.z);
-  const wireAtBottom = makeWire([
-    wireBluePoints[0], new THREE.Vector3(2.49, 0.16, 0.57),
-    new THREE.Vector3(2.52, 0.18, -0.47), tinJunction
-  ], 0x3b82f6);
-  const tinReturn = makeWire([tinJunction, ...wireGreenPoints], 0x10b981);
-  const bypassLayer = new THREE.Group();
-  bypassLayer.name = 'tin-point-bypass';
-  scene.add(bypassLayer);
-  const bypassMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, depthTest: false, depthWrite: false, toneMapped: false });
-  for (const points of [[wireAtBottom.curve.getPointAt(0.75), wireAtBottom.curve.getPointAt(0.9), tinJunction],
-    [tinJunction, wireGreenPoints[0], tinReturn.curve.getPointAt(0.30)]]) {
-    const path = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, 0.018, 8, false), bypassMat);
-    path.renderOrder = 997;
-    bypassLayer.add(path);
-  }
-  const bypassCurve = new THREE.CurvePath();
-  bypassCurve.add(new THREE.CatmullRomCurve3([...wireRedPoints, new THREE.Vector3(0.15, 0.26, 0.92), wireBluePoints[0]]));
-  bypassCurve.add(wireAtBottom.curve);
-  bypassCurve.add(tinReturn.curve);
-  const sideContact = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 12), brassMat);
-  sideContact.position.copy(wireBluePoints.at(-1));
+  wireBlue.mesh.name = 'wire-to-bulb-thread';
+  const wireAtBottom = makeWire([switchExit, point(2.45, 0.18, 0.77), point(2.44, 0.21, -0.165), tinJunction], 0x3b82f6);
+  wireAtBottom.mesh.name = 'wire-to-bulb-tin-bypass';
+  const testReturnRight = makeWire([tinJunction, rearBend, point(1.38, 0.17, -1.02), clipRight], 0x10b981);
+
+  const sideContact = new THREE.Mesh(new THREE.SphereGeometry(0.048, 16, 12), brassMat);
+  sideContact.name = 'bulb-thread-contact';
+  sideContact.position.copy(sideJunction);
   scene.add(sideContact);
-  const looseTip = new THREE.Mesh(new THREE.SphereGeometry(0.051, 16, 12), brassMat);
-  looseTip.position.copy(wireAtBottom.curve.points.at(-1));
+  const looseTip = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 12), brassMat);
+  looseTip.position.copy(tinJunction);
   scene.add(looseTip);
   const repairWire = new THREE.Mesh(new THREE.BufferGeometry(), wireAtBottom.mesh.material);
   repairWire.visible = false;
   scene.add(repairWire);
   let repair = null;
-  const twoCellLeads = [
-    makeWire([new THREE.Vector3(-0.55, 0.38, -0.15), new THREE.Vector3(-0.57, 0.19, 0.27), wireRedPoints[0]], 0xb45309),
-    makeWire([new THREE.Vector3(-2.89, 0.38, -0.15), new THREE.Vector3(-2.84, 0.16, -0.77), wireGreenPoints[2]], 0xb45309)
-  ];
+
+  const packWiring = [false, true].map((twoCells) => {
+    const positive = point(twoCells ? -0.598 : -1.15, 0.38, -0.15);
+    const negative = point(twoCells ? -2.902 : -2.302, 0.38, -0.15);
+    const springOuter = negative.clone().add(point(-0.135, 0, 0));
+    const springPoints = Array.from({ length: 61 }, (_, i) => {
+      const t = i / 60;
+      const r = i === 0 || i === 60 ? 0 : 0.082 * Math.sin(Math.PI * t) ** 0.35;
+      return negative.clone().lerp(springOuter, t).add(point(0, r * Math.cos(t * 10 * Math.PI), r * Math.sin(t * 10 * Math.PI)));
+    });
+    const spring = makeWire(springPoints, 0xcdd6e1, 0.012);
+    spring.mesh.name = 'negative-battery-spring';
+    const supply = makeWire([positive, positive.clone().add(point(0.12, 0, 0.07)),
+      point(twoCells ? -0.36 : -0.92, 0.19, 0.56), switchEntry], 0xf24743);
+    supply.mesh.name = 'wire-from-positive-cap';
+    const rearRoute = [point(-1.55, 0.14, -1.01), point(springOuter.x, 0.26, -0.75), springOuter];
+    const returns = makeWire([tinJunction, rearBend, point(0.47, 0.14, -1.10), ...rearRoute], 0x10b981);
+    returns.mesh.name = 'wire-from-tin-to-negative-spring';
+    const testReturnLeft = makeWire([clipLeft, ...rearRoute], 0x10b981);
+    const jumper = makeWire([positive, positive.clone().add(point(0.14, 0.10, 0)),
+      point(positive.x + 0.28, 0.60, 0.74), point((positive.x + negative.x) / 2, 0.64, 1.14),
+      point(springOuter.x - 0.08, 0.53, 0.64), springOuter], 0xfb222d, 0.043);
+    jumper.mesh.name = 'battery-short-jumper';
+    jumper.mesh.material.emissive.setHex(0xef2029);
+    jumper.mesh.material.emissiveIntensity = 0.48;
+    return { positive, negative, spring, supply, returns, testReturnLeft, jumper };
+  });
+
+  const bypassLayer = new THREE.Group();
+  bypassLayer.name = 'tin-point-bypass';
+  scene.add(bypassLayer);
+  const bypassMat = new THREE.MeshBasicMaterial({ color: 0xffcd63, depthTest: false, depthWrite: false, toneMapped: false });
+  function markWire(curve, from, to) {
+    const points = Array.from({ length: 21 }, (_, i) => curve.getPointAt(THREE.MathUtils.lerp(from, to, i / 20)));
+    const path = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 32, 0.034, 8, false), bypassMat);
+    path.renderOrder = 997;
+    bypassLayer.add(path);
+    return path;
+  }
+  markWire(wireAtBottom.curve, 0.77, 1);
+  const returnMarks = packWiring.map(({ returns }) => markWire(returns.curve, 0, 0.13));
 
   const testSlot = new THREE.Group();
   testSlot.position.set(0.15, 0.14, -1.23);
@@ -423,64 +446,65 @@ export function createScene(container, callbacks = {}) {
     specimens[key] = sample;
     testSlot.add(sample);
   }
-  const testReturnRight = makeWire([wireGreenPoints[0], new THREE.Vector3(0.82, 0.24, -1.18), new THREE.Vector3(0.72, 0.29, -1.23)], 0x10b981);
-  const testReturnLeft = makeWire([new THREE.Vector3(-0.42, 0.29, -1.23), new THREE.Vector3(-1.11, 0.19, -1.14), wireGreenPoints[2]], 0x10b981);
+  // Use the actual cable centerlines and the conductive parts to trace each loop.
+  const line = (from, to) => new THREE.LineCurve3(from, to);
+  const switchPath = new THREE.CatmullRomCurve3([switchEntry,
+    point(-0.27, 0.27, 0.92), point(0.57, 0.27, 0.92), switchExit]);
+  const bulbPath = new THREE.CurvePath();
+  const bottomLead = point(1.85, 0.42, -0.15);
+  const sideLead = point(1.71, 0.42, -0.15);
+  const sideStem = new THREE.CatmullRomCurve3([sideJunction, point(1.71, 0.307, -0.15), sideLead]);
+  bulbPath.add(sideStem);
+  bulbPath.add(new THREE.CatmullRomCurve3(filamentCurve.points.map((p) => p.clone().add(bulbGroup.position))));
+  const bottomStem = new THREE.CatmullRomCurve3([bottomLead, point(1.80, 0.29, -0.15), tinJunction]);
+  bulbPath.add(bottomStem);
+  const stemMaterial = new THREE.MeshStandardMaterial({ color: 0xaab3c2, metalness: 0.65, roughness: 0.35 });
+  for (const stem of [sideStem, bottomStem]) {
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(stem, 16, 0.013, 8, false), stemMaterial));
+  }
 
-  // 短路专用直连导线（仅 short 模式显现）
-  const shortCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-1.05, 0.22, 0.15),
-    new THREE.Vector3(-0.78, 0.55, -0.15),
-    new THREE.Vector3(-1.75, 0.24, -0.82)
-  ]);
-  const shortWire = new THREE.Mesh(
-    new THREE.TubeGeometry(shortCurve, 28, 0.04, 12, false),
-    new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xef4444, emissiveIntensity: 0.6, roughness: 0.35 })
-  );
-  shortWire.visible = false;
-  scene.add(shortWire);
+  function runPath(...parts) {
+    const path = new THREE.CurvePath();
+    for (const part of parts) path.add(part);
+    return path;
+  }
 
-  // 接点故障松脱指示（仅 fault 模式显现）
-  const faultMarkerMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
-  const faultMarker = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 32), faultMarkerMat);
-  faultMarker.rotation.x = -Math.PI / 2;
-  faultMarker.position.set(1.42, 0.03, 0.12);
-  faultMarker.visible = false;
-  scene.add(faultMarker);
+  const paths = packWiring.map(({ positive, negative, spring, supply, returns, testReturnLeft, jumper }) => {
+    const battery = line(negative, positive);
+    const tail = [new THREE.CatmullRomCurve3([...spring.curve.points].reverse()), battery];
+    return {
+      closed: runPath(supply.curve, switchPath, wireBlue.curve, bulbPath, returns.curve, ...tail),
+      test: runPath(supply.curve, switchPath, wireBlue.curve, bulbPath, testReturnRight.curve,
+        line(clipRight, clipLeft), testReturnLeft.curve, ...tail),
+      fault: runPath(supply.curve, switchPath, wireAtBottom.curve, returns.curve, ...tail),
+      short: runPath(jumper.curve, ...tail)
+    };
+  });
 
-  // 完整闭合回路轨迹（用于流动电子粒子）
-  const loopCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-1.05, 0.22, 0.15),
-    new THREE.Vector3(-0.85, 0.2, 0.85),
-    new THREE.Vector3(0.15, 0.26, 0.92),
-    new THREE.Vector3(1.25, 0.2, 0.85),
-    new THREE.Vector3(1.78, 0.35, -0.15),
-    new THREE.Vector3(1.78, 0.2, -0.72),
-    new THREE.Vector3(0.72, 0.29, -1.23),
-    new THREE.Vector3(-0.42, 0.29, -1.23),
-    new THREE.Vector3(-1.75, 0.24, -0.82),
-    new THREE.Vector3(-1.75, 0.38, -0.15)
-  ], true);
-
-  const particleCount = 26;
+  const normalParticleCount = 27;
+  const particleCount = 52;
   const principle = callbacks.anatomy ? createPrincipleLayer(bulbGroup, [
     ['钨丝发光点', [0, 0.72, 0.03], [-0.65, 1.11, 0.02], 0.95],
-    ['侧壁金属点', [-0.36, 0.19, 0.27], [-0.82, 0.53, 0.28], 0.95],
-    ['底端锡点', [0, 0.17, 0], [0.68, 0.22, 0.58], 0.9]
+    ['侧壁金属点', [0, 0.307, 0.218], [-0.82, 0.53, 0.28], 0.95],
+    ['底端锡点', [0, 0.215, 0], [0.68, 0.22, 0.58], 0.9]
   ]) : null;
-  const pathLine = principle ? createPrincipleLayer(scene, [], [
-    loopCurve.getPoints(80).map((point) => [point.x, point.y + 0.035, point.z])
-  ]) : null;
+  const pathLines = principle ? paths.map((pack) => Object.fromEntries(['closed', 'test'].map((mode) => [mode,
+    createPrincipleLayer(scene, [], [pack[mode].getSpacedPoints(96).map((p) => p.toArray())])
+  ]))) : [];
 
   const electronGroup = new THREE.Group();
+  electronGroup.name = 'circuit-current-particles';
   scene.add(electronGroup);
   const electronMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-  const electronGeo = new THREE.SphereGeometry(0.055, 12, 10);
+  const electronGeo = new THREE.SphereGeometry(0.041, 12, 10);
   const electrons = [];
   for (let i = 0; i < particleCount; i++) {
     const p = new THREE.Mesh(electronGeo, electronMat);
     electronGroup.add(p);
-    electrons.push({ mesh: p, t: i / particleCount });
+    electrons.push({ mesh: p, normalPhase: i / normalParticleCount, shortPhase: i / particleCount });
   }
+
+  let flowPhase = 0;
 
   function isLampLit() {
     return circuitSupply(state.batteries, state.faultType).effectiveVoltage > 0 && state.switchClosed
@@ -502,29 +526,38 @@ export function createScene(container, callbacks = {}) {
   }
 
   function syncCircuitState() {
-    if (pathLine) pathLine.visible = principle.visible && isLampLit();
     const testing = state.mode === 'test';
-    testSlot.visible = testReturnLeft.mesh.visible = testReturnRight.mesh.visible = testing;
-    wireGreen.mesh.visible = !testing && state.faultType !== 'fault';
-    tinReturn.mesh.visible = state.faultType === 'fault';
+    const shorting = state.mode === 'short';
+    const index = state.batteries - 1;
+    pathLines.forEach((layers, i) => {
+      for (const [mode, layer] of Object.entries(layers)) {
+        layer.visible = principle.visible && isLampLit() && i === index && mode === state.mode;
+      }
+    });
+    testSlot.visible = testReturnRight.mesh.visible = testing;
+    packWiring.forEach(({ spring, supply, returns, testReturnLeft, jumper }, i) => {
+      const active = i === index;
+      spring.mesh.visible = active;
+      supply.mesh.visible = active && !shorting;
+      returns.mesh.visible = active && !testing && !shorting;
+      testReturnLeft.mesh.visible = active && testing;
+      jumper.mesh.visible = active && shorting;
+      jumper.mesh.position.y = 0;
+      returnMarks[i].visible = active;
+    });
     for (const [name, sample] of Object.entries(specimens)) sample.visible = name === state.material;
     const twoCells = state.batteries === 2;
     const { reversed, secondCellAngle } = circuitSupply(state.batteries, state.faultType);
     cell2.visible = twoCells;
     holderBase.scale.x = twoCells ? 1.58 : 1;
-    cell1.position.set(twoCells ? -0.6 : 0, 0.38, twoCells ? 0 : -0.28);
+    cell1.position.set(twoCells ? -0.6 : 0, 0.38, 0);
     cell2.position.set(twoCells && !reversed ? 0.552 : 0.6, 0.38, 0);
     cell2.rotation.y = secondCellAngle;
-    for (const lead of twoCellLeads) lead.mesh.visible = twoCells;
-    shortWire.visible = state.mode === 'short';
-    shortWire.position.y = 0;
     wireAtBottom.mesh.visible = state.faultType === 'fault';
     looseTip.visible = wireAtBottom.mesh.visible;
-    looseTip.position.copy(wireAtBottom.curve.points.at(-1));
+    looseTip.position.copy(tinJunction);
     repairWire.visible = false;
-    wireBlue.mesh.visible = !wireAtBottom.mesh.visible;
-    faultMarker.visible = state.mode === 'fault' && !wireAtBottom.mesh.visible;
-    wireBlue.mesh.position.y = faultMarker.visible ? 0.14 : 0;
+    wireBlue.mesh.visible = !shorting && !wireAtBottom.mesh.visible;
     filament.visible = state.faultType !== 'broken_filament';
     brokenFilament.visible = !filament.visible;
     syncBulbMaterials();
@@ -582,7 +615,7 @@ export function createScene(container, callbacks = {}) {
       state.switchClosed = true;
     }
     if (Object.hasOwn(CIRCUIT_MODES, cmd.mode)) {
-      state.faultType = 'none';
+      state.faultType = cmd.mode === 'fault' ? 'fault' : 'none';
       state.mode = cmd.mode;
       if (cmd.mode === 'open') state.switchClosed = false;
       if (cmd.mode === 'closed' || cmd.mode === 'test') state.switchClosed = true;
@@ -698,8 +731,10 @@ export function createScene(container, callbacks = {}) {
         looseTip.position.copy(points.at(-1));
         wireBlue.mesh.visible = t === 1;
       } else if (repair.fault === 'short') {
-        shortWire.visible = t < 1;
-        shortWire.position.y = t * 0.9;
+        const { jumper, supply, returns } = packWiring[state.batteries - 1];
+        jumper.mesh.visible = t < 1;
+        jumper.mesh.position.y = t * 0.9;
+        supply.mesh.visible = returns.mesh.visible = wireBlue.mesh.visible = t === 1;
       } else if (repair.fault === 'loose_switch') {
         bladePivot.rotation.z = 0.13 * (1 - t);
       }
@@ -712,13 +747,17 @@ export function createScene(container, callbacks = {}) {
     const stopped = state.faultType === 'reverse_battery';
     if (state.showFlow && (activeLoop || isShort || stopped || bypassing)) {
       electronGroup.visible = true;
-      const curve = isShort ? shortCurve : bypassing ? bypassCurve : loopCurve;
+      const pack = paths[state.batteries - 1];
+      const curve = isShort ? pack.short : bypassing ? pack.fault : state.mode === 'test' ? pack.test : pack.closed;
       const speed = stopped ? 0 : isShort ? 0.85 : (state.batteries === 2 ? 0.42 : 0.24);
-      electronMat.color.setHex(isShort ? 0xef4444 : bypassing || state.batteries === 2 ? 0xfacc15 : 0x38bdf8);
-      for (const e of electrons) {
-        if (speed) e.t = (e.t - dt * speed + 1) % 1;
-        curve.getPointAt(e.t, e.mesh.position);
-      }
+      flowPhase = (flowPhase + dt * speed) % 1;
+      electronMat.color.setHex(isShort ? 0xff3541 : bypassing || state.batteries === 2 ? 0xfacc15 : 0x38bdf8);
+      electrons.forEach((electron, i) => {
+        electron.mesh.visible = isShort || i < normalParticleCount;
+        if (!electron.mesh.visible) return;
+        const phase = isShort ? electron.shortPhase : electron.normalPhase;
+        curve.getPoint((phase - flowPhase + 1) % 1, electron.mesh.position);
+      });
     } else {
       electronGroup.visible = false;
     }
@@ -767,10 +806,6 @@ export function createScene(container, callbacks = {}) {
       jacket.emissiveIntensity = isShort ? 0.12 + heat * 0.47 : 0;
     }
 
-    if (state.mode === 'fault') {
-      faultMarkerMat.opacity = 0.45 + 0.5 * Math.abs(Math.sin(now * 0.006));
-    }
-
     updateFaultVisuals(now);
   }
 
@@ -783,8 +818,7 @@ export function createScene(container, callbacks = {}) {
     setAnatomyVisible(visible) {
       if (!principle) return;
       principle.visible = visible;
-      pathLine.visible = visible && isLampLit();
-      syncBulbMaterials();
+      syncCircuitState();
       updateLamp();
     },
     focusAnatomy: () => rig.focusCamera([3.28, 1.93, 2.68], [1.31, 0.6, -0.03]),

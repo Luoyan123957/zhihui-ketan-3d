@@ -18,10 +18,11 @@ export const GRAVITY_MAP = {
   moon: { label: '月球 (g = 1.62 m/s²)', g: 1.62 }
 };
 
+const worldPerCm = 0.041;
 export const MASS_MAP = {
-  light: { label: '轻摆锤 (20g 塑料球)', radius: 0.145, color: 0x38bdf8, metalness: 0.18, roughness: 0.45 },
-  medium: { label: '中摆锤 (50g 铜球)', radius: 0.195, color: 0xf59e0b, metalness: 0.72, roughness: 0.28 },
-  heavy: { label: '重摆锤 (100g 铁球)', radius: 0.25, color: 0x475569, metalness: 0.85, roughness: 0.22 }
+  light: { label: '轻摆锤 (20g 塑料球)', radius: 1.5 * worldPerCm, color: 0x38bdf8, metalness: 0.18, roughness: 0.45 },
+  medium: { label: '中摆锤 (50g 铜球)', radius: 1.2 * worldPerCm, color: 0xf59e0b, metalness: 0.72, roughness: 0.28 },
+  heavy: { label: '重摆锤 (100g 铁球)', radius: 1.45 * worldPerCm, color: 0x475569, metalness: 0.85, roughness: 0.22 }
 };
 
 export const PENDULUM_COMPARISONS = {
@@ -43,8 +44,8 @@ export function createScene(container, callbacks = {}) {
   const rig = createExperimentStudio(
     container,
     {
-      cameraPos: callbacks.mysteryLayout ? [-2.05, 3.55, 6.3] : [0.3, 2.75, 5.9],
-      targetPos: [0, 1.85, 0],
+      cameraPos: callbacks.mysteryLayout ? [-2.05, 3.55, 6.65] : [0.3, 2.75, 6.25],
+      targetPos: [0, 1.99, 0],
       initialView: callbacks.initialView,
       lighting: 'daylight',
       maxDistance: 13
@@ -113,13 +114,14 @@ export function createScene(container, callbacks = {}) {
   scene.add(pivotNode);
 
   // 竖直标尺（刻度对应悬点向下 0-65cm）
-  const rulerHeight = 2.95;
+  const rulerMap = createRulerTexture(65);
+  const rulerHeight = 65 * worldPerCm / rulerMap.userData.tickSpan;
   const rulerBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.38, rulerHeight, 0.04),
-    new THREE.MeshStandardMaterial({ map: createRulerTexture(65), roughness: 0.5, metalness: 0.05 })
+    new THREE.BoxGeometry(0.43, rulerHeight, 0.04),
+    new THREE.MeshBasicMaterial({ map: rulerMap, toneMapped: false })
   );
-  rulerBoard.position.set(1.08, 3.68 - rulerHeight * 0.5 + 0.1, -0.18);
-  rulerBoard.castShadow = true;
+  rulerBoard.name = 'pendulum-ruler';
+  rulerBoard.position.set(1.08, pivotNode.position.y - 65 * worldPerCm / 2, -0.02);
   scene.add(rulerBoard);
 
   // 摆长红色游标指示箭头
@@ -127,19 +129,24 @@ export function createScene(container, callbacks = {}) {
     new THREE.ConeGeometry(0.06, 0.16, 12),
     new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
   );
-  pointerMesh.rotation.z = Math.PI / 2;
-  pointerMesh.position.set(0.84, 2.3, -0.16);
+  pointerMesh.name = 'pendulum-length-pointer';
+  pointerMesh.rotation.z = -Math.PI / 2;
+  pointerMesh.position.set(1.08 - 0.43 / 2 - 0.08, 2.3, 0.016);
   scene.add(pointerMesh);
 
   // 虚线辅助平衡中心线
-  const guideMat = new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: 0.08, gapSize: 0.06 });
+  const guideMat = new THREE.LineDashedMaterial({ color: 0x6988a9, dashSize: 0.048, gapSize: 0.027, toneMapped: false });
   const guideGeo = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(0.18, 3.68, -0.02),
-    new THREE.Vector3(0.18, 0.2, -0.02)
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, -1, 0),
+    new THREE.Vector3(0.62, -1, 0)
   ]);
   const guideLine = new THREE.Line(guideGeo, guideMat);
+  guideLine.name = 'pivot-to-center-guide';
+  guideLine.position.copy(pivotNode.position);
   guideLine.computeLineDistances();
   scene.add(guideLine);
+  let lengthBadge;
 
   // 摆Pivot分组（悬点坐标: x=0.18, y=3.68, z=0）
   const pendulumPivot = new THREE.Group();
@@ -149,6 +156,7 @@ export function createScene(container, callbacks = {}) {
 
   const stringMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
   const stringMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 10), stringMat);
+  stringMesh.name = 'pendulum-cord';
   const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.065, 0.023, 64, 12, 2, 3),
     new THREE.MeshStandardMaterial({ color: 0x805b32, roughness: 0.96 }));
   const knotThreads = new THREE.Mesh(new THREE.TorusKnotGeometry(0.068, 0.008, 64, 8, 2, 3),
@@ -163,6 +171,7 @@ export function createScene(container, callbacks = {}) {
     roughness: MASS_MAP.medium.roughness
   });
   const bobMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 22), bobMat);
+  bobMesh.name = 'pendulum-bob';
   bobMesh.castShadow = true;
   pendulumPivot.add(bobMesh);
 
@@ -283,8 +292,7 @@ export function createScene(container, callbacks = {}) {
   }, callbacks.onFaultViewChange);
 
   function cmToWorldLength(cm) {
-    // 15cm -> 0.85 world units, 60cm -> 2.75 world units
-    return 0.25 + (cm / 65) * 2.65;
+    return cm * worldPerCm;
   }
 
   function syncGeometry() {
@@ -297,20 +305,24 @@ export function createScene(container, callbacks = {}) {
     state.effectiveMass = state.faultType === 'mixed_variables' ? (state.mass === 'heavy' ? 'light' : 'heavy') : state.mass;
     const massSpec = MASS_MAP[state.effectiveMass];
 
+    bobMesh.scale.setScalar(massSpec.radius);
     setRopeLength(len);
     if (principle) {
       lengthGuide.scale.y = len;
       centerGuide.position.y = -len;
     }
 
-    bobMesh.scale.setScalar(massSpec.radius);
     bobMat.color.setHex(massSpec.color);
     bobMat.metalness = massSpec.metalness;
     bobMat.roughness = massSpec.roughness;
 
     knot.visible = state.faultType === 'shortened_knot';
     knot.position.y = -len * 0.22;
-    pointerMesh.position.y = 3.68 - cmToWorldLength(state.lengthCm);
+    const nominalLength = cmToWorldLength(state.lengthCm);
+    pointerMesh.position.y = pivotNode.position.y - nominalLength;
+    guideGeo.attributes.position.setY(1, -nominalLength).setY(2, -nominalLength);
+    guideGeo.attributes.position.needsUpdate = true;
+    guideLine.computeLineDistances();
     originalHeight.position.y = pointerMesh.position.y;
     angleDial.scale.setScalar(len);
 
@@ -322,6 +334,18 @@ export function createScene(container, callbacks = {}) {
     crossBar.scale.y = (0.65 - standPole.position.x) / 1.85;
 
     const comparison = PENDULUM_COMPARISONS[state.compareMode];
+    const badgeText = `摆长 ${state.lengthCm} cm（悬点→球心）`;
+    if (lengthBadge?.name !== badgeText) {
+      if (lengthBadge) {
+        lengthBadge.removeFromParent();
+        lengthBadge.material.map.dispose();
+        lengthBadge.material.dispose();
+      }
+      lengthBadge = createBadgeSprite(badgeText, { bg: '#f5faff', border: '#a7c2da', textColor: '#173655', scale: 1.76 });
+      scene.add(lengthBadge);
+    }
+    lengthBadge.position.set(-0.68, pivotNode.position.y - nominalLength * 0.54, 0.02);
+    lengthBadge.visible = !comparison;
     pairedApparatus.visible = Boolean(comparison);
     singleApparatus.forEach((part) => { part.visible = !comparison; });
     if (comparison) pair.forEach(({ cord, rod, weights, hook, discs, clock }, index) => {
@@ -343,15 +367,17 @@ export function createScene(container, callbacks = {}) {
       clock.periodSec = computePendulumPeriod(comparison.lengths[index], state.gravity);
     });
     const standardLength = cmToWorldLength(state.lengthCm);
-    referenceRope.position.y = -standardLength / 2;
-    referenceRope.scale.y = standardLength;
+    const referenceCord = standardLength - MASS_MAP[state.mass].radius;
+    referenceRope.position.y = -referenceCord / 2;
+    referenceRope.scale.y = referenceCord;
     referenceBob.position.y = -standardLength;
     referenceBob.scale.setScalar(MASS_MAP[state.mass].radius);
   }
 
   function setRopeLength(len) {
-    stringMesh.scale.set(1, len, 1);
-    stringMesh.position.y = -len * 0.5;
+    const cord = len - bobMesh.scale.x;
+    stringMesh.scale.set(1, cord, 1);
+    stringMesh.position.y = -cord / 2;
     bobMesh.position.y = -len;
   }
 
