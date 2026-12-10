@@ -179,11 +179,14 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       { key: 'neptune', name: '海王星 (Neptune)', tag: '第 8 颗 · 冰巨星', radius: 0.96, distance: 32.0, speed: 0.18, base: '#3b82f6', stripe: '#1d4ed8', desc: '距离太阳最远的行星，呈深邃海蓝色，拥有太阳系最强烈的超音速风暴。', meta: '距日约 30.1 AU · 公转周期 165 年' }
     ];
 
-    const model = document.body.dataset.model;
+    const solarData = document.body.dataset;
+    const model = solarData.model;
     const lunar = model !== 'planets';
     const bodies = [];
     const pickables = [];
     let selectedBody = null;
+    let speedMultiplier = 1.0;
+    let paused = false;
 
     if (!lunar) PLANET_SPECS.forEach((spec, idx) => {
       if (spec.distance > 0) {
@@ -230,6 +233,7 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       document.getElementById('cardName').textContent = s.name;
       document.getElementById('cardDesc').textContent = s.desc;
       document.getElementById('cardMeta').textContent = s.meta;
+      emitState();
       return true;
     }
 
@@ -394,6 +398,16 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
         }
         ctx.putImageData(disk, 0, 0);
       }
+      emitState();
+    }
+
+    function emitState() {
+      window.parent.postMessage({
+        type: 'SOLAR_STATE', buildId: solarData.solarBuild, mode: model,
+        speed: speedMultiplier, paused,
+        moonAngle: lunar ? moonInfo.angle : null,
+        focusPlanet: selectedBody?.spec.key || null
+      }, '*');
     }
 
     if (lunar) {
@@ -450,8 +464,6 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       }
     });
 
-    let speedMultiplier = 1.0;
-    let paused = false;
     const speedSlider = document.getElementById('speedSlider');
     const speedVal = document.getElementById('speedVal');
     const togglePauseBtn = document.getElementById('togglePauseBtn');
@@ -459,11 +471,13 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
     speedSlider.addEventListener('input', () => {
       speedMultiplier = Number(speedSlider.value);
       speedVal.textContent = speedMultiplier.toFixed(1) + 'x';
+      emitState();
     });
 
     togglePauseBtn.addEventListener('click', () => {
       paused = !paused;
       togglePauseBtn.textContent = paused ? '▶ 继续公转' : '⏸ 暂停公转';
+      emitState();
     });
 
     document.getElementById('resetViewBtn').addEventListener('click', resetView);
@@ -510,6 +524,7 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
         controls.target.set(...(model === 'eclipse' ? [-3.24, 0, 0] : [0.35, 0, 0]));
         camera.position.set(...(model === 'eclipse' ? [-4.45, 2.8, 12.8] : [3.7, 2.4, 7.7]));
       }
+      emitState();
       if (cmd.record) recordCurrent();
     }
     window.addEventListener('message', (event) => {
@@ -529,7 +544,6 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       }
     });
 
-    const solarData = document.body.dataset;
     function fitViewport() {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.zoom = solarData.board ? 0.74 * Math.min(1, camera.aspect / 1.32) : 1;
