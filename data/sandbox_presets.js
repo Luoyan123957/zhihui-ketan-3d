@@ -410,7 +410,7 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       if (!solarData.board || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
         event.target.closest?.('input, textarea, select, [contenteditable]') ||
         (event.code === 'Space' && event.target.closest?.('button:focus-visible')) ||
-        !['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Space', 'KeyR'].includes(event.code)) return;
+        !['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Space', 'KeyR', 'KeyB'].includes(event.code)) return;
       event.preventDefault();
       window.parent.postMessage({ type: 'SOLAR_BOARD_KEY', buildId: solarData.solarBuild, code: event.code }, '*');
     });

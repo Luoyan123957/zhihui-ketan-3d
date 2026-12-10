@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { firstObstructedCard, OPTICS_FAULT_SETTINGS } from './fault_physics.js';
-import { bindScenePicking, createExperimentStudio, createLabTable, createFaultVisuals, createPrincipleLayer, createGlowTexture } from './scene_utils.js';
+import { bindScenePicking, createExperimentStudio, createLabTable, createFaultVisuals, createPrincipleLayer, createGlowTexture, createBadgeSprite } from './scene_utils.js';
 export { formatHudMetrics } from './scene_utils.js';
 
 const { degToRad, radToDeg, clamp } = THREE.MathUtils;
@@ -14,7 +14,7 @@ export function createScene(container, callbacks = {}) {
     initialView: callbacks.initialView, lighting: 'darklab', maxDistance: 16
   });
   const { scene, camera, renderer, start, captureSnapshot, getCameraView } = rig;
-  const state = { engine: 'optics', mode: 'straight', faultType: 'none', offset: 0, mirrorAngle: 25, laserAngle: 0, sunAltitude: 50, sunAzimuth: 35 };
+  const state = { engine: 'optics', mode: 'straight', faultType: 'none', offset: 0, mirrorAngle: 25, laserAngle: 0, secondMirrorAngle: 45, sunAltitude: 50, sunAzimuth: 35 };
   const laserPivot = new THREE.Vector3(-3, height, 0);
   const vector = (x, y, z) => new THREE.Vector3(x, y, z);
   const metal = new THREE.MeshStandardMaterial({ color: 0x7a91a9, metalness: 0.68, roughness: 0.24 });
@@ -119,7 +119,7 @@ export function createScene(container, callbacks = {}) {
   mirror.add(mesh(new THREE.BoxGeometry(0.13, 0.12, 1.75), metal, 0, -0.655));
   reflect.add(mirror, mesh(new THREE.CylinderGeometry(0.11, 0.2, 0.48, 24), metal, mirrorX, 0.24));
 
-  function makeTarget(group, x, z, faceX) {
+  function makeTarget(group, x, z, faceX, y = height) {
     const target = new THREE.Group();
     const screen = mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.065, 40), metal);
     const ring = mesh(new THREE.TorusGeometry(0.28, 0.024, 12, 40), trim, 0, 0, 0.045);
@@ -128,14 +128,52 @@ export function createScene(container, callbacks = {}) {
     const lamp = mesh(new THREE.SphereGeometry(0.09, 16, 12), indicator, 0, 0, 0.057);
     const topLamp = mesh(new THREE.SphereGeometry(0.073, 16, 12), indicator, 0, 0.397);
     target.add(screen, ring, lamp, topLamp);
-    target.position.set(x, height, z);
+    target.position.set(x, y, z);
     if (faceX) target.rotation.y = -Math.PI / 2;
     else target.rotation.y = Math.PI;
-    group.add(target, mesh(new THREE.CylinderGeometry(0.065, 0.17, 0.65, 22), metal, x, 0.3, z));
+    group.add(target, mesh(new THREE.CylinderGeometry(0.065, 0.17, y - 0.33, 22), metal, x, (y - 0.33) / 2, z));
     return lamp;
   }
   const directLamp = makeTarget(straight, 3, 0, true);
   const reflectLamp = makeTarget(reflect, mirrorX, targetZ, false);
+  const roughPaper = mesh(new THREE.BoxGeometry(0.016, 1.13, 1.65),
+    new THREE.MeshStandardMaterial({ color: 0xf8faf2, roughness: 1 }), -0.043);
+  roughPaper.name = 'diffuse-white-paper';
+  mirror.add(roughPaper);
+
+  const periscope = new THREE.Group();
+  periscope.name = 'periscope-optics';
+  scene.add(periscope);
+  const mirrorHeights = [2.74, 0.76];
+  const periscopeMirrors = mirrorHeights.map((y, index) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(0, y, 0);
+    pivot.name = 'periscope-mirror-' + (index + 1);
+    pivot.rotation.z = Math.PI / 4;
+    pivot.add(mesh(new THREE.BoxGeometry(0.07, 1.03, 1.23), metal, 0.035));
+    pivot.add(mesh(new THREE.PlaneGeometry(1.03, 1.23), new THREE.MeshBasicMaterial({
+      color: 0xbbe8ff, side: THREE.DoubleSide
+    })).rotateY(Math.PI / 2));
+    periscope.add(pivot);
+    return pivot;
+  });
+  const wall = mesh(new THREE.BoxGeometry(0.24, 1.85, 2.24), slate, -1.23, 0.925, 0);
+  wall.name = 'periscope-obstruction';
+  periscope.add(wall, mesh(new THREE.BoxGeometry(0.31, 0.07, 2.30), trim, -1.23, 1.85));
+  for (const z of [-0.73, 0.73]) {
+    periscope.add(mesh(new THREE.BoxGeometry(0.13, 3.20, 0.11), metal, 0, 1.6, z),
+      mesh(new THREE.BoxGeometry(0.79, 0.07, 0.29), metal, 0, 0.035, z));
+  }
+  const elevatedLaser = laser.clone();
+  elevatedLaser.position.set(-3, mirrorHeights[0], 0);
+  periscope.add(elevatedLaser, mesh(new THREE.CylinderGeometry(0.13, 0.31, mirrorHeights[0] - 0.15, 24), metal, -3, 1.30));
+  const periscopeTargetX = 2.92;
+  const periscopeLamp = makeTarget(periscope, periscopeTargetX, 0, true, mirrorHeights[1]);
+  periscopeLamp.name = 'periscope-target-lamp';
+  const wallBadge = createBadgeSprite('遮挡板', { bg: '#203b50', border: '#77b5d2', scale: 1.2 });
+  wallBadge.position.set(-1.23, 1.98, 0.5);
+  periscope.add(wallBadge);
+
   mirror.name = 'reflection-mirror';
   reflectLamp.name = 'reflection-target-lamp';
   const principle = callbacks.anatomy ? {
@@ -168,18 +206,35 @@ export function createScene(container, callbacks = {}) {
       label: '🔴 2 号卡纸错位 2.4cm，光路被挡！' },
     wrong_mirror_angle: { point: [mirrorX - 0.04, height, 0.05], lookAt: [mirrorX - 0.55, height + 0.14, targetZ * 0.54],
       view: [-2.02, 2.65, -2.7], radius: 0.31, badgeY: 0.61,
-      label: '📐 镜面偏斜，反射光偏离标靶！' }
+      label: '📐 镜面偏斜，反射光偏离标靶！' },
+    diffuse_paper: { point: [mirrorX - 0.06, height, 0], lookAt: [-0.30, height, 0.55],
+      view: [-3.10, 2.3, -1.8], radius: 0.32, badgeY: 0.64,
+      label: '粗糙白纸：反射光四处散开' }
   }, callbacks.onFaultViewChange);
 
-  const beamPieces = [0, 1].map(() => {
+  function makeBeam(parent) {
     const piece = new THREE.Group();
     const core = mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 12), red);
     const halo = mesh(new THREE.CylinderGeometry(0.063, 0.063, 1, 14), beamHalo);
     core.castShadow = halo.castShadow = false;
     piece.add(core, halo);
-    optics.add(piece);
+    parent.add(piece);
     return piece;
+  }
+  const beamPieces = [makeBeam(optics), makeBeam(optics)];
+  const periscopeBeams = Array.from({ length: 3 }, (_, i) => {
+    const beam = makeBeam(periscope);
+    beam.name = 'periscope-ray-' + (i + 1);
+    return beam;
   });
+  const scatter = new THREE.Group();
+  scatter.name = 'diffuse-reflection-rays';
+  reflect.add(scatter);
+  const scatterMaterial = new THREE.MeshBasicMaterial({
+    color: 0xff6175, transparent: true, opacity: 0.49, depthWrite: false, toneMapped: false
+  });
+  const scatterGeometry = new THREE.CylinderGeometry(0.008, 0.023, 1, 8);
+  for (let i = 0; i < 11; i++) scatter.add(new THREE.Mesh(scatterGeometry, scatterMaterial));
 
   function drawRay(piece, from, to) {
     const dir = to.clone().sub(from);
@@ -187,6 +242,35 @@ export function createScene(container, callbacks = {}) {
     piece.position.copy(from).lerp(to, 0.5);
     piece.scale.y = dir.length();
     piece.quaternion.setFromUnitVectors(vector(0, 1, 0), dir.normalize());
+  }
+
+  function updatePeriscope() {
+    for (const beam of periscopeBeams) beam.visible = false;
+    periscopeMirrors[1].rotation.z = degToRad(state.secondMirrorAngle);
+    const direction = vector(1, 0, 0);
+    let origin = vector(-2.61, mirrorHeights[0], 0);
+    state.mirrorBounces = 0;
+    for (const [index, mirror] of periscopeMirrors.entries()) {
+      const perpendicular = vector(1, 0, 0).applyQuaternion(mirror.quaternion);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(perpendicular, mirror.position);
+      const beam = new THREE.Ray(origin, direction);
+      const hit = beam.intersectPlane(plane, vector());
+      if (!hit || hit.distanceToSquared(mirror.position) > 0.50 ** 2) {
+        drawRay(periscopeBeams[index], origin, beam.at(1.2, vector()));
+        return;
+      }
+      drawRay(periscopeBeams[index], origin, hit);
+      origin = hit;
+      direction.reflect(perpendicular);
+      state.mirrorBounces++;
+    }
+    const outlet = new THREE.Ray(origin.clone(), direction);
+    const targetPlane = new THREE.Plane(vector(-1, 0, 0), periscopeTargetX - 0.055);
+    const end = outlet.intersectPlane(targetPlane, vector());
+    state.hit = Boolean(end && Math.hypot(end.y - mirrorHeights[1], end.z) <= 0.27);
+    const tableEdge = outlet.intersectPlane(new THREE.Plane(vector(0, 1, 0), -0.012), vector());
+    const visibleDistance = Math.min(3.35, end?.distanceTo(origin) ?? Infinity, tableEdge?.distanceTo(origin) ?? Infinity);
+    drawRay(periscopeBeams[2], origin, outlet.at(visibleDistance, vector()));
   }
 
   const postHeight = 1.15;
@@ -202,14 +286,28 @@ export function createScene(container, callbacks = {}) {
   }
 
   function update(now = performance.now()) {
-    optics.visible = state.mode !== 'shadow';
+    const previousHit = state.hit;
+    updateRays(now);
+    if (previousHit === false && state.hit) callbacks.onSound?.('success');
+  }
+
+  function updateRays(now) {
+    optics.visible = state.mode === 'straight' || state.mode === 'reflect';
+    periscope.visible = state.mode === 'periscope';
     straight.visible = state.mode === 'straight';
     reflect.visible = state.mode === 'reflect';
     shadow.visible = state.mode === 'shadow';
     state.hit = false;
     state.blockedCard = 0;
+    state.mirrorBounces = 0;
     state.incidence = state.reflection = null;
-    reference.visible = spotGlow.visible = false;
+    reference.visible = spotGlow.visible = scatter.visible = false;
+    roughPaper.visible = state.faultType === 'diffuse_paper';
+    if (periscope.visible) {
+      updatePeriscope();
+      periscopeLamp.material.color.setHex(state.hit ? 0x45ff9a : 0x475569);
+      return;
+    }
     if (shadow.visible) {
       const az = degToRad(state.sunAzimuth);
       const alt = degToRad(state.sunAltitude);
@@ -270,6 +368,18 @@ export function createScene(container, callbacks = {}) {
     drawRay(beamPieces[0], from, point);
     spot.visible = true;
     spot.position.copy(point);
+    if (roughPaper.visible) {
+      scatter.visible = true;
+      const side = vector(normal.z, 0, -normal.x);
+      scatter.children.forEach((beam, i) => {
+        const spread = (i - 5) * 0.24;
+        const out = normal.clone().addScaledVector(side, spread)
+          .add(vector(0, 0.13 + (i % 4) * 0.14, 0)).normalize();
+        drawRay(beam, point, point.clone().addScaledVector(out, 0.75 + (i % 4) * 0.42));
+      });
+      reflectLamp.material.color.setHex(0x475569);
+      return;
+    }
     if (showReference && state.faultType === 'wrong_mirror_angle') {
       reference.visible = true;
       const origin = point.clone().add(vector(0, 0.027, 0));
@@ -295,8 +405,11 @@ export function createScene(container, callbacks = {}) {
     const aim = ' · 激光角 ' + state.laserAngle + '°';
     const condition = state.mode === 'straight' ? '直线传播 · 2 号挡板偏移 ' + cent + ' cm' + aim
       : state.mode === 'reflect' ? '光的反射 · 镜面旋转 ' + state.mirrorAngle + '°' + aim
+      : state.mode === 'periscope' ? '潜望镜 · 上镜 45° · 下镜 ' + state.secondMirrorAngle + '°'
       : '影子 · 太阳高度 ' + state.sunAltitude + '° · 方位 ' + state.sunAzimuth + '°';
-    const observation = state.mode === 'straight' ? (state.hit ? '靶灯亮绿' : state.blockedCard ? '光斑停在 ' + state.blockedCard + ' 号挡板' : '未命中标靶')
+    const observation = state.mode === 'periscope' ? state.mirrorBounces + ' 次反射 · ' + (state.hit ? '绿灯亮' : '光路偏离标靶')
+      : scatter.visible ? '白纸形成漫反射 · 光线发散，标靶未亮'
+      : state.mode === 'straight' ? (state.hit ? '靶灯亮绿' : state.blockedCard ? '光斑停在 ' + state.blockedCard + ' 号挡板' : '未命中标靶')
       : state.mode === 'reflect' ? (state.incidence === null ? '未照到镜面' : '入射角 ' + state.incidence.toFixed(1) + '° · 反射角 ' + state.reflection.toFixed(1) + '° · ' + (state.hit ? '命中标靶' : '未命中标靶'))
       : '影长 ' + state.shadowLength.toFixed(2) + ' m · 影子方位 ' + state.shadowAzimuth + '°';
     callbacks.onRecordExperiment?.({ condition, observation, conclusion: '待多组对照后归纳' });
@@ -305,15 +418,17 @@ export function createScene(container, callbacks = {}) {
   const getState = () => ({ ...state });
   function applyControl(cmd = {}) {
     const previousFault = state.faultType;
+    const previousMode = state.mode;
     const previousOffset = cards[1].position.z;
     const previousAngle = radToDeg(mirror.rotation.y);
     if (cmd.resetFault || cmd.faultType === 'none') {
       if (state.faultType === 'misaligned_card') Object.assign(state, { offset: 0, laserAngle: 0 });
-      if (state.faultType === 'wrong_mirror_angle') Object.assign(state, { mirrorAngle: 45, laserAngle: 0 });
+      if (['wrong_mirror_angle', 'diffuse_paper'].includes(state.faultType)) Object.assign(state, { mirrorAngle: 45, laserAngle: 0 });
       state.faultType = 'none';
     }
-    if (['straight', 'reflect', 'shadow'].includes(cmd.mode)) state.mode = cmd.mode;
-    for (const [key, min, max] of [['offset', -0.8, 0.8], ['mirrorAngle', -60, 60], ['laserAngle', -12, 12], ['sunAltitude', 30, 80], ['sunAzimuth', 0, 359]]) {
+    if (['straight', 'reflect', 'shadow', 'periscope'].includes(cmd.mode)) state.mode = cmd.mode;
+    if (state.mode === 'periscope' && (cmd.reset || previousMode !== state.mode)) state.secondMirrorAngle = 45;
+    for (const [key, min, max] of [['offset', -0.8, 0.8], ['mirrorAngle', -60, 60], ['laserAngle', -12, 12], ['secondMirrorAngle', 25, 65], ['sunAltitude', 30, 80], ['sunAzimuth', 0, 359]]) {
       if (Number.isFinite(cmd[key])) state[key] = clamp(cmd[key], min, max);
     }
     if (Object.hasOwn(OPTICS_FAULT_SETTINGS, cmd.faultType)) {
@@ -327,7 +442,9 @@ export function createScene(container, callbacks = {}) {
         ? { offset: previousOffset, mirrorAngle: previousAngle, started: performance.now() } : null;
     }
     if (typeof cmd.revealVisuals === 'boolean') showReference = cmd.revealVisuals;
-    if (cmd.reset) resetCamera();
+    if (state.mode === 'periscope' && (cmd.reset || previousMode !== state.mode)) {
+      rig.focusCamera([3.5, 3.9, 8.7], [-0.05, 1.44, 0]);
+    } else if (cmd.reset || previousMode === 'periscope' && state.mode !== previousMode) resetCamera();
     update();
     revealFault(cmd, previousFault, state.faultType);
     if (cmd.record) recordCurrent();
@@ -342,9 +459,12 @@ export function createScene(container, callbacks = {}) {
   const dragPlane = new THREE.Plane(vector(1, 0, 0), -card.position.x);
   const unbindPicking = bindScenePicking(renderer.domElement, camera,
     () => callbacks.canManipulate?.() === false ? []
-      : state.mode === 'straight' ? [card, barrel] : state.mode === 'reflect' ? [mirror, barrel] : [],
+      : state.mode === 'straight' ? [card, barrel] : state.mode === 'reflect' ? [mirror, barrel]
+        : state.mode === 'periscope' ? [periscopeMirrors[1]] : [],
     (hit) => {
-      if (hit === barrel) applyControl({ laserAngle: state.laserAngle >= 6 ? 0 : state.laserAngle + 3 });
+      if (state.mode === 'periscope') {
+        applyControl({ secondMirrorAngle: state.secondMirrorAngle === 45 ? 55 : 45 });
+      } else if (hit === barrel) applyControl({ laserAngle: state.laserAngle >= 6 ? 0 : state.laserAngle + 3 });
       else if (state.mode === 'reflect') applyControl({ mirrorAngle: state.mirrorAngle >= 60 ? -60 : state.mirrorAngle + 5 });
       else applyControl({ offset: state.offset === 0 ? 0.48 : 0 });
     },

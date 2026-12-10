@@ -6,7 +6,7 @@ export function lessonFaults(engine, mode) {
   if (engine === 'mechanics' && mode !== 'inclined_plane') return {};
   if (engine === 'optics') {
     if (mode === 'straight') return { misaligned_card: FAULTS.optics.misaligned_card };
-    if (mode === 'reflect') return { wrong_mirror_angle: FAULTS.optics.wrong_mirror_angle };
+    if (mode === 'reflect') return { wrong_mirror_angle: FAULTS.optics.wrong_mirror_angle, diffuse_paper: FAULTS.optics.diffuse_paper };
     return {};
   }
   return FAULTS[engine] || {};
@@ -21,6 +21,8 @@ const trialQuestions = {
   reverse_battery: '对照电池上的加减号，两节电池在中间分别是哪一极相接？',
   mixed_variables: '看到两组次数不同，怎样安排下一组实验，才能判断摆重是否影响快慢？',
   push_release: '被推过的摆锤是怎样碰到立柱的？这轮数据还能和正常松手的那组比吗？',
+  jerky_pull: '从侧面看，测力计和斜面平行吗？要怎样拉，指针才稳定？',
+  diffuse_paper: '保持光源和标靶不动，换回平面镜后，原先散开的光有什么变化？',
   steep_rough: '如果只改变斜面的倾角，木块和表面应该怎样设置才能公平比较？'
 };
 

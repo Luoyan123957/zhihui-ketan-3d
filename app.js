@@ -17,13 +17,15 @@ import {
   SANDBOX_SYSTEM_PROMPT,
   buildSandboxUserPrompt,
   buildRepairPrompt
-} from './data/sandbox_presets.js?v=16';
+} from './data/sandbox_presets.js?v=classroom-v20';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS } from './data/agent_planner.js';
 import { bindBoardAnnotation } from './board_annotation.js?v=17';
 import { drawClassroomQr } from './data/classroom_qr.js';
 import { FEATURED_TEMPLATES } from './data/template_covers.js?v=gallery-12';
+
+let soundFx;
 
 const SCENE_LOADERS = {
   pendulum: () => import('./scenes/pendulum.js'),
@@ -262,8 +264,121 @@ function getSelectedDirection() {
 }
 
 const templateGrid = document.getElementById('templateGrid');
+const recentPrep = document.getElementById('recentPrep');
+const lessonSuggestions = document.getElementById('lessonSuggestions');
+const prepHistoryKey = 'xiaoke-prep:recent';
+const boardGuess = document.getElementById('boardGuessOverlay');
+const boardGuessBtn = document.getElementById('boardGuessBtn');
+const guessInertTargets = ['whiteboardTop', 'whiteboardDock', 'boardKeyHint'];
+
+function getPrepLocation({ id, custom }) {
+  if (custom && typeof custom.title === 'string' && Object.hasOwn(GRADE_BANDS, custom.band)) {
+    const location = createCustomLesson(custom.title, custom.concept, custom.band);
+    if (location.lesson.id === id) return location;
+  }
+  return getLessonLocationById(id);
+}
+
+function readRecentPrep() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(prepHistoryKey));
+    if (Array.isArray(stored)) return stored.filter((entry) => entry && getPrepLocation(entry)).slice(0, 3);
+    // Older drafts have no timestamps. Storage order supplies an initial list until a lesson is reopened.
+    const ids = Object.keys(localStorage).reverse().flatMap((key) => {
+      const id = /^xiaoke-prep:(.+):(playbook|records)$/.exec(key)?.[1];
+      return id && getLessonLocationById(id) && (readLessonDraft(id, 'playbook') || getLessonRecords(id).length) ? [id] : [];
+    });
+    return [...new Set(ids)].slice(0, 3).map((id) => ({ id }));
+  } catch {
+    return [];
+  }
+}
+
+function rememberPrep(id, progress = {}) {
+  const location = appState.customLessonEntry;
+  const custom = location?.lesson.id === id
+    ? { title: location.lesson.title, concept: location.lesson.coreConceptId, band: location.volume.gradeBand } : undefined;
+  if (!id || !getPrepLocation({ id, custom })) return;
+  const entries = readRecentPrep();
+  const current = entries.find((entry) => entry.id === id);
+  try {
+    localStorage.setItem(prepHistoryKey, JSON.stringify([{ ...current, id, custom, ...progress },
+      ...entries.filter((entry) => entry.id !== id)].slice(0, 3)));
+  } catch {}
+}
+
+function renderRecentPrep() {
+  recentPrep.innerHTML = readRecentPrep().map((entry) => {
+    const { lesson } = getPrepLocation(entry);
+    const count = getLessonRecords(lesson.id).length;
+    const detail = [readLessonDraft(lesson.id, 'playbook') && '已改剧本', count && count + ' 条记录'].filter(Boolean).join(' · ');
+    return '<button type="button" class="seg-btn" data-resume-prep="' + escapeHtml(entry.id) + '">🕒 继续备课：'
+      + escapeHtml(lesson.title) + (detail ? '（' + detail + '）' : '') + ' →</button>';
+  }).join('');
+  recentPrep.classList.toggle('hidden', !recentPrep.children.length);
+}
+
+function renderLessonSuggestions() {
+  const terms = els.agentGoalInput.value.trim().split(/[\s、，,]+/).filter(Boolean);
+  const shortQuery = terms.length && terms.length <= 2 && terms.every((term) => /^[\p{L}\p{N}]{1,8}$/u.test(term));
+  const typed = terms.join('').toLowerCase();
+  const matches = shortQuery && !appState.agentRunning ? TEXTBOOK_VOLUMES.flatMap((volume) =>
+    volume.units.flatMap((unit) => unit.lessons
+      .filter((lesson) => terms.every((term) => lesson.title.toLowerCase().includes(term.toLowerCase())))
+      .map((lesson) => ({ lesson, volume, rank: Number(lesson.title === typed) * 4
+        + Number(lesson.title.startsWith(typed)) * 2 + Number(lesson.presetEngine !== 'ai_sandbox') }))))
+    .sort((a, b) => b.rank - a.rank).slice(0, 5) : [];
+  lessonSuggestions.innerHTML = matches.map(({ lesson, volume }) =>
+    '<li><button type="button" data-suggested-lesson="' + escapeHtml(lesson.id) + '"><strong>'
+    + escapeHtml(lesson.title) + '</strong><span>' + escapeHtml(volume.label) + '</span></button></li>').join('');
+  lessonSuggestions.classList.toggle('hidden', !matches.length);
+}
+
+function bindVoicePrep() {
+  const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+  if (!Recognition) return;
+  const button = document.getElementById('voicePrepBtn');
+  let recognition, listening = false, prefix = '';
+  const idle = () => {
+    listening = false;
+    button.setAttribute('aria-pressed', 'false');
+    button.title = '语音备课';
+    button.setAttribute('aria-label', button.title);
+  };
+  try { recognition = new Recognition(); } catch { return; }
+  recognition.lang = 'zh-CN';
+  recognition.interimResults = true;
+  recognition.onresult = (event) => {
+    if (!listening || appState.step !== 1 || appState.agentRunning) return;
+    const text = Array.from(event.results, (result) => result[0].transcript).join('');
+    els.agentGoalInput.value = prefix + text;
+    renderLessonSuggestions();
+  };
+  recognition.onend = idle;
+  recognition.onerror = (event) => {
+    idle();
+    if (event.error !== 'aborted' && appState.step === 1) {
+      showPageFeedback(event.error === 'not-allowed' ? '请允许麦克风权限，或直接输入备课需求。' : '语音识别暂不可用，请直接输入备课需求。');
+    }
+  };
+  button.classList.remove('hidden');
+  button.addEventListener('click', () => {
+    if (listening) { recognition.stop(); return; }
+    prefix = els.agentGoalInput.value.trimEnd();
+    if (prefix) prefix += ' ';
+    try {
+      recognition.start();
+      listening = true;
+      button.title = '停止语音输入';
+      button.setAttribute('aria-label', button.title);
+      button.setAttribute('aria-pressed', 'true');
+    } catch { idle(); }
+  });
+  els.runAgentPrepBtn.addEventListener('click', () => { if (listening) recognition.abort(); });
+}
 
 function renderTemplateGallery() {
+  renderRecentPrep();
   if (templateGrid.childElementCount) return;
   templateGrid.innerHTML = FEATURED_TEMPLATES.map((template, index) => {
     const { lesson, volume } = getLessonLocationById(template.id);
@@ -299,6 +414,16 @@ function openHomeView(view) {
   window.scrollTo(0, 0);
 }
 
+function showSoundState() {
+  const muted = Boolean(soundFx?.isSoundMuted());
+  for (const button of document.querySelectorAll('[data-sound-toggle]')) {
+    button.textContent = muted ? '🔇' : '🔊';
+    button.title = muted ? '开启实验音效' : '关闭实验音效';
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-pressed', String(muted));
+  }
+}
+
 function goToStep(stepNum) {
   if (stepNum === 1) {
     clearAgentRun();
@@ -312,8 +437,9 @@ function goToStep(stepNum) {
       appState.directionLesson = ctx.lesson;
       appState.selectedDirectionId = (appState.directions.find((d) => d.recommended) || appState.directions[0]).id;
     }
-    if (stepNum === 3 && (appState.labLesson !== ctx.lesson || appState.labDirection !== getSelectedDirection())) {
-      return buildAndEnterLab();
+    if (stepNum === 3) {
+      if (appState.labLesson !== ctx.lesson || appState.labDirection !== getSelectedDirection()) return buildAndEnterLab();
+      rememberPrep(ctx.lesson.id);
     }
   }
 
@@ -733,6 +859,7 @@ async function runAgentPrepFlow(rawGoal) {
 
   const run = ++appState.agentRun;
   appState.agentRunning = true;
+  renderLessonSuggestions();
   if (els.runAgentPrepBtn) els.runAgentPrepBtn.disabled = true;
 
   try {
@@ -791,6 +918,7 @@ async function runAgentPrepFlow(rawGoal) {
     appState.selectedDirectionId = plan.direction.id;
     if (els.directionCustomReq) els.directionCustomReq.value = goal;
 
+    writeLessonDraft(plan.lesson.id, 'generated', { playbook: plan.playbook, direction: plan.direction });
     appState.playbook = getLessonPlaybook(plan.lesson, plan.direction, plan.playbook);
     appState.activeActIndex = 0;
 
@@ -798,7 +926,7 @@ async function runAgentPrepFlow(rawGoal) {
       addAgentTrace(step.label, step.summary, 'ok');
     }
 
-    await buildAndEnterLab({ preservePlaybook: true });
+    await buildAndEnterLab({ preservePlaybook: true, generatedSession: true });
   } catch (err) {
     if (run !== appState.agentRun) return;
     addAgentTrace('智能备课', err?.message || '规划失败', 'error');
@@ -984,7 +1112,7 @@ async function buildAndEnterLab(opts = {}) {
     return `<button type="button" class="seg-btn" data-stage-direction="${escapeHtml(direction.id)}" aria-pressed="${direction === dir}" title="${escapeHtml(direction.title)}">${escapeHtml(direction.id)} · ${label}</button>`;
   }).join('');
   if (!opts?.preservePlaybook) {
-    appState.playbook = getLessonPlaybook(ctx.lesson, dir);
+    appState.playbook = getLessonPlaybook(ctx.lesson, dir, opts.generated);
     appState.activeActIndex = 0;
   }
   renderLessonPlan(ctx, dir);
@@ -1002,6 +1130,10 @@ async function buildAndEnterLab(opts = {}) {
   }
   renderRecordsTable();
 
+  if (!soundFx) import('./scenes/sound_fx.js').then((module) => {
+    soundFx = module;
+    showSoundState();
+  }).catch(() => {});
   const engine = dir.engineType || ctx.lesson.presetEngine || 'ai_sandbox';
   appState.activeEngine = engine;
   els.captureSceneBtn.classList.toggle('hidden', !SCENE_LOADERS[engine] && engine !== 'solar_sandbox');
@@ -1026,6 +1158,10 @@ async function buildAndEnterLab(opts = {}) {
       appState.inquiry.caseHistory = history.caseHistory;
     }
     lessonPlanContent.querySelectorAll('[data-prep-rehearse]').forEach((button) => { button.disabled = !appState.inquiry; });
+    rememberPrep(ctx.lesson.id, {
+      direction: dir.id, act: opts.keepWork ? appState.activeActIndex : -1,
+      ...(!opts.keepWork && { generated: Boolean(opts.generatedSession) })
+    });
     initCopilotGreeting(ctx, dir, engine);
   }
 }
@@ -1050,6 +1186,9 @@ async function mountSculptedScene(engine, dir, ctx, run, opts, initialView) {
     mysteryLayout: inquiryMode === 'mystery',
     canManipulate: () => !isMysteryInspection(),
     onRecordExperiment: appendExperimentRecord,
+    onSound: (effect) => {
+      if (run === appState.labRun && appState.step === 3 && (!isMysteryInspection() || effect !== 'success')) soundFx?.playSound(effect);
+    },
     onHudUpdate: renderPendulumHud,
     onFaultViewChange: (focused) => {
       if (appState.inquiry && run === appState.labRun) {
@@ -1342,6 +1481,7 @@ async function submitMysteryGuess(guess) {
   const recap = `你找对了：${fault.principle} 接下来，${fault.correction}`;
   if (correct) {
     inquiry.solved = true;
+    soundFx?.playSound('success');
     if (!inquiry.caseHistory.has(mystery.fault)) {
       inquiry.caseHistory.set(mystery.fault, { phenomenon: mystery.phenomenon, cause: mystery.suspects[mystery.correct], fault, fixed: false });
     }
@@ -1717,6 +1857,7 @@ function syncEarthDeckControls(s) {
 const OPTICS_CONTROLS = {
   straight: [['offset', '2 号挡板偏移', -8, 8, 0.1, ' cm', 10], ['laserAngle', '激光方向', -12, 12, 1, '°']],
   reflect: [['mirrorAngle', '镜面旋转', -60, 60, 1, '°'], ['laserAngle', '激光方向', -12, 12, 1, '°']],
+  periscope: [['secondMirrorAngle', '下镜角度', 25, 65, 1, '°']],
   shadow: [['sunAltitude', '太阳高度', 30, 80, 1, '°'], ['sunAzimuth', '太阳方位', 0, 359, 1, '°']]
 };
 const MECHANICS_CONTROLS = {
@@ -1738,6 +1879,7 @@ function renderNewSceneDeck(engine) {
     </div>`).join('');
   els.controlDeck.innerHTML = `<div class="deck-group">
     ${Object.entries(modes).map(([mode, label]) => `<button type="button" class="seg-btn" data-scene-mode="${mode}">${label}</button>`).join('')}
+    <button type="button" class="seg-btn hidden" id="sceneExtensionBtn">${optics ? '🔭 潜望镜双镜反射' : '⛰️ 缓坡 vs 陡坡同屏对照'}</button>
     </div>${groupHtml}
     ${optics ? '' : `<div class="deck-group" id="mechanicsRun">
       <label>表面 <select id="mechanicsSurface">${Object.entries(appState.sceneModule.SURFACES).map(([key, spec]) => `<option value="${key}">${spec.label}</option>`).join('')}</select></label>
@@ -1751,6 +1893,12 @@ function renderNewSceneDeck(engine) {
       [input.dataset.sceneField]: Number(input.value) / Number(input.dataset.scale)
     }));
   });
+  document.getElementById('sceneExtensionBtn').addEventListener('click', () => {
+    const scene = appState.activeScene;
+    const extension = optics ? 'periscope' : 'slope_compare';
+    const mode = scene.getState().mode === extension ? (optics ? 'reflect' : 'inclined_plane') : extension;
+    scene.applyControl({ mode, resetFault: true });
+  });
   document.getElementById('newSceneRecord').addEventListener('click', () => appState.activeScene.recordCurrent());
   if (!optics) {
     document.getElementById('mechanicsSurface').addEventListener('change', (event) =>
@@ -1761,6 +1909,13 @@ function renderNewSceneDeck(engine) {
 
 function syncNewSceneControls(s) {
   syncInquiryAvailability(s);
+  const optics = s.engine === 'optics';
+  const extensionBtn = document.getElementById('sceneExtensionBtn');
+  const extension = optics ? 'periscope' : 'slope_compare';
+  const base = optics ? 'reflect' : 'inclined_plane';
+  extensionBtn.classList.toggle('hidden', ![extension, base].includes(s.mode) ||
+    Boolean(appState.inquiry && appState.inquiry.mode !== 'standard'));
+  extensionBtn.setAttribute('aria-pressed', String(s.mode === extension));
   els.controlDeck.querySelectorAll('[data-scene-mode]').forEach((btn) => {
     const active = btn.dataset.sceneMode === s.mode;
     btn.classList.toggle('active', active);
@@ -1779,16 +1934,22 @@ function syncNewSceneControls(s) {
 
   const { formatHudMetrics } = appState.sceneModule;
   let title, metric, hint;
-  if (s.engine === 'optics') {
-    if (s.mode === 'straight') {
+  if (optics) {
+    if (s.mode === 'periscope') {
+      title = '潜望镜双镜反射';
+      metric = s.hit ? '两次反射 · 绿灯亮' : '光路偏离标靶';
+      hint = '上镜保持 45°，转动下镜，观察绕过遮挡板的光路。';
+    } else if (s.mode === 'straight') {
       title = '直线传播';
       metric = s.hit ? '标靶已亮绿灯' : s.blockedCard ? '光斑停在 ' + s.blockedCard + ' 号挡板' : '未命中标靶';
       hint = '点击或拖动 2 号挡板，观察红光和标靶。';
     } else if (s.mode === 'reflect') {
-      title = s.hit ? '🎯 反射命中！' : '平面镜反射';
-      metric = s.incidence === null ? '光束未照到镜面'
+      title = s.hit ? '🎯 反射命中！' : '光的反射';
+      metric = s.faultType === 'diffuse_paper' ? (isMysteryInspection() ? '标靶未亮' : '光线发散 · 标靶未亮')
+        : s.incidence === null ? '光束未照到镜面'
         : `入射角 ${formatHudMetrics([s.incidence, '°', 1])} · 反射角 ${formatHudMetrics([s.reflection, '°', 1])}`;
-      hint = '拖动镜面滑块，或点击 3D 镜面旋转。角度都相对于法线。';
+      hint = s.faultType === 'diffuse_paper' && !isMysteryInspection() ? '白纸反射后的光分散到多个方向。'
+        : '拖动镜面滑块，或点击 3D 镜面旋转。角度都相对于法线。';
     } else {
       title = '阳光下的影子';
       metric = `影长 ${formatHudMetrics([s.shadowLength, ' m', 2])} · 影子方位 ${s.shadowAzimuth}°`;
@@ -1803,7 +1964,13 @@ function syncNewSceneControls(s) {
     startBtn.textContent = s.running ? '测量中…' : cart ? '▶ 发车计时' : '▶ 拉动测力';
     startBtn.disabled = s.running;
     document.getElementById('newSceneRecord').disabled = !lever && !s.canRecord && s.faultType !== 'unzeroed_gauge';
-    if (lever) {
+    if (s.mode === 'slope_compare') {
+      title = '缓坡 vs 陡坡 · 同高 0.80 m';
+      metric = s.running || s.canRecord
+        ? s.slopes.map(({ angle, force, length }) => angle + '° ' + force.toFixed(2) + ' N / ' + length.toFixed(2) + ' m').join(' · ')
+        : '同一高度，哪边省力？';
+      hint = '使用相同木块和表面，同时拉动，比较拉力及沿坡距离。';
+    } else if (lever) {
       title = Math.abs(s.leftMoment - s.rightMoment) < 1e-7 ? '杠杆平衡' : '杠杆倾斜';
       metric = '左 ' + s.leftMoment.toFixed(2) + ' · 右 ' + s.rightMoment.toFixed(2) + ' kg·m';
       hint = '力矩指标为质量 × 力臂。点击 3D 槽增加钩码，按住 Shift 点击减少。';
@@ -1819,11 +1986,16 @@ function syncNewSceneControls(s) {
     }
   }
   const comparingForces = s.mode === 'inclined_plane' && (s.running || s.canRecord);
-  const boardMetric = s.mode === 'inclined_plane' ? `拉力 ${formatHudMetrics([s.gaugeReading, ' N', 2])}`
+  const boardMetric = s.mode === 'slope_compare' && (s.running || s.canRecord)
+    ? s.slopes.map(({ angle, force, length }) => '<span>' + angle + '° · ' + force.toFixed(2) + ' N · ' + length.toFixed(2) + ' m</span>').join('')
+    : s.mode === 'inclined_plane' ? `拉力 ${formatHudMetrics([s.gaugeReading, ' N', 2])}`
     : s.mode === 'reflect' && s.hit ? '🎯 反射命中' : '';
-  els.stageHud.innerHTML = `<div class="hud-box"><strong>${title}</strong>
+  const unstable = s.faultType === 'jerky_pull' && s.running && !s.paused;
+  const unstableStyle = unstable ? ' style="--unstable-reading:' + (0.57 + 0.43 * Math.min(1,
+    Math.abs(s.gaugeReading - s.inclinedForce) / 1.4)).toFixed(2) + '"' : '';
+  els.stageHud.innerHTML = `<div class="hud-box"${unstableStyle}><strong>${title}</strong>
     <div class="hud-metric ${boardMetric ? 'prep-hud' : ''}">${metric}</div>
-    ${boardMetric ? `<div class="hud-metric board-only">${boardMetric}</div>` : ''}
+    ${boardMetric ? `<div class="hud-metric board-only ${s.mode === 'slope_compare' ? 'slope-hud' : ''}">${boardMetric}</div>` : ''}
     <div class="${comparingForces ? '' : 'hud-instruction'}">${hint}</div></div>`;
 }
 
@@ -2460,6 +2632,9 @@ function writeLessonDraft(lessonId, field, value) {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(value));
+    if (field !== 'generated' && appState.labLesson?.id === lessonId) {
+      rememberPrep(lessonId, field === 'playbook' ? { act: appState.activeActIndex } : {});
+    }
   } catch {
     showPageFeedback('当前浏览器无法暂存，刷新前请导出备课内容。');
   }
@@ -2849,6 +3024,7 @@ async function playPlaybookAct(actIndex, announce = true) {
     if (act.control) applySandboxControl(act.control);
   }
 
+  rememberPrep(appState.labLesson?.id, { act: actIndex });
   addAgentTrace('剧本演练', act.title, 'ok');
   return true;
 }
@@ -2897,6 +3073,8 @@ function bindLessonPrep() {
         appState.activeActIndex = Math.min(active > index ? active - 1 : active, acts.length - 1);
       } else if (action === 'reset') {
         appState.playbook = getDefaultPlaybookForLesson(lesson, appState.labDirection);
+        writeLessonDraft(lesson.id, 'generated', null);
+        rememberPrep(lesson.id, { generated: false });
         appState.activeActIndex = 0;
       }
       writeLessonDraft(lesson.id, 'playbook', action === 'reset' ? null : appState.playbook);
@@ -3003,6 +3181,7 @@ function setDockExpanded(expanded) {
 function setWhiteboardMode(active, focus = true) {
   const lesson = appState.step === 3 ? appState.labLesson : getCurrentContext().lesson;
   if (active && !canOpenWhiteboard(lesson)) return;
+  if (!active) setBoardGuess(false);
   els.appShell.classList.toggle('whiteboard-mode', active);
   setBoardComparison(false);
   setBoardPlaybookCue(false);
@@ -3087,8 +3266,24 @@ function resetExperiment() {
   }
 }
 
+function setBoardGuess(active, restoreFocus = false) {
+  boardGuess.classList.toggle('revealing-prompt', active);
+  boardGuess.inert = !active;
+  boardGuessBtn.setAttribute('aria-pressed', String(active));
+  inquiryUi.viewport.inert = active;
+  guessInertTargets.forEach((id) => { document.getElementById(id).inert = active; });
+  if (active) hideActBanner();
+  if (active) boardGuess.focus({ preventScroll: true });
+  else if (restoreFocus) boardGuessBtn.focus({ preventScroll: true });
+}
+
 function handleBoardShortcut(code) {
   if (!els.appShell.classList.contains('whiteboard-mode') || document.querySelector('dialog[open], #apiModal:not(.hidden)')) return false;
+  if (code === 'KeyB') {
+    setBoardGuess(boardGuess.inert, true);
+    return true;
+  }
+  if (!boardGuess.inert) return true;
   if (code === 'ArrowRight' || code === 'PageDown') playPlaybookAct(appState.activeActIndex + 1);
   else if (code === 'ArrowLeft' || code === 'PageUp') playPlaybookAct(appState.activeActIndex - 1);
   else if (code === 'KeyR') resetExperiment();
@@ -3503,6 +3698,8 @@ function bindEvents() {
       (event.code === 'Space' && event.target.closest?.('button:focus-visible'))) return;
     if (handleBoardShortcut(event.code)) event.preventDefault();
   });
+  boardGuessBtn.addEventListener('click', () => setBoardGuess(true));
+  boardGuess.addEventListener('click', () => setBoardGuess(false, true));
   els.whiteboardFullscreenBtn.addEventListener('click', toggleWhiteboardFullscreen);
   document.addEventListener('fullscreenchange', () => {
     const fullscreen = Boolean(document.fullscreenElement);
@@ -3570,11 +3767,33 @@ function bindEvents() {
     renderUnitsAndLessons();
   });
 
+  const soundButtons = [...document.querySelectorAll('[data-sound-toggle]')];
+  const unlockStageSound = (event) => {
+    if (event.isTrusted && navigator.userActivation?.isActive !== false &&
+      appState.step === 3 && !event.target.closest?.('[data-sound-toggle]')) soundFx?.unlockSound();
+  };
+  document.addEventListener('pointerup', unlockStageSound, { capture: true, passive: true });
+  document.addEventListener('keydown', unlockStageSound, { capture: true });
+  soundButtons.forEach((button) => button.addEventListener('click', () => {
+    soundFx?.setSoundMuted(!soundFx.isSoundMuted());
+    showSoundState();
+  }));
+  showSoundState();
+
+  els.agentGoalInput.addEventListener('input', renderLessonSuggestions);
+  els.agentGoalInput.addEventListener('focus', renderLessonSuggestions);
+  bindVoicePrep();
+  const dismissSuggestions = (event) => {
+    if (!event.target.closest?.('#agentFloatingBar')) lessonSuggestions.classList.add('hidden');
+  };
+  document.addEventListener('pointerdown', dismissSuggestions);
+  document.addEventListener('focusin', dismissSuggestions);
   els.runAgentPrepBtn?.addEventListener('click', () => {
     runAgentPrepFlow(els.agentGoalInput?.value || '');
   });
 
   els.agentGoalInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') lessonSuggestions.classList.add('hidden');
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       runAgentPrepFlow(els.agentGoalInput.value);
@@ -3586,6 +3805,7 @@ function bindEvents() {
       const prompt = AGENT_DEMO_PROMPTS.find((item) => item.id === chip.dataset.agentDemo);
       els.agentGoalInput.value = prepExamples[chip.dataset.agentDemo] || prompt?.goalText || '';
       els.agentGoalInput.focus();
+      renderLessonSuggestions();
     });
   });
 
@@ -3826,6 +4046,16 @@ function bindWorkbench() {
     }
   });
 
+  lessonSuggestions.addEventListener('click', (event) => {
+    const id = event.target.closest('[data-suggested-lesson]')?.dataset.suggestedLesson;
+    if (id) openGalleryLesson(getLessonLocationById(id), 'prep');
+  });
+  recentPrep.addEventListener('click', (event) => {
+    const id = event.target.closest('[data-resume-prep]')?.dataset.resumePrep;
+    if (!id) return;
+    const entry = readRecentPrep().find((item) => item.id === id);
+    if (entry) openGalleryLesson(getPrepLocation(entry), 'prep', entry);
+  });
   templateGrid.addEventListener('click', (event) => {
     const card = event.target.closest('[data-template-id]');
     if (!card) return;
@@ -3841,21 +4071,43 @@ function bindWorkbench() {
       ).finally(() => { button.disabled = false; });
       return;
     }
-    clearAgentRun();
-    Object.assign(appState, {
-      volumeId: volume.id, unitId: unit.id, lessonId: lesson.id, customLessonEntry: null,
-      conceptFilter: 'all', directionLesson: null
-    });
-    els.conceptFilterSelect.value = 'all';
-    els.directionCustomReq.value = '';
-    renderUnitsAndLessons();
-    window.scrollTo(0, 0);
-    const entering = action === 'board' ? setWhiteboardMode(true) : goToStep(action === 'directions' ? 2 : 3);
-    Promise.resolve(entering).catch(() => {
-      goToStep(1);
-      showPageFeedback('3D 实验加载失败，请刷新或使用支持 WebGL 的浏览器。');
-    });
+    openGalleryLesson({ volume, unit, lesson }, action);
   });
+}
+
+async function openGalleryLesson(location, action, history) {
+  const { volume, unit, lesson, isCustom } = location;
+  clearAgentRun();
+  Object.assign(appState, { customLessonEntry: isCustom ? location : null, conceptFilter: 'all', directionLesson: null });
+  if (!isCustom) Object.assign(appState, { volumeId: volume.id, unitId: unit.id, lessonId: lesson.id });
+  if (appState.builtInOnly && !isBuiltInOrVerifiedLesson(lesson)) {
+    appState.builtInOnly = false;
+    els.builtInOnly.checked = false;
+  }
+  els.conceptFilterSelect.value = 'all';
+  els.directionCustomReq.value = '';
+  renderUnitsAndLessons();
+  try {
+    if (history) {
+      const ctx = getCurrentContext();
+      const saved = history.generated ? readLessonDraft(lesson.id, 'generated') : null;
+      const directions = getFallbackDirections(lesson, ctx.coreConcept, ctx.gradeBand);
+      if (saved?.playbook?.lessonId === lesson.id && saved.direction?.id === history.direction) {
+        const index = directions.findIndex(({ id }) => id === history.direction);
+        if (index >= 0) directions[index] = saved.direction;
+      }
+      appState.directions = directions;
+      appState.directionLesson = lesson;
+      appState.selectedDirectionId = directions.find(({ id }) => id === history.direction)?.id
+        || (directions.find((item) => item.recommended) || directions[0]).id;
+      await buildAndEnterLab({ generated: saved?.playbook, generatedSession: Boolean(saved?.playbook) });
+      if (Number.isInteger(history.act) && history.act >= 0 && appState.labLesson === lesson) await playPlaybookAct(history.act, false);
+    } else if (action === 'board') await setWhiteboardMode(true);
+    else await goToStep(action === 'directions' ? 2 : 3);
+  } catch {
+    goToStep(1);
+    showPageFeedback('3D 实验加载失败，请刷新或使用支持 WebGL 的浏览器。');
+  }
 }
 
 async function openBoardLink(params) {
