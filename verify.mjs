@@ -883,7 +883,7 @@ async function testPagesDeepSeek() {
       upstreamCalls++;
       assert.equal(endpoint, 'https://api.deepseek.com/v1/chat/completions');
       assert.equal(init.headers.Authorization, 'Bearer ' + secret);
-      assert.equal(init.redirect, 'error');
+      assert.equal(init.redirect, 'manual');
       assert.deepEqual(JSON.parse(init.body), { model: 'deepseek-chat', ...data });
       return Response.json({ choices: [{ message: { content: '哪一组融化得更快？', reasoning_content: 'private' } }] });
     };
@@ -933,6 +933,91 @@ async function testPagesDeepSeek() {
     const timedOut = await post(body, '203.0.113.3');
     assert.equal(timedOut.status, 504);
     assert.ok(!(await timedOut.text()).includes(secret));
+
+    // 1. 清洗含首尾空白与换行的环境变量
+    AbortSignal.timeout = origTimeout;
+    globalThis.fetch = async (endpoint, init) => {
+      assert.equal(endpoint, 'https://api.deepseek.com/v1/chat/completions');
+      assert.equal(init.headers.Authorization, 'Bearer ' + secret);
+      assert.equal(JSON.parse(init.body).model, 'deepseek-chat');
+      return Response.json({ choices: [{ message: { content: '已自动清洗配置' } }] });
+    };
+    const dirtyEnv = {
+      ...env,
+      DEEPSEEK_API_KEY: `  \r\n${secret}\n `,
+      DEEPSEEK_MODEL: '  deepseek-chat \r\n',
+      DEEPSEEK_BASE_URL: ' https://api.deepseek.com/v1 \n'
+    };
+    const trimmedRes = await onRequestPost({ env: dirtyEnv, request: makeRequest(body, '203.0.113.4') });
+    assert.equal(trimmedRes.status, 200);
+
+    // 2. AbortSignal.timeout 缺失时走 AbortController 兜底
+    AbortSignal.timeout = undefined;
+    const fallbackTimeoutRes = await onRequestPost({ env, request: makeRequest(body, '203.0.113.5') });
+    assert.equal(fallbackTimeoutRes.status, 200);
+    AbortSignal.timeout = origTimeout;
+
+    // 3. D1 首次报 no such table 时自动建表并重试成功
+    let autoTableCreated = false;
+    const lazyTableEnv = {
+      DEEPSEEK_API_KEY: secret,
+      AI_QUOTA: {
+        prepare: (sql) => ({
+          run: async () => {
+            if (sql.startsWith('CREATE TABLE IF NOT EXISTS ai_daily_quota')) autoTableCreated = true;
+            return { success: true };
+          },
+          bind: () => ({
+            first: async () => {
+              if (!autoTableCreated) throw new Error('no such table: ai_daily_quota');
+              return { used: 1 };
+            }
+          })
+        })
+      }
+    };
+    const autoCreatedRes = await onRequestPost({ env: lazyTableEnv, request: makeRequest(body, '203.0.113.6') });
+    assert.equal(autoTableCreated, true);
+    assert.equal(autoCreatedRes.status, 200);
+
+    // 4. D1 持续故障时自动降级到内存限流
+    const brokenD1Env = {
+      DEEPSEEK_API_KEY: secret,
+      AI_QUOTA: {
+        prepare: () => ({
+          run: async () => { throw new Error('D1 read-only or unavailable'); },
+          bind: () => ({
+            first: async () => { throw new Error('D1 network error'); }
+          })
+        })
+      }
+    };
+    const memFallbackRes = await onRequestPost({ env: brokenD1Env, request: makeRequest(body, '203.0.113.7') });
+    assert.equal(memFallbackRes.status, 200);
+    assert.equal(memFallbackRes.headers.get('X-AI-Quota-Mode'), 'memory-fallback');
+
+    // 5. 上游返回 402 返回结构化脱敏诊断 JSON
+    globalThis.fetch = async () => Response.json(
+      { error: { code: 'insufficient_balance', message: `Balance low for ${secret}` } },
+      { status: 402 }
+    );
+    const err402Res = await post(body, '203.0.113.8');
+    assert.equal(err402Res.status, 502);
+    const err402Text = await err402Res.text();
+    assert.ok(!err402Text.includes(secret));
+    const err402Json = JSON.parse(err402Text);
+    assert.equal(err402Json.stage, 'upstream');
+    assert.equal(err402Json.upstreamStatus, 402);
+    assert.equal(err402Json.upstreamCode, 'insufficient_balance');
+    assert.ok(err402Json.error.includes('402') && err402Json.error.includes('余额不足'));
+
+    // 6. 上游返回 302 重定向时拦截并返回 502 JSON
+    globalThis.fetch = async () => new Response(null, { status: 302, headers: { Location: 'https://evil.example/' } });
+    const redirectRes = await post(body, '203.0.113.9');
+    assert.equal(redirectRes.status, 502);
+    const redirectJson = await redirectRes.json();
+    assert.equal(redirectJson.stage, 'upstream');
+    assert.equal(redirectJson.upstreamStatus, 302);
 
     const routes = JSON.parse(await fs.readFile(path.join(__dirname, 'public/_routes.json'), 'utf8'));
     assert.deepEqual(routes.include, ['/api/chat']);
