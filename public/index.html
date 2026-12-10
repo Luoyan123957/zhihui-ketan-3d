@@ -11,11 +11,11 @@
     "imports": {
       "three": "./vendor/three-r160/three.module.min.js",
       "three/addons/controls/OrbitControls.js": "./vendor/three-r160/OrbitControls.js",
-      "./data/agent_planner.js": "./data/agent_planner.js?v=science-v21",
+      "./data/agent_planner.js": "./data/agent_planner.js?v=teaching-v22",
       "./data/fault_inquiry.js": "./data/fault_inquiry.js?v=science-v21",
       "./data/lesson_plan.js": "./data/lesson_plan.js?v=classroom-v20",
-      "./data/sandbox_presets.js": "./data/sandbox_presets.js?v=science-v21",
-      "./data/textbook_2022.js": "./data/textbook_2022.js?v=science-v21",
+      "./data/sandbox_presets.js": "./data/sandbox_presets.js?v=teaching-v22",
+      "./data/textbook_2022.js": "./data/textbook_2022.js?v=teaching-v22",
       "./scenes/circuit.js": "./scenes/circuit.js?v=science-v21",
       "./scenes/fault_physics.js": "./scenes/fault_physics.js?v=classroom-v20",
       "./scenes/earth.js": "./scenes/earth.js?v=science-v21",
@@ -27,7 +27,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=science-v21" />
+  <link rel="stylesheet" href="./style.css?v=teaching-v22" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -57,7 +57,7 @@
       </nav>
       <div class="sidebar-foot">
         <button type="button" id="modeToggleBtn" class="rail-item mode-pill demo" aria-label="当前为演示模式，点击切换">
-          <span class="mode-dot" aria-hidden="true"></span><span id="modeToggleText" class="rail-label">21 节 3D 实验免 API 可用</span>
+          <span class="mode-dot" aria-hidden="true"></span><span id="modeToggleText" class="rail-label">6 大通用 3D 物理引擎 · 驱动 21 节高频实验课</span>
         </button>
       </div>
     </aside>
@@ -92,7 +92,7 @@
         <section id="agentFloatingBar" class="agent-hero" aria-labelledby="agentHeroTitle">
           <h1 id="agentHeroTitle"><img src="./icon.svg?v=atom-loader" alt="" width="44" height="44">Hi，我是小科智教</h1>
           <div class="agent-input-bar">
-            <textarea id="agentGoalInput" rows="3" placeholder="一句话备课 | 帮我生成五上《摆的快慢》3D 实验与 4 幕错因剧本，重点突破“半摆当一摆”……" aria-label="输入备课需求"></textarea>
+            <textarea id="agentGoalInput" rows="3" placeholder="一句话备课 | 帮我生成五上《摆的快慢》3D 实验与 4 幕错因剧本，重点突破“半摆当一摆”……" aria-label="输入备课需求或科学问题"></textarea>
             <div class="agent-input-tools">
               <div class="agent-demo-chips" role="group" aria-label="试用备课能力">
                 <button type="button" class="agent-demo-chip" data-agent-demo="experiment">🧪 3D 交互实验</button>
@@ -106,6 +106,15 @@
             </div>
           </div>
           <ul id="lessonSuggestions" class="lesson-suggestions hidden" aria-label="找课建议"></ul>
+          <section id="homeInquiry" class="home-inquiry hidden" aria-labelledby="homeInquiryTitle">
+            <header>
+              <h2 id="homeInquiryTitle">科学探究对话</h2>
+              <button type="button" id="closeHomeInquiry" class="icon-close" aria-label="关闭探究对话">✕</button>
+            </header>
+            <div id="homeInquiryHistory" class="home-inquiry-history" role="log" aria-label="探究对话记录"></div>
+            <p id="homeInquiryStatus" role="status" hidden></p>
+            <button type="button" id="homeInquirySettings" class="btn secondary small hidden">⚙️ 打开 API 设置</button>
+          </section>
           <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
         </section>
         <nav class="home-tabs" aria-label="首页视图">
@@ -467,7 +476,7 @@
         <button type="button" id="closeApiModalBtn" class="icon-close" aria-label="关闭">✕</button>
       </div>
       <div class="modal-body">
-        <div id="envKeyNotice" class="env-notice">正在检测服务端环境变量 GEMINI_API_KEY 状态…</div>
+        <div id="envKeyNotice" class="env-notice">6 大通用 3D 物理引擎 · 驱动 21 节高频实验课</div>
 
         <div class="form-row">
           <label for="providerSelect">接口协议类型</label>
@@ -495,8 +504,8 @@
         </div>
 
         <div class="form-row">
-          <label for="apiKeyInput">API Key（仅保存在当前浏览器 localStorage，留空且服务端已配 Gemini 环境变量时自动透传）</label>
-          <input id="apiKeyInput" type="password" placeholder="粘贴 API Key 或留空使用服务端 GEMINI_API_KEY" autocomplete="off" />
+          <label for="apiKeyInput">自有 API Key（仅保存在当前浏览器，优先于免费体验额度）</label>
+          <input id="apiKeyInput" type="password" placeholder="粘贴自有 Key，或留空使用站点可用的体验通道" autocomplete="off" />
         </div>
 
         <div id="testConnStatus" class="test-status hidden"></div>
@@ -564,6 +573,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=science-v21"></script>
+  <script type="module" src="./app.js?v=teaching-v22"></script>
 </body>
 </html>

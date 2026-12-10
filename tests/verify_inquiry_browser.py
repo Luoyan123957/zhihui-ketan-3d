@@ -1619,6 +1619,95 @@ with sync_playwright() as pw:
     assert not errors,errors
     print('v17 剧本自动暂存、A4 与逐幕 PPT 同步、白板批注、收起读数及切幕横幅通过',flush=True)
 
+    agent=browser.new_page(viewport={'width':1280,'height':720},ignore_https_errors=True)
+    agent.on('pageerror',lambda e: errors.append(str(e)))
+    agent.on('console',lambda m: errors.append(m.text) if m.type=='error' else None)
+    agent.on('response',lambda r: errors.append(f'{r.status} {r.url}') if r.status>=400 else None)
+    if OFFLINE:
+        agent.route('**/*',lambda route: route.continue_() if route.request.url.startswith(BASE) else route.abort())
+    agent.route('**/app.js*',instrument)
+    agent.route('**/api/config-status',lambda route: route.fulfill(status=200,content_type='text/plain',body='static'))
+    free_calls=[]
+    own_calls=[]
+    def mock_free(route):
+        if route.request.method=='GET':
+            route.fulfill(json={'available':True,'provider':'deepseek','dailyLimit':30},headers={'X-RateLimit-Remaining':'30'})
+            return
+        data=route.request.post_data_json
+        assert 'Authorization' not in route.request.headers and 'apiKey' not in data
+        free_calls.append(data)
+        system=data['messages'][0]['content']
+        if '只润色每幕' in system:
+            acts=json.loads(data['messages'][1]['content'])['acts']
+            reply=json.dumps({'goalSummary':'先预测，后对比。','acts':[{'id':acts[0]['id'],'title':'先预测灯泡状态'}]})
+        elif '课堂快照' in system:
+            # A question can never execute even an unexpected control returned by the model.
+            reply=json.dumps({'reply':'红线接到哪里？试着用记录里的正常通路做对比。','control':{'resetFault':True}})
+        else:
+            reply='把冰块放在室内和较冷的地方，猜猜哪块先出现水珠？'
+        route.fulfill(json={'model':'deepseek-chat','choices':[{'message':{'content':reply}}]},
+                      headers={'X-RateLimit-Remaining':str(30-len(free_calls))})
+    def mock_own(route):
+        own_calls.append(route.request.headers.get('authorization'))
+        route.fulfill(json={'choices':[{'message':{'content':json.dumps({'reply':'你能先比一比两条回路吗？'})}}]})
+    agent.route('**/api/chat',mock_free)
+    agent.route('https://own-model.test/v1/chat/completions',mock_own)
+    agent.goto(BASE,wait_until='networkidle',timeout=60000)
+    expect(agent.locator('#modeToggleText')).to_contain_text('今日余 30/30')
+    agent.locator('#agentGoalInput').fill('为什么冰块会融化？')
+    agent.locator('#agentGoalInput').press('Enter')
+    expect(agent.locator('#homeInquiryHistory .assistant')).to_contain_text('猜猜哪块先出现水珠')
+    expect(agent.locator('#agentRunPanel')).to_be_hidden()
+    agent.locator('#agentGoalInput').fill('还有什么可以观察？')
+    agent.locator('#runAgentPrepBtn').click()
+    expect(agent.locator('#homeInquiryHistory .assistant')).to_have_count(2)
+    assert len(free_calls[1]['messages'])==4 and '苏格拉底' in free_calls[1]['messages'][0]['content']
+    expect(agent.locator('#modeToggleText')).to_contain_text('今日余 28/30')
+    agent.locator('#agentGoalInput').fill('备一节《简易电路》，生成课堂剧本')
+    agent.locator('#runAgentPrepBtn').click()
+    expect(agent.locator('#stageLessonTitle')).to_have_text('简易电路')
+    expect(agent.locator('#lessonPlaybookSection .playbook-act').first).to_contain_text('先预测灯泡状态')
+    expect(agent.locator('#homeInquiry')).to_be_hidden()
+
+    agent.locator('#circuitRecordBtn').click()
+    agent.locator('[data-cmode="short"]').click()
+    agent.locator('#copilotTab').click()
+    expect(agent.locator('#chatHistory')).to_contain_text('沿红色导线找一找')
+    agent.locator('#chatInput').fill('直接告诉我电路怎么连？')
+    agent.locator('#chatInput').press('Enter')
+    expect(agent.locator('#chatHistory .assistant').last).to_contain_text('用记录里的正常通路做对比')
+    state=json.loads(free_calls[-1]['messages'][0]['content'].split('课堂快照')[1].split('\n')[1])
+    assert state['lessonId']=='4b-u2-l2' and state['state']['isShortAlarm'] and state['recordCount']==1 and state['records']
+    assert agent.evaluate('qa.activeScene.getState().isShortAlarm')
+    expect(agent.locator('#copilotModeBadge')).to_contain_text('今日余 26/30')
+
+    agent.locator('#openSettingsBtn').click()
+    expect(agent.locator('#envKeyNotice')).to_contain_text('6 大通用 3D 物理引擎 · 驱动 21 节高频实验课')
+    agent.locator('#providerSelect').select_option('openai_compat')
+    agent.locator('#baseUrlInput').fill('https://own-model.test/v1')
+    agent.locator('#modelInput').fill('test-model')
+    agent.locator('#apiKeyInput').fill('test-teacher-key')
+    agent.locator('#saveApiBtn').click()
+    agent.locator('#chatInput').fill('为什么短路时灯泡不亮？')
+    agent.locator('#chatInput').press('Enter')
+    expect(agent.locator('#chatHistory .assistant').last).to_contain_text('比一比两条回路')
+    assert len(free_calls)==4 and own_calls==['Bearer test-teacher-key']
+    expect(agent.locator('#modeToggleText')).to_have_text('实时 AI 模式')
+    agent.locator('#galleryNavBtn').click()
+    agent.locator('.template-card[data-template-id="5a-u3-l3"] .cover-open').click()
+    background=agent.locator('.teacher-background')
+    expect(background.locator('summary')).to_have_text('教师学科背景锦囊')
+    expect(background.locator('p')).to_be_hidden()
+    expect(agent.locator('#stageHud')).not_to_contain_text('2π')
+    background.locator('summary').click()
+    expect(background.locator('p')).to_be_visible()
+    agent.locator('#stageWhiteboardBtn').click()
+    expect(background.locator('p')).to_be_hidden()
+    expect(agent.locator('#stageHud')).not_to_contain_text('2π')
+    agent.close()
+    assert not errors,errors
+    print('v22 免费通道、连贯探究对话、备课意图、主动追问、实测上下文、自有 Key 与公式收纳通过',flush=True)
+
     # Check the rendered review desk without approving or publishing any template.
     review=browser.new_page(ignore_https_errors=True)
     review.on('pageerror',lambda e: errors.append(str(e)))

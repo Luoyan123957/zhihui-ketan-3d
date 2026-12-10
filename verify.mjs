@@ -29,7 +29,7 @@ import { buildLessonMarkdown } from './public/data/export_md.js';
 import { buildLessonHtml, buildStudentWorksheetHtml } from './public/data/export_lesson_html.js';
 import { encodeClassroomQr } from './public/data/classroom_qr.js';
 import { buildLessonNotes } from './public/data/lesson_plan.js';
-import { AGENT_DEMO_PROMPTS, getDefaultPlaybookForLesson, planLessonWithAgent } from './public/data/agent_planner.js';
+import { AGENT_DEMO_PROMPTS, getDefaultPlaybookForLesson, planLessonWithAgent, classifyHomeIntent } from './public/data/agent_planner.js';
 import { FEATURED_TEMPLATES } from './public/data/template_covers.js';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './public/data/fault_inquiry.js';
 import {
@@ -841,6 +841,117 @@ async function testCloudAdapters() {
   console.log('✔ Vercel 函数适配器、vercel.json 与 GitHub Pages (.nojekyll) 配置校验通过');
 }
 
+async function testPagesDeepSeek() {
+  const { onRequestGet, onRequestPost } = await import('./functions/api/chat.js');
+  const secret = 'server-only-deepseek-test-key';
+  const url = 'https://example.test/api/chat';
+  const messages = [{ role: 'system', content: '输出 JSON' }, { role: 'user', content: '为什么冰会融化？' }];
+  const quotas = new Map();
+  const env = {
+    DEEPSEEK_API_KEY: secret,
+    AI_QUOTA: {
+      prepare: (sql) => ({
+        bind: (key, day, limit) => ({
+          first: async () => {
+            const used = quotas.get(key) ?? 0;
+            if (sql.startsWith('SELECT')) return used ? { used } : null;
+            assert.match(sql, /ON CONFLICT\(bucket\) DO UPDATE SET used = used \+ 1 WHERE used < \?\s*RETURNING used/);
+            assert.equal(key.length, 64);
+            assert.ok(day >= 20000);
+            if (used >= limit) return null;
+            quotas.set(key, used + 1);
+            return { used: used + 1 };
+          }
+        })
+      })
+    }
+  };
+  const makeRequest = (raw, ip = '203.0.113.1', extra = {}) => new Request(url, {
+    ...(raw === undefined ? {} : { method: 'POST', body: raw }),
+    headers: { 'CF-Connecting-IP': ip, 'Content-Type': 'application/json', ...extra }
+  });
+  const post = (body, ip, headers) => onRequestPost({ env, request: makeRequest(body, ip, headers) });
+  const refresh = () => onRequestGet({ env, request: makeRequest() });
+  const data = { messages, temperature: 0.5, max_tokens: 320, response_format: { type: 'json_object' } };
+  const body = JSON.stringify({ ...data, apiKey: 'ignored', model: 'ignored', baseUrl: 'https://ignored.test/' });
+  const origFetch = globalThis.fetch;
+  const origTimeout = AbortSignal.timeout;
+  const origNow = Date.now;
+  try {
+    let upstreamCalls = 0;
+    globalThis.fetch = async (endpoint, init) => {
+      upstreamCalls++;
+      assert.equal(endpoint, 'https://api.deepseek.com/v1/chat/completions');
+      assert.equal(init.headers.Authorization, 'Bearer ' + secret);
+      assert.equal(init.redirect, 'error');
+      assert.deepEqual(JSON.parse(init.body), { model: 'deepseek-chat', ...data });
+      return Response.json({ choices: [{ message: { content: '哪一组融化得更快？', reasoning_content: 'private' } }] });
+    };
+    assert.deepEqual(await (await onRequestGet({ env: {}, request: makeRequest() })).json(),
+      { available: false, provider: 'deepseek', dailyLimit: 30 });
+    const pending = await onRequestGet({ env: { DEEPSEEK_API_KEY: secret }, request: makeRequest() });
+    assert.equal((await pending.json()).available, true);
+    assert.equal(pending.headers.get('X-AI-Quota-Ready'), '0');
+    const readiness = await refresh();
+    assert.deepEqual(await readiness.json(), { available: true, provider: 'deepseek', dailyLimit: 30 });
+    assert.equal(readiness.headers.get('X-RateLimit-Remaining'), '30');
+    assert.equal((await onRequestPost({ env: {}, request: makeRequest(body) })).status, 503);
+    assert.equal((await onRequestPost({ env: { DEEPSEEK_API_KEY: secret }, request: makeRequest(body) })).status, 503);
+    assert.equal((await post(body, '')).status, 403);
+    assert.equal((await post(body, undefined, { Origin: 'https://other.test' })).status, 403);
+    assert.equal((await post(body, undefined, { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await post('ill-formed JSON')).status, 400);
+    assert.equal((await post('{"messages":[{"role":"tool","content":""}]}')).status, 400);
+    assert.equal((await post(JSON.stringify({ messages, max_tokens: 99999 }))).status, 400);
+    assert.equal((await post('中'.repeat(33000))).status, 413);
+    assert.equal(upstreamCalls, 0);
+
+    const requests = await Promise.all(Array.from({ length: 35 }, () => post(body)));
+    assert.equal(requests.filter(({ status }) => status === 200).length, 30);
+    assert.equal(requests.filter(({ status }) => status === 429).length, 5);
+    const served = await requests[0].text();
+    assert.ok(served.includes('哪一组融化得更快？') && !served.includes(secret) && !served.includes('private'));
+    const rejected = requests.find(({ status }) => status === 429);
+    assert.ok(Number(rejected.headers.get('Retry-After')) > 0);
+    assert.equal((await rejected.json()).remaining, 0);
+    assert.equal((await refresh()).headers.get('X-RateLimit-Remaining'), '0');
+    assert.equal((await post(body, '203.0.113.2')).headers.get('X-RateLimit-Remaining'), '29');
+    assert.equal(upstreamCalls, 31);
+    const resetAt = Number(rejected.headers.get('X-RateLimit-Reset'));
+    Date.now = () => resetAt * 1000;
+    const renewed = await refresh();
+    assert.equal(renewed.headers.get('X-RateLimit-Remaining'), '30');
+    assert.equal(Number(renewed.headers.get('X-RateLimit-Reset')), resetAt + 86400);
+    Date.now = origNow;
+
+    globalThis.fetch = async () => Response.json({ upstreamSecret: secret }, { status: 500 });
+    const unavailable = await post(body, '203.0.113.3');
+    assert.equal(unavailable.status, 502);
+    assert.ok(!(await unavailable.text()).includes(secret));
+    AbortSignal.timeout = () => AbortSignal.abort();
+    globalThis.fetch = async () => { throw new Error(secret); };
+    const timedOut = await post(body, '203.0.113.3');
+    assert.equal(timedOut.status, 504);
+    assert.ok(!(await timedOut.text()).includes(secret));
+
+    const routes = JSON.parse(await fs.readFile(path.join(__dirname, 'public/_routes.json'), 'utf8'));
+    assert.deepEqual(routes.include, ['/api/chat']);
+    const staticStatus = JSON.parse(await fs.readFile(path.join(__dirname, 'public/api/chat'), 'utf8'));
+    assert.equal(staticStatus.available, false);
+    for (const question of ['为什么冰块会融化', '直接告诉我电路怎么连', '《光的反射》为什么发生？', '讲讲光的反射']) {
+      assert.equal(classifyHomeIntent(question), 'question', question);
+    }
+    for (const prep of ['备一节五上《摆的快慢》，重点是半摆当一摆', '光是怎样传播的', '三年级《水沸腾了》', '探究降落伞下降快慢']) {
+      assert.equal(classifyHomeIntent(prep), 'prep', prep);
+    }
+  } finally {
+    globalThis.fetch = origFetch;
+    AbortSignal.timeout = origTimeout;
+    Date.now = origNow;
+  }
+  console.log('✔ Pages DeepSeek 状态探测、限量转发、同 IP 并发额度、错误脱敏及首页意图分流通过');
+}
+
 async function main() {
   await testJavaScriptSyntax();
   await testCurriculumData();
@@ -853,6 +964,7 @@ async function main() {
   await testClassroomQrAndIcons();
   await testServerHttpAndSecurity();
   await testCloudAdapters();
+  await testPagesDeepSeek();
   console.log('\n🎉 全部自动化自检通过！');
 }
 

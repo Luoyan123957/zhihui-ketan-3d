@@ -683,6 +683,20 @@ function matchTextbookLesson(goalText) {
   return null;
 }
 
+export function isScienceQuestion(text) {
+  return /为什么|为何|怎么|怎样|如何|什么|多少|哪[个些里]|会不会|是不是|能不能|[吗呢么][？?。！!\s]*$|[？?]|请问|说说|讲讲|解释|(?:直接)?告诉我|标准答案|正确答案|给我.{0,14}(?:答案|结论)/.test(text);
+}
+
+export function classifyHomeIntent(text) {
+  const goal = String(text || '').trim();
+  if (/备课|备.{0,5}节|教案|剧本|课件|教学设计|实验单|(?:设计|生成|做).{0,12}(?:实验|3D|课堂)/.test(goal)) return 'prep';
+  const topic = extractBookTitle(goal);
+  const matched = matchTextbookLesson(goal);
+  const title = topic || matched?.location.lesson.title;
+  if (isScienceQuestion(title ? goal.replace(title, '') : goal)) return 'question';
+  return topic || matched || /^(?:探究|研究|比较|对比|观察|模拟)/.test(goal) ? 'prep' : 'question';
+}
+
 function inferCustomMeta(topicText, context = {}) {
   const text = String(topicText || '');
   let gradeBandId = context.gradeBandId || '3-4';

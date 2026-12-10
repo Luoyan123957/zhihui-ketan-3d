@@ -687,7 +687,7 @@ export const TEXTBOOK_VOLUMES = [
             equipmentList: ['铁架台', '可调摆绳', '摆锤', '标尺', '15 秒秒表'],
             interactionBlueprint: '调整摆绳长度并多次计时，比较各次计数，尝试让单程接近一秒。',
             summary: '工程应用挑战：反复调试摆绳长度，制作一个每分钟精确摆动 60 次（15秒15次）的“秒摆”。',
-            pedagogyTip: '结合单摆周期公式 T=2π√(L/g)，引导学生逐步逼近 L≈25cm 实测 15 秒正好 15 次左右。',
+            pedagogyTip: '从约 25 cm 开始微调摆长，每次用 15 秒实测约 15 次，再检查是否接近每秒一个来回。',
             keyVariables: ['目标摆长微调', '15秒校准计时']
           }
         ]

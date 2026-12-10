@@ -16,7 +16,7 @@ node server.mjs
 
 ## 二、API 配置说明
 
-系统默认开启**「演示兜底模式」**。21 节课可以直接使用单摆、电路、地球、光学、力学和太阳系六个内置引擎。通过本地服务打开时，六个引擎均使用随项目附带的 Three.js。其余课例可浏览器材与交互蓝图，配置 API 后可生成该课的 3D 实验。
+**6 大通用 3D 物理引擎 · 驱动 21 节高频实验课**。有站点免费通道时，未配置自有 Key 的访客自动使用 DeepSeek；其他环境默认开启演示兜底。通过本地服务打开时，六个引擎均使用随项目附带的 Three.js。其余课例可浏览器材与交互蓝图，配置 API 后可生成该课的 3D 实验。
 
 如需启用**「实时 AI 模式」**（实时生成任意课标的 3D 方向卡、AI 实时 3D 沙箱代码生成与报错自愈、自然语言直控 3D 参数）：
 1. **方式 A（推荐，无前端明文密钥）**：在启动前设置环境变量：
@@ -50,8 +50,12 @@ node server.mjs
      git push --atomic origin main "$pages_commit:refs/heads/gh-pages"
      ```
    - **能力说明**：课表、六大内置 3D 引擎和课件导出可在静态站点使用。实时 AI 由浏览器直连支持 CORS 的模型接口，密钥仅保存在当前浏览器。
-2. **Cloudflare Pages（纯静态托管）**：
-   - 构建输出目录设为 `public`，无需构建命令。绑定自定义域名后，白板分享、二维码和 PPT 超链接会从老师打开的页面地址生成。
+2. **Cloudflare Pages（静态资源 + 可选 DeepSeek Functions）**：
+   - 项目根目录使用仓库根，构建输出目录设为 `public`，无需构建命令。`functions/api/chat.js` 提供同源接口，`public/_routes.json` 将 Functions 用量限制在该路由。
+   - 在 Cloudflare 的 D1 创建数据库，用 `functions/ai_quota.sql` 初始化表。进入 Pages 项目的 Settings → Bindings，为 Production 添加该数据库，变量名用 `AI_QUOTA`。
+   - 在 Settings → Variables and Secrets 中将 `DEEPSEEK_API_KEY` 添加为生产环境 Secret。可选变量为 `DEEPSEEK_BASE_URL`（默认 `https://api.deepseek.com/v1`）和 `DEEPSEEK_MODEL`（默认 `deepseek-chat`）。保存后重新部署。密钥不可写入代码或提交本地 `.dev.vars`。
+   - `GET /api/chat` 公开服务状态，配置完成后可用响应头 `X-RateLimit-Remaining` 核验余额。每个 IP 每日最多预留 30 次请求，UTC+8 零点重置。无效请求不扣次数，已发往上游的请求占用额度，包括上游超时。自有 Key 不使用站内额度。
+   - GitHub Pages 使用 `public/api/chat` 的静态状态响应，继续离线演示或浏览器直连；部署不需要填写密钥。
 3. **Vercel 全栈部署（静态站点 + `/api/chat` 服务端代理）**：
    - 仓库已内置 `vercel.json`（托管 `public/`）及 `api/config-status.js`、`api/chat.js`（复用 `lib/chat_core.mjs`）。
    - 在 Vercel 控制台通过 `https://vercel.com/new/clone?repository-url=<你的仓库URL>` 一键导入，并在 Project Settings → Environment Variables 中配置可选的 `GEMINI_API_KEY`。默认 `*.vercel.app` 域名按静态站点处理。需要服务端代理与环境变量密钥时，可为该全栈部署绑定自定义域名。
