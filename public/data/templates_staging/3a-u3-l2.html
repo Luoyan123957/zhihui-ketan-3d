@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>测量气温 - 3D科学探究实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 11px 15px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: min(340px, calc(50vw - 22px));
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0f766e;
+      background: #ccfbf1;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    #hud-left h1 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.3;
+      margin-bottom: 4px;
+    }
+    #hud-left p {
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    #hud-right {
+      right: 14px;
+      width: min(275px, calc(50vw - 22px));
+    }
+    .obs-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    .obs-label { color: #64748b; flex-shrink: 0; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; }
+    .obs-val.sun { color: #d97706; }
+    .obs-val.shade { color: #0284c7; }
+    .obs-val.stable { color: #059669; }
+    .mag-wrap {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.28);
+    }
+    .mag-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 5px;
+    }
+    #magnifier-canvas {
+      width: 100%;
+      height: 106px;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      display: block;
+    }
+    .tested-dots {
+      display: flex;
+      gap: 6px;
+      margin-top: 7px;
+      flex-wrap: wrap;
+    }
+    .dot-chip {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      color: #64748b;
+      border: 1px solid #e2e8f0;
+    }
+    .dot-chip.done {
+      background: #ecfdf5;
+      color: #047857;
+      border-color: #a7f3d0;
+    }
+    #control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px 9px;
+      flex-wrap: wrap;
+      max-width: calc(100% - 24px);
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ctrl-divider {
+      width: 1px;
+      height: 24px;
+      background: rgba(148, 163, 184, 0.35);
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .btn:hover {
+      background: #f8fafc;
+      border-color: #94a3b8;
+    }
+    .btn.active-shade {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .btn.active-sun {
+      background: #d97706;
+      border-color: #d97706;
+      color: #ffffff;
+    }
+    .btn.active-time {
+      background: #0f766e;
+      border-color: #0f766e;
+      color: #ffffff;
+    }
+    .btn.active-door {
+      background: #475569;
+      border-color: #475569;
+      color: #ffffff;
+    }
+    .btn-primary {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: #1d4ed8;
+      border-color: #1d4ed8;
+    }
+    .time-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+    }
+    #toast {
+      position: fixed;
+      top: 74px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: rgba(15, 23, 42, 0.9);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 780px) {
+      .ctrl-divider { display: none; }
+      #hud-left, #hud-right { padding: 9px 11px; }
+      #hud-left h1 { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="hud-left" class="hud-card">
+    <div class="hud-badge">三年级上 · 第三单元 天气</div>
+    <h1>《测量气温》</h1>
+    <p>移动气温计到百叶箱阴凉通风处或阳光直晒处，等待稳定后用右侧放大镜平视读数。</p>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="obs-title">
+      <span>实时气象观测</span>
+      <span id="obs-stability" class="obs-val shade">示数稳定中</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">测温点位</span>
+      <span id="obs-loc" class="obs-val">百叶箱阴凉通风处</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">模拟时段</span>
+      <span id="obs-time" class="obs-val">14:00 (午后)</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">等待计时</span>
+      <span id="obs-timer" class="obs-val">00:00</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">液柱状态</span>
+      <span id="obs-fluct" class="obs-val">平稳变化</span>
+    </div>
+
+    <div class="mag-wrap">
+      <div class="mag-header">
+        <span>👁 平视液柱放大镜 (0.5°C)</span>
+        <span id="obs-reading" style="color:#dc2626; font-weight:700;">28.5 °C</span>
+      </div>
+      <canvas id="magnifier-canvas" width="250" height="106"></canvas>
+    </div>
+
+    <div class="tested-dots">
+      <span id="chip-shade" class="dot-chip done">百叶箱测温</span>
+      <span id="chip-sun" class="dot-chip">阳光直晒测温</span>
+    </div>
+  </div>
+
+  <div id="control-bar">
+    <div class="ctrl-group">
+      <button id="btn-shade" class="btn active-shade" type="button">🏠 百叶箱阴凉通风处</button>
+      <button id="btn-sun" class="btn" type="button">☀️ 阳光直晒处</button>
+    </div>
+    <div class="ctrl-divider"></div>
+    <div class="ctrl-group">
+      <span class="time-label">时段:</span>
+      <button class="btn time-btn" data-time="8" type="button">8:00</button>
+      <button class="btn time-btn active-time" data-time="14" type="button">14:00</button>
+      <button class="btn time-btn" data-time="18" type="button">18:00</button>
+    </div>
+    <div class="ctrl-divider"></div>
+    <div class="ctrl-group">
+      <button id="btn-door" class="btn" type="button">🚪 打开百叶箱门</button>
+      <button id="btn-fast" class="btn" type="button">⏱ 加速等待稳定</button>
+    </div>
+    <div class="ctrl-divider"></div>
+    <div class="ctrl-group">
+      <button id="btn-reset" class="btn" type="button">🔄 重置视角</button>
+      <button id="btn-record" class="btn btn-primary" type="button">📝 记录当前现象</button>
+    </div>
+  </div>
+
+  <div id="toast">已记录当前观测读数</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+    scene.fog = new THREE.Fog(0xeaf1f8, 12, 26);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 8, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.5, 4.8);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 22;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // 程序化纹理生成
+    function createWoodBenchTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#efe2cf';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 65; i++) {
+        const y = (i / 65) * 512;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(180, 145, 108, 0.16)' : 'rgba(205, 175, 140, 0.12)';
+        ctx.lineWidth = 1 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= 512; x += 32) {
+          ctx.lineTo(x, y + Math.sin(x * 0.02 + i) * 3.2);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 512; g += 64) {
+        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(512, g); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.4);
+      return tex;
+    }
+
+    function createGrassTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#86c67c';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // 细碎草叶笔触
+      for (let i = 0; i < 2400; i++) {
+        const x = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * 512;
+        const y = (Math.sin(i * 78.233) * 43758.5453 % 1 + 1) % 1 * 512;
+        ctx.fillStyle = i % 3 === 0 ? '#74b86a' : (i % 3 === 1 ? '#9ad48f' : '#65a85b');
+        ctx.fillRect(x, y, 3, 6);
+      }
+      // 柔和网格分隔
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 2;
+      for (let k = 64; k < 512; k += 64) {
+        ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, k); ctx.lineTo(512, k); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2.5, 1.6);
+      return tex;
+    }
+
+    function createSignTexture(title, sub, color) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 320, 96);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5;
+      ctx.strokeRect(4, 4, 312, 88);
+      ctx.fillStyle = color;
+      ctx.font = 'bold 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 160, 42);
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(sub, 160, 74);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 气温计高清刻度纹理 (-10°C ~ 50°C)
+    function createAirThermometerTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fffdf8';
+      ctx.fillRect(0, 0, 256, 1024);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, 250, 1018);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('°C', 128, 52);
+
+      // 刻度映射: -10°C -> y = 890, 50°C -> y = 120
+      const yMin = 890;
+      const yMax = 120;
+      const span = yMin - yMax;
+      for (let t = -10; t <= 50; t += 1) {
+        const frac = (t - (-10)) / 60;
+        const y = yMin - frac * span;
+        const isTen = t % 10 === 0;
+        const isFive = t % 5 === 0;
+        ctx.strokeStyle = isTen ? '#0f172a' : (isFive ? '#334155' : '#94a3b8');
+        ctx.lineWidth = isTen ? 4 : (isFive ? 3 : 1.6);
+
+        const len = isTen ? 42 : (isFive ? 30 : 18);
+        ctx.beginPath();
+        ctx.moveTo(106 - len, y);
+        ctx.lineTo(106, y);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(150, y);
+        ctx.lineTo(150 + len, y);
+        ctx.stroke();
+
+        if (isTen) {
+          ctx.fillStyle = t <= 0 ? '#0284c7' : (t >= 35 ? '#dc2626' : '#0f172a');
+          ctx.font = 'bold 28px sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(String(t), 58, y + 10);
+          ctx.textAlign = 'left';
+          ctx.fillText(String(t), 198, y + 10);
+        }
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 浅色实验台面 y = 0
+    const bench = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createWoodBenchTexture(), roughness: 0.72, metalness: 0.04 })
+    );
+    bench.position.set(0, -0.12, 0);
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    // 迷你气象站草坪垫 (y = 0 ~ 0.08)
+    const lawnGroup = new THREE.Group();
+    const lawnBase = new THREE.Mesh(
+      new THREE.BoxGeometry(5.8, 0.08, 3.5),
+      new THREE.MeshStandardMaterial({ map: createGrassTexture(), roughness: 0.88 })
+    );
+    lawnBase.position.set(0, 0.04, 0);
+    lawnBase.receiveShadow = true;
+    lawnBase.castShadow = true;
+    lawnGroup.add(lawnBase);
+
+    // 草坪白边与石板小路
+    const borderMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 });
+    const pathSlab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.018, 0.56), borderMat);
+    pathSlab.position.set(0, 0.089, 1.05);
+    pathSlab.receiveShadow = true;
+    lawnGroup.add(pathSlab);
+
+    const stationBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.34, 0.04),
+      new THREE.MeshStandardMaterial({ map: createSignTexture('迷你气象站', '草坪观测场', '#0f766e'), roughness: 0.45 })
+    );
+    stationBoard.position.set(-2.15, 0.25, 1.48);
+    stationBoard.castShadow = true;
+    lawnGroup.add(stationBoard);
+    scene.add(lawnGroup);
+
+    // ========== 左侧：百叶箱（白色百叶通风 + 可开关半透前门） ==========
+    const shelterGroup = new THREE.Group();
+    shelterGroup.position.set(-1.35, 0.08, 0);
+
+    const whiteWoodMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+    const trimWoodMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 });
+
+    // 4根支腿 (y = 0 ~ 0.46)
+    const legGeo = new THREE.BoxGeometry(0.08, 0.46, 0.08);
+    [[-0.44, -0.36], [0.44, -0.36], [-0.44, 0.36], [0.44, 0.36]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(legGeo, trimWoodMat);
+      leg.position.set(lx, 0.23, lz);
+      leg.castShadow = true;
+      leg.receiveShadow = true;
+      shelterGroup.add(leg);
+    });
+
+    // 箱体底板与顶框
+    const floorPlate = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.05, 0.88), whiteWoodMat);
+    floorPlate.position.set(0, 0.48, 0);
+    floorPlate.castShadow = true;
+    floorPlate.receiveShadow = true;
+    shelterGroup.add(floorPlate);
+
+    // 4根箱角立柱 (y = 0.50 ~ 1.56)
+    const postGeo = new THREE.BoxGeometry(0.07, 1.06, 0.07);
+    [[-0.48, -0.39], [0.48, -0.39], [-0.48, 0.39], [0.48, 0.39]].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(postGeo, whiteWoodMat);
+      post.position.set(px, 1.03, pz);
+      post.castShadow = true;
+      shelterGroup.add(post);
+    });
+
+    // 百叶斜片（左、右、后三面真实百叶结构，通风遮阳）
+    for (let i = 0; i < 8; i++) {
+      const sy = 0.60 + i * 0.115;
+      // 左侧百叶
+      const lSlat = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.075, 0.72), whiteWoodMat);
+      lSlat.position.set(-0.48, sy, 0);
+      lSlat.rotation.z = 0.45;
+      lSlat.castShadow = true;
+      shelterGroup.add(lSlat);
+      // 右侧百叶
+      const rSlat = lSlat.clone();
+      rSlat.position.x = 0.48;
+      rSlat.rotation.z = -0.45;
+      shelterGroup.add(rSlat);
+      // 后侧百叶
+      const bSlat = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.075, 0.03), whiteWoodMat);
+      bSlat.position.set(0, sy, -0.39);
+      bSlat.rotation.x = -0.45;
+      bSlat.castShadow = true;
+      shelterGroup.add(bSlat);
+    }
+
+    // 双坡遮阳通风顶盖
+    const roofBase = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.05, 0.94), whiteWoodMat);
+    roofBase.position.set(0, 1.57, 0);
+    roofBase.castShadow = true;
+    shelterGroup.add(roofBase);
+
+    const roofLeft = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.05, 1.06), whiteWoodMat);
+    roofLeft.position.set(-0.30, 1.72, 0);
+    roofLeft.rotation.z = 0.32;
+    roofLeft.castShadow = true;
+    const roofRight = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.05, 1.06), whiteWoodMat);
+    roofRight.position.set(0.30, 1.72, 0);
+    roofRight.rotation.z = -0.32;
+    roofRight.castShadow = true;
+    shelterGroup.add(roofLeft, roofRight);
+
+    // 内部挂钩横杆
+    const hookBar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, 0.72, 12),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5, roughness: 0.3 })
+    );
+    hookBar.rotation.z = Math.PI / 2;
+    hookBar.position.set(0, 1.46, 0);
+    shelterGroup.add(hookBar);
+
+    // 可开关/半透前门（围绕左侧门轴旋转）
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-0.46, 1.03, 0.40);
+    const doorMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.25,
+      depthWrite: false
+    });
+    const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.00, 0.03), doorMat);
+    doorPanel.position.set(0.46, 0, 0);
+    doorPivot.add(doorPanel);
+
+    // 门框百叶线条装饰
+    for (let i = 0; i < 7; i++) {
+      const fSlat = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.05, 0.02), doorMat);
+      fSlat.position.set(0.46, -0.36 + i * 0.12, 0.01);
+      fSlat.rotation.x = 0.4;
+      doorPivot.add(fSlat);
+    }
+    const doorHandle = new THREE.Mesh(
+      new THREE.SphereGeometry(0.028, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.3 })
+    );
+    doorHandle.position.set(0.86, 0, 0.03);
+    doorPivot.add(doorHandle);
+    shelterGroup.add(doorPivot);
+
+    // 穿过百叶箱的柔和通风气流微粒
+    const breezeDots = [];
+    const breezeGeo = new THREE.SphereGeometry(0.02, 8, 8);
+    for (let i = 0; i < 14; i++) {
+      const bMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 });
+      const b = new THREE.Mesh(breezeGeo, bMat);
+      b.userData = {
+        phase: Math.random(),
+        y: 0.65 + Math.random() * 0.72,
+        z: (Math.random() - 0.5) * 0.45,
+        speed: 0.28 + Math.random() * 0.22
+      };
+      shelterGroup.add(b);
+      breezeDots.push(b);
+    }
+
+    const shadeSign = new THREE.Mesh(
+      new THREE.BoxGeometry(0.96, 0.28, 0.03),
+      new THREE.MeshStandardMaterial({ map: createSignTexture('百叶箱', '阴凉通风处', '#0284c7'), roughness: 0.45 })
+    );
+    shadeSign.position.set(0, 0.18, 0.62);
+    shadeSign.castShadow = true;
+    shelterGroup.add(shadeSign);
+
+    const shadeHitBox = new THREE.Mesh(
+      new THREE.BoxGeometry(1.3, 1.9, 1.2),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    shadeHitBox.position.y = 0.95;
+    shadeHitBox.userData.loc = 'shade';
+    shelterGroup.add(shadeHitBox);
+    scene.add(shelterGroup);
+
+    // ========== 右侧：向阳空旷支架平台 + 风速风向标 + 模拟太阳灯 ==========
+    const sunGroup = new THREE.Group();
+    sunGroup.position.set(1.35, 0.08, 0.05);
+
+    const stoneBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.60, 0.08, 32),
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 })
+    );
+    stoneBase.position.y = 0.04;
+    stoneBase.receiveShadow = true;
+    stoneBase.castShadow = true;
+    sunGroup.add(stoneBase);
+
+    const standPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.036, 1.54, 16),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.3, roughness: 0.4 })
+    );
+    standPole.position.set(0, 0.81, -0.14);
+    standPole.castShadow = true;
+    sunGroup.add(standPole);
+
+    const hookArm = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.016, 0.24, 12),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5, roughness: 0.3 })
+    );
+    hookArm.rotation.x = Math.PI / 2;
+    hookArm.position.set(0, 1.48, -0.02);
+    sunGroup.add(hookArm);
+
+    const sunSign = new THREE.Mesh(
+      new THREE.BoxGeometry(0.96, 0.28, 0.03),
+      new THREE.MeshStandardMaterial({ map: createSignTexture('向阳平台', '阳光直晒处', '#d97706'), roughness: 0.45 })
+    );
+    sunSign.position.set(0, 0.18, 0.62);
+    sunSign.castShadow = true;
+    sunGroup.add(sunSign);
+
+    const sunHitBox = new THREE.Mesh(
+      new THREE.BoxGeometry(1.25, 1.75, 1.2),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    sunHitBox.position.y = 0.88;
+    sunHitBox.userData.loc = 'sun';
+    sunGroup.add(sunHitBox);
+    scene.add(sunGroup);
+
+    // 侧后方风速杯与风向标测风杆
+    const windMastGroup = new THREE.Group();
+    windMastGroup.position.set(2.35, 0.08, -0.82);
+    const mastPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.026, 0.032, 1.75, 14),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5, roughness: 0.35 })
+    );
+    mastPole.position.y = 0.875;
+    mastPole.castShadow = true;
+    windMastGroup.add(mastPole);
+
+    const anemometerRotor = new THREE.Group();
+    anemometerRotor.position.set(0, 1.74, 0);
+    const cupMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 });
+    for (let k = 0; k < 3; k++) {
+      const armWrap = new THREE.Group();
+      armWrap.rotation.y = (k * Math.PI * 2) / 3;
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.24, 8), mastPole.material);
+      arm.rotation.z = Math.PI / 2;
+      arm.position.x = 0.12;
+      const cup = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 12, 0, Math.PI), cupMat);
+      cup.position.set(0.24, 0, 0);
+      armWrap.add(arm, cup);
+      anemometerRotor.add(armWrap);
+    }
+    windMastGroup.add(anemometerRotor);
+
+    const windVane = new THREE.Group();
+    windVane.position.set(0, 1.46, 0);
+    const vaneRod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.38, 8), mastPole.material);
+    vaneRod.rotation.z = Math.PI / 2;
+    const vaneTail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.07, 0.01),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 })
+    );
+    vaneTail.position.x = -0.17;
+    windVane.add(vaneRod, vaneTail);
+    windMastGroup.add(windVane);
+    scene.add(windMastGroup);
+
+    // 可移动模拟太阳灯（随 8:00 / 14:00 / 18:00 变化位置与光照强度）
+    const sunOrbGroup = new THREE.Group();
+    const sunOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfde047 })
+    );
+    sunOrbGroup.add(sunOrb);
+
+    const sunHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.28, depthWrite: false })
+    );
+    sunOrbGroup.add(sunHalo);
+
+    const sunSpot = new THREE.SpotLight(0xfff3c4, 3.8, 12, Math.PI * 0.22, 0.45, 1.2);
+    sunSpot.target.position.set(1.35, 0.55, 0.05);
+    sunOrbGroup.add(sunSpot);
+    scene.add(sunSpot.target);
+
+    // 可视暖金光束锥（指向向阳平台）
+    const beamGeo = new THREE.ConeGeometry(0.95, 2.6, 24, 1, true);
+    beamGeo.translate(0, -1.3, 0);
+    beamGeo.rotateX(Math.PI / 2);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const sunBeam = new THREE.Mesh(beamGeo, beamMat);
+    sunOrbGroup.add(sunBeam);
+    scene.add(sunOrbGroup);
+
+    // ========== 前中：数字计时器 ==========
+    const timerCanvas = document.createElement('canvas');
+    timerCanvas.width = 256;
+    timerCanvas.height = 128;
+    const timerCtx = timerCanvas.getContext('2d');
+    const timerTex = new THREE.CanvasTexture(timerCanvas);
+    timerTex.colorSpace = THREE.SRGBColorSpace;
+
+    function updateDigitalTimerTexture(sec, isStable) {
+      timerCtx.fillStyle = '#0f172a';
+      timerCtx.fillRect(0, 0, 256, 128);
+      timerCtx.strokeStyle = '#334155';
+      timerCtx.lineWidth = 6;
+      timerCtx.strokeRect(4, 4, 248, 120);
+
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(Math.floor(sec % 60)).padStart(2, '0');
+      timerCtx.fillStyle = isStable ? '#34d399' : '#fbbf24';
+      timerCtx.font = 'bold 48px monospace';
+      timerCtx.textAlign = 'center';
+      timerCtx.fillText(`${m}:${s}`, 128, 62);
+
+      timerCtx.fillStyle = '#cbd5e1';
+      timerCtx.font = 'bold 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+      timerCtx.fillText(isStable ? '示数已稳定' : '等待示数稳定...', 128, 102);
+      timerTex.needsUpdate = true;
+    }
+
+    const timerGroup = new THREE.Group();
+    timerGroup.position.set(0, 0.08, 1.05);
+    const timerBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.34, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 })
+    );
+    timerBody.position.y = 0.17;
+    timerBody.rotation.x = -0.25;
+    timerBody.castShadow = true;
+    timerGroup.add(timerBody);
+
+    const timerScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.64, 0.26),
+      new THREE.MeshBasicMaterial({ map: timerTex })
+    );
+    timerScreen.position.set(0, 0.185, 0.123);
+    timerScreen.rotation.x = -0.25;
+    timerGroup.add(timerScreen);
+    scene.add(timerGroup);
+
+    // ========== 高清玻璃气温计（可在百叶箱与向阳平台间平滑飞移） ==========
+    const thermGroup = new THREE.Group();
+    const thermBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.96, 0.032),
+      new THREE.MeshStandardMaterial({ map: createAirThermometerTexture(), roughness: 0.38 })
+    );
+    thermBody.castShadow = true;
+    thermGroup.add(thermBody);
+
+    const thermEyelet = new THREE.Mesh(
+      new THREE.TorusGeometry(0.026, 0.007, 10, 20),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5, roughness: 0.3 })
+    );
+    thermEyelet.position.set(0, 0.50, 0);
+    thermGroup.add(thermEyelet);
+
+    const capillary = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.017, 0.017, 0.80, 16),
+      new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, roughness: 0.08 })
+    );
+    capillary.position.set(0, -0.02, 0.024);
+    thermGroup.add(capillary);
+
+    const thermBulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.036, 18, 18),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.28 })
+    );
+    thermBulb.position.set(0, -0.40, 0.024);
+    thermGroup.add(thermBulb);
+
+    // 动态红色酒精柱：从 -10°C 基准线 (y = -0.354) 往上延伸至 +50°C (y = +0.368, 高度 span = 0.722)
+    const COL_BASE_Y = -0.354;
+    const COL_SPAN = 0.722;
+    const colGeo = new THREE.CylinderGeometry(0.010, 0.010, 1.0, 14);
+    colGeo.translate(0, 0.5, 0);
+    const colMesh = new THREE.Mesh(
+      colGeo,
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.22 })
+    );
+    colMesh.position.set(0, COL_BASE_Y, 0.024);
+    thermGroup.add(colMesh);
+
+    const thermTargetPos = {
+      shade: new THREE.Vector3(-1.35, 1.06, 0.02),
+      sun: new THREE.Vector3(1.35, 1.06, 0.08)
+    };
+    thermGroup.position.copy(thermTargetPos.shade);
+    scene.add(thermGroup);
+
+    // ========== 实验状态与真实气象数据映射 ==========
+    const TIME_PRESETS = {
+      8:  { label: '08:00 (早晨)', shadeTemp: 18.5, sunTemp: 24.5, sunPos: [2.7, 2.25, 0.95], spotInt: 2.6, beamOp: 0.11 },
+      14: { label: '14:00 (午后)', shadeTemp: 28.5, sunTemp: 39.5, sunPos: [1.65, 3.05, 0.65], spotInt: 4.5, beamOp: 0.17 },
+      18: { label: '18:00 (傍晚)', shadeTemp: 22.0, sunTemp: 26.0, sunPos: [0.35, 2.15, 1.15], spotInt: 2.3, beamOp: 0.10 }
+    };
+
+    const state = {
+      loc: 'shade', // 'shade' | 'sun'
+      timeHour: 14,
+      doorOpen: false,
+      currentTemp: 28.5,
+      waitSeconds: 95,
+      isStable: true,
+      moveProgress: 1,
+      moveFrom: thermTargetPos.shade.clone(),
+      moveTo: thermTargetPos.shade.clone(),
+      tested: { shade: true, sun: false }
+    };
+
+    // UI 元素
+    const btnShade = document.getElementById('btn-shade');
+    const btnSun = document.getElementById('btn-sun');
+    const btnDoor = document.getElementById('btn-door');
+    const btnFast = document.getElementById('btn-fast');
+    const timeBtns = document.querySelectorAll('.time-btn');
+
+    const obsLoc = document.getElementById('obs-loc');
+    const obsTime = document.getElementById('obs-time');
+    const obsTimer = document.getElementById('obs-timer');
+    const obsFluct = document.getElementById('obs-fluct');
+    const obsStability = document.getElementById('obs-stability');
+    const obsReading = document.getElementById('obs-reading');
+    const chipShade = document.getElementById('chip-shade');
+    const chipSun = document.getElementById('chip-sun');
+    const magCanvas = document.getElementById('magnifier-canvas');
+    const magCtx = magCanvas.getContext('2d');
+    const toast = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function setLocation(nextLoc) {
+      if (nextLoc !== 'shade' && nextLoc !== 'sun') return;
+      state.loc = nextLoc;
+      state.tested[nextLoc] = true;
+      if (nextLoc === 'shade') chipShade.classList.add('done');
+      if (nextLoc === 'sun') chipSun.classList.add('done');
+
+      state.moveFrom.copy(thermGroup.position);
+      state.moveTo.copy(thermTargetPos[nextLoc]);
+      state.moveProgress = 0;
+      state.waitSeconds = 0;
+      state.isStable = false;
+
+      btnShade.className = 'btn' + (nextLoc === 'shade' ? ' active-shade' : '');
+      btnSun.className = 'btn' + (nextLoc === 'sun' ? ' active-sun' : '');
+    }
+
+    function setTimeHour(hour) {
+      if (!TIME_PRESETS[hour]) return;
+      state.timeHour = hour;
+      state.waitSeconds = 0;
+      state.isStable = false;
+      timeBtns.forEach((b) => {
+        b.className = 'btn time-btn' + (Number(b.dataset.time) === hour ? ' active-time' : '');
+      });
+    }
+
+    btnShade.addEventListener('click', () => setLocation('shade'));
+    btnSun.addEventListener('click', () => setLocation('sun'));
+    timeBtns.forEach((b) => b.addEventListener('click', () => setTimeHour(Number(b.dataset.time))));
+
+    btnDoor.addEventListener('click', () => {
+      state.doorOpen = !state.doorOpen;
+      btnDoor.className = 'btn' + (state.doorOpen ? ' active-door' : '');
+      btnDoor.textContent = state.doorOpen ? '🚪 半透闭合箱门' : '🚪 打开百叶箱门';
+    });
+
+    btnFast.addEventListener('click', () => {
+      const target = getTargetTemp(0);
+      state.currentTemp = target;
+      state.waitSeconds = 120;
+      state.isStable = true;
+      showToast('已加速等待 2 分钟，液柱示数已稳定');
+    });
+
+    // 3D 点击百叶箱或向阳平台切换
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downX = 0, downY = 0;
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([shadeHitBox, sunHitBox], false);
+      if (hits.length > 0 && hits[0].object.userData.loc) {
+        setLocation(hits[0].object.userData.loc);
+      }
+    });
+
+    function getTargetTemp(elapsed) {
+      const preset = TIME_PRESETS[state.timeHour];
+      if (state.loc === 'shade') {
+        return preset.shadeTemp;
+      }
+      // 阳光直晒处偏高且随日照热对流轻微波动
+      const jitter = Math.sin(elapsed * 2.4) * 0.35 + Math.cos(elapsed * 4.1) * 0.2;
+      return preset.sunTemp + jitter;
+    }
+
+    // 绘制右上角“平视液柱放大镜”（精确到 0.5°C）
+    function drawMagnifier(tempC) {
+      const w = magCanvas.width;
+      const h = magCanvas.height;
+      magCtx.clearRect(0, 0, w, h);
+
+      // 柔和光学镜片底色
+      magCtx.fillStyle = '#f8fafc';
+      magCtx.fillRect(0, 0, w, h);
+
+      const centerY = h * 0.52;
+      const pxPerDeg = 12.0; // 每 1°C = 12px，0.5°C = 6px，清晰易读
+      const startDeg = Math.floor(tempC - 5);
+      const endDeg = Math.ceil(tempC + 5);
+
+      // 温度计白色刻度尺背景条
+      magCtx.fillStyle = '#ffffff';
+      magCtx.fillRect(58, 0, 134, h);
+      magCtx.strokeStyle = '#cbd5e1';
+      magCtx.lineWidth = 1.5;
+      magCtx.strokeRect(58, -2, 134, h + 4);
+
+      // 绘制 0.5°C 精细刻度
+      for (let d = startDeg * 2; d <= endDeg * 2; d += 1) {
+        const deg = d * 0.5;
+        const y = centerY - (deg - tempC) * pxPerDeg;
+        if (y < 4 || y > h - 4) continue;
+
+        const isWhole = d % 2 === 0;
+        const isFive = isWhole && (deg % 5 === 0);
+        const tickLen = isFive ? 24 : (isWhole ? 16 : 9);
+
+        magCtx.strokeStyle = isFive ? '#0f172a' : (isWhole ? '#334155' : '#94a3b8');
+        magCtx.lineWidth = isFive ? 2.2 : (isWhole ? 1.5 : 1);
+
+        magCtx.beginPath();
+        magCtx.moveTo(116 - tickLen, y);
+        magCtx.lineTo(116, y);
+        magCtx.stroke();
+
+        magCtx.beginPath();
+        magCtx.moveTo(134, y);
+        magCtx.lineTo(134 + tickLen, y);
+        magCtx.stroke();
+
+        if (isFive) {
+          magCtx.fillStyle = '#0f172a';
+          magCtx.font = 'bold 12px sans-serif';
+          magCtx.textAlign = 'right';
+          magCtx.textBaseline = 'middle';
+          magCtx.fillText(`${deg}`, 88, y);
+          magCtx.textAlign = 'left';
+          magCtx.fillText(`${deg}`, 162, y);
+        }
+      }
+
+      // 玻璃细管与红色液柱（顶端在 centerY 处对齐平视基准）
+      magCtx.fillStyle = 'rgba(226, 232, 240, 0.6)';
+      magCtx.fillRect(119, 0, 12, h);
+
+      magCtx.fillStyle = '#dc2626';
+      magCtx.fillRect(120.5, centerY, 9, h - centerY);
+      // 液柱顶端弯月面高亮
+      magCtx.fillStyle = '#ef4444';
+      magCtx.beginPath();
+      magCtx.ellipse(125, centerY, 4.5, 2.2, 0, 0, Math.PI * 2);
+      magCtx.fill();
+
+      // 平视视线虚线
+      magCtx.save();
+      magCtx.strokeStyle = '#0284c7';
+      magCtx.lineWidth = 1.6;
+      magCtx.setLineDash([4, 3]);
+      magCtx.beginPath();
+      magCtx.moveTo(8, centerY);
+      magCtx.lineTo(w - 8, centerY);
+      magCtx.stroke();
+      magCtx.restore();
+
+      magCtx.fillStyle = '#0284c7';
+      magCtx.font = 'bold 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      magCtx.textAlign = 'left';
+      magCtx.fillText('平视视线', 8, centerY - 6);
+    }
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const locName = state.loc === 'shade' ? '百叶箱阴凉通风处' : '阳光直晒处';
+      const rounded = (Math.round(state.currentTemp * 2) / 2).toFixed(1);
+      const timeLabel = TIME_PRESETS[state.timeHour].label;
+      const stab = state.isStable ? '示数已稳定' : '示数仍在变化中';
+      const fluctText = state.loc === 'shade' ? '液柱平稳' : '液柱略微跳动波动';
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition: `${timeLabel} · ${locName}`,
+          observation: `平视读数 ${rounded} °C（${stab}，${fluctText}）`,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast(`已记录：${locName} ${rounded} °C`);
+    }
+
+    document.getElementById('btn-reset').addEventListener('click', resetView);
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 主动画循环
+    const clock = new THREE.Clock();
+    let lastTimerDrawnSec = -1;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // 1. 百叶箱前门开关动画
+      const targetDoorRot = state.doorOpen ? -1.78 : 0;
+      doorPivot.rotation.y += (targetDoorRot - doorPivot.rotation.y) * Math.min(1, dt * 8);
+
+      // 2. 气温计飞移插值
+      if (state.moveProgress < 1) {
+        state.moveProgress = Math.min(1, state.moveProgress + dt * 1.35);
+        const t = state.moveProgress;
+        const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        thermGroup.position.lerpVectors(state.moveFrom, state.moveTo, ease);
+        thermGroup.position.y += Math.sin(t * Math.PI) * 0.72;
+      } else {
+        thermGroup.position.copy(state.moveTo);
+      }
+
+      // 3. 模拟太阳灯位置与照射朝向平滑过渡
+      const preset = TIME_PRESETS[state.timeHour];
+      const desiredSun = new THREE.Vector3(...preset.sunPos);
+      sunOrbGroup.position.lerp(desiredSun, Math.min(1, dt * 4.5));
+      sunOrbGroup.lookAt(1.35, 0.55, 0.05);
+      sunSpot.intensity += (preset.spotInt - sunSpot.intensity) * Math.min(1, dt * 4.5);
+      beamMat.opacity += (preset.beamOp - beamMat.opacity) * Math.min(1, dt * 4.5);
+
+      // 4. 风速杯旋转与百叶箱气流粒子
+      anemometerRotor.rotation.y += dt * 3.4;
+      windVane.rotation.y = Math.sin(elapsed * 0.65) * 0.25 + 0.4;
+      breezeDots.forEach((b) => {
+        b.userData.phase = (b.userData.phase + dt * b.userData.speed) % 1;
+        const x = THREE.MathUtils.lerp(-0.62, 0.62, b.userData.phase);
+        b.position.set(x, b.userData.y + Math.sin(elapsed * 2 + x * 4) * 0.02, b.userData.z);
+        b.material.opacity = Math.sin(b.userData.phase * Math.PI) * 0.48;
+      });
+
+      // 5. 温度计时间常数响应与计时器推进
+      const targetTemp = getTargetTemp(elapsed);
+      const tauRate = state.moveProgress > 0.75 ? 0.55 : 0.15;
+      state.currentTemp += (targetTemp - state.currentTemp) * (1 - Math.exp(-tauRate * dt));
+
+      if (!state.isStable) {
+        state.waitSeconds += dt * 16; // 1秒真实时间 ≈ 16秒实验等待计时
+        if (Math.abs(state.currentTemp - targetTemp) < 0.35 && state.waitSeconds >= 90) {
+          state.isStable = true;
+        }
+      }
+
+      // 更新红色酒精柱高度
+      const normTemp = THREE.MathUtils.clamp((state.currentTemp - (-10)) / 60, 0.02, 1.0);
+      colMesh.scale.y = normTemp * COL_SPAN;
+
+      // 更新 3D 数字计时器（按整数秒重绘纹理）
+      const dispSec = Math.floor(state.waitSeconds);
+      if (dispSec !== lastTimerDrawnSec) {
+        lastTimerDrawnSec = dispSec;
+        updateDigitalTimerTexture(dispSec, state.isStable);
+        const mm = String(Math.floor(dispSec / 60)).padStart(2, '0');
+        const ss = String(dispSec % 60).padStart(2, '0');
+        obsTimer.textContent = `${mm}:${ss}`;
+      }
+
+      // 6. 更新右上角 HUD 与平视放大镜（精确到 0.5°C，不剧透结论）
+      const roundedHalf = (Math.round(state.currentTemp * 2) / 2).toFixed(1);
+      obsLoc.textContent = state.loc === 'shade' ? '百叶箱阴凉通风处' : '阳光直晒处';
+      obsTime.textContent = preset.label;
+      obsReading.textContent = `${roundedHalf} °C`;
+      obsFluct.textContent = state.loc === 'shade' ? '平稳无直射' : '直射略微跳动';
+      obsFluct.className = state.loc === 'shade' ? 'obs-val shade' : 'obs-val sun';
+
+      if (state.isStable) {
+        obsStability.textContent = '示数已稳定';
+        obsStability.className = 'obs-val stable';
+      } else {
+        obsStability.textContent = '示数变化中';
+        obsStability.className = 'obs-val sun';
+      }
+
+      drawMagnifier(state.currentTemp);
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>热在金属中的传递 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 315px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #b45309;
+      background: #fef3c7;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      min-width: 252px;
+      max-width: 292px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.2px;
+      padding: 3.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 8px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; font-variant-numeric: tabular-nums; }
+    .obs-val.melted { color: #dc2626; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .status-pill.heating { background: #fee2e2; color: #b91c1c; }
+    .status-pill.done { background: #dcfce7; color: #15803d; }
+
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 12px;
+      max-width: calc(100% - 24px);
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: #334155;
+      font-weight: 600;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 2px;
+      border-radius: 9px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .seg-btn.active {
+      background: #ea580c;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(234, 88, 12, 0.3);
+    }
+    .action-btn {
+      border: none;
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .action-btn:active { transform: scale(0.97); }
+    .btn-heat {
+      background: #dc2626;
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(220, 38, 38, 0.26);
+    }
+    .btn-heat:hover { background: #b91c1c; }
+    .btn-heat.paused {
+      background: #d97706;
+    }
+    .btn-toggle {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .btn-toggle.active {
+      background: #7c3aed;
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(124, 58, 237, 0.25);
+    }
+    .btn-secondary {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .btn-record {
+      background: #0f766e;
+      color: #fff;
+    }
+    .btn-record:hover { background: #115e59; }
+
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">五年级下 · 第四单元 热</div>
+    <div class="hud-title">《热在金属中的传递》</div>
+    <div class="hud-tip">选择金属条或金属圆盘后开启加热，观察各号蜡柱熔化与火柴掉落的先后及用时。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>实时测温与熔化记录</span>
+      <span id="status-pill" class="status-pill">常温待命</span>
+    </div>
+    <div class="obs-row"><span class="obs-label">加热计时</span><span id="obs-elapsed" class="obs-val">0.0 s</span></div>
+    <div class="obs-row"><span class="obs-label">热源位置温度</span><span id="obs-source-temp" class="obs-val">25.0 °C</span></div>
+    <div class="obs-row"><span class="obs-label">1号蜡点 (最近)</span><span id="obs-wax-0" class="obs-val">25.0 °C · 未熔</span></div>
+    <div class="obs-row"><span class="obs-label">2号蜡点</span><span id="obs-wax-1" class="obs-val">25.0 °C · 未熔</span></div>
+    <div class="obs-row"><span class="obs-label">3号蜡点</span><span id="obs-wax-2" class="obs-val">25.0 °C · 未熔</span></div>
+    <div class="obs-row"><span class="obs-label">4号蜡点</span><span id="obs-wax-3" class="obs-val">25.0 °C · 未熔</span></div>
+    <div class="obs-row"><span class="obs-label">5号蜡点 (最远)</span><span id="obs-wax-4" class="obs-val">25.0 °C · 未熔</span></div>
+  </div>
+
+  <div class="control-bar">
+    <div class="ctrl-group">
+      <span>试件与加热点</span>
+      <div class="seg-group">
+        <button id="mode-bar" class="seg-btn active" type="button">金属条左端加热</button>
+        <button id="mode-disk" class="seg-btn" type="button">圆形金属盘中心加热</button>
+      </div>
+    </div>
+
+    <button id="heat-btn" class="action-btn btn-heat" type="button">🔥 开启加热</button>
+    <button id="thermal-btn" class="action-btn btn-toggle" type="button">🌡 热成像伪彩辅助：关</button>
+    <button id="reset-wax-btn" class="action-btn btn-secondary" type="button">↺ 复原冷却蜡点</button>
+    <button id="reset-view-btn" class="action-btn btn-secondary" type="button">🔄 重置视角</button>
+    <button id="record-btn" class="action-btn btn-record" type="button">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 60);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // 三点柔光
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 8, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.8, 7.6, 4.5);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1.0;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.2;
+    dirLight.shadow.camera.right = 4.2;
+    dirLight.shadow.camera.top = 3.5;
+    dirLight.shadow.camera.bottom = -3.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // 火焰暖色局部补光
+    const flameLight = new THREE.PointLight(0xff7b29, 0, 2.8, 2);
+    scene.add(flameLight);
+
+    // 程序化 CanvasTexture：浅色柔和木纹实验台面
+    function createTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e8decb';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < 150; i++) {
+        const y = (i / 150) * canvas.height;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(182, 152, 114, 0.14)' : 'rgba(255, 250, 240, 0.18)';
+        ctx.lineWidth = 1 + (i % 3) * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= canvas.width; x += 64) {
+          ctx.lineTo(x, y + Math.sin(x * 0.014 + i * 0.4) * 3);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    const bench = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createTableTexture(), roughness: 0.78, metalness: 0.04 })
+    );
+    bench.position.set(0, -0.12, 0);
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    // 核心参数
+    const AMBIENT_TEMP = 25.0;
+    const SOURCE_TEMP = 250.0;
+    const MELT_TEMP = 58.0;
+    const SPECIMEN_Y = 0.92;
+    const SPECIMEN_THICKNESS = 0.044;
+    const SPECIMEN_TOP_Y = SPECIMEN_Y + SPECIMEN_THICKNESS * 0.5; // 0.942
+
+    // 铁架台组件 (随模式自动调整夹持方位，无穿模无遮挡)
+    const standGroup = new THREE.Group();
+    scene.add(standGroup);
+
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.68 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.82 });
+    const ceramicClampMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65, metalness: 0.05 });
+
+    const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.52), ironMat);
+    standBase.position.y = 0.025;
+    standBase.castShadow = true;
+    standBase.receiveShadow = true;
+    standGroup.add(standBase);
+
+    const standRod = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.42, 16), steelMat);
+    standRod.position.set(0, 0.735, 0);
+    standRod.castShadow = true;
+    standGroup.add(standRod);
+
+    const bosshead = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.08), ironMat);
+    bosshead.position.set(0, SPECIMEN_Y, 0);
+    bosshead.castShadow = true;
+    standGroup.add(bosshead);
+
+    const clampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.44, 12), steelMat);
+    clampArm.rotation.x = Math.PI / 2;
+    clampArm.position.set(0, SPECIMEN_Y, 0.22);
+    clampArm.castShadow = true;
+    standGroup.add(clampArm);
+
+    const clampJaw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.10), ceramicClampMat);
+    clampJaw.position.set(0, SPECIMEN_Y, 0.44);
+    clampJaw.castShadow = true;
+    standGroup.add(clampJaw);
+
+    // 铜试件材质与动态温度场 CanvasTexture
+    const copperSideMat = new THREE.MeshStandardMaterial({
+      color: 0xc87542,
+      roughness: 0.34,
+      metalness: 0.72
+    });
+
+    // 1. 长条金属片 (3.30 x 0.044 x 0.38)
+    const BAR_LEN = 3.30;
+    const BAR_WIDTH = 0.38;
+    const BAR_NODES = 66;
+    const BAR_HEAT_X = -1.36;
+    const BAR_WAX_XS = [-0.90, -0.40, 0.10, 0.60, 1.10];
+
+    const barCanvas = document.createElement('canvas');
+    barCanvas.width = 512;
+    barCanvas.height = 96;
+    const barCtx = barCanvas.getContext('2d');
+    const barTex = new THREE.CanvasTexture(barCanvas);
+    barTex.colorSpace = THREE.SRGBColorSpace;
+
+    const barTopMat = new THREE.MeshStandardMaterial({
+      map: barTex,
+      roughness: 0.32,
+      metalness: 0.48
+    });
+    const barMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(BAR_LEN, SPECIMEN_THICKNESS, BAR_WIDTH),
+      [copperSideMat, copperSideMat, barTopMat, copperSideMat, copperSideMat, copperSideMat]
+    );
+    barMesh.position.set(0, SPECIMEN_Y, 0);
+    barMesh.castShadow = true;
+    barMesh.receiveShadow = true;
+    scene.add(barMesh);
+
+    // 2. 圆形金属盘 (R = 1.16)
+    const DISK_R = 1.16;
+    const DISK_GRID = 56;
+    const DISK_WAX_POLAR = [
+      { r: 0.24, angle: THREE.MathUtils.degToRad(22) },
+      { r: 0.43, angle: THREE.MathUtils.degToRad(56) },
+      { r: 0.62, angle: THREE.MathUtils.degToRad(90) },
+      { r: 0.81, angle: THREE.MathUtils.degToRad(124) },
+      { r: 1.00, angle: THREE.MathUtils.degToRad(158) }
+    ];
+
+    const diskCanvas = document.createElement('canvas');
+    diskCanvas.width = 256;
+    diskCanvas.height = 256;
+    const diskCtx = diskCanvas.getContext('2d');
+    const diskTex = new THREE.CanvasTexture(diskCanvas);
+    diskTex.colorSpace = THREE.SRGBColorSpace;
+
+    const diskTopMat = new THREE.MeshStandardMaterial({
+      map: diskTex,
+      roughness: 0.32,
+      metalness: 0.48
+    });
+    const diskMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(DISK_R, DISK_R, SPECIMEN_THICKNESS, 64),
+      [copperSideMat, diskTopMat, copperSideMat]
+    );
+    diskMesh.position.set(0, SPECIMEN_Y, 0);
+    diskMesh.castShadow = true;
+    diskMesh.receiveShadow = true;
+    diskMesh.visible = false;
+    scene.add(diskMesh);
+
+    // 温度颜色映射函数 (自然铜色 vs 热成像伪彩)
+    function tempToRGB(temp, useThermal) {
+      const t = THREE.MathUtils.clamp((temp - AMBIENT_TEMP) / (SOURCE_TEMP - AMBIENT_TEMP), 0, 1);
+      if (!useThermal) {
+        // 自然紫铜金属光泽：常温 #cf7b46 -> 受热呈深橙红暗炽
+        const r = Math.round(207 + t * 48);
+        const g = Math.round(123 - t * 45 + Math.max(0, t - 0.65) * 90);
+        const b = Math.round(70 - t * 48);
+        return [r, g, b];
+      }
+      // 科学热成像伪彩：深蓝 -> 青绿 -> 明黄 -> 橙红 -> 白炽
+      if (t < 0.25) {
+        const k = t / 0.25;
+        return [Math.round(30 + k * 10), Math.round(64 + k * 140), Math.round(175 + k * 55)];
+      } else if (t < 0.5) {
+        const k = (t - 0.25) / 0.25;
+        return [Math.round(40 + k * 195), Math.round(204 + k * 36), Math.round(230 - k * 170)];
+      } else if (t < 0.78) {
+        const k = (t - 0.5) / 0.28;
+        return [Math.round(235 + k * 20), Math.round(240 - k * 135), Math.round(60 - k * 35)];
+      } else {
+        const k = (t - 0.78) / 0.22;
+        return [255, Math.round(105 + k * 135), Math.round(25 + k * 165)];
+      }
+    }
+
+    // 加热台 + 酒精灯
+    const burnerGroup = new THREE.Group();
+    scene.add(burnerGroup);
+
+    const heatBlock = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.24, 0.54),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.65, metalness: 0.15 })
+    );
+    heatBlock.position.set(0, 0.12, 0);
+    heatBlock.castShadow = true;
+    heatBlock.receiveShadow = true;
+    burnerGroup.add(heatBlock);
+
+    const lampBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.18, 0.24, 24),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.52,
+        roughness: 0.1,
+        depthWrite: false
+      })
+    );
+    lampBase.position.set(0, 0.36, 0);
+    lampBase.castShadow = true;
+    burnerGroup.add(lampBase);
+
+    const alcoholLiquid = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.125, 0.155, 0.14, 20),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.58, roughness: 0.2 })
+    );
+    alcoholLiquid.position.set(0, 0.32, 0);
+    burnerGroup.add(alcoholLiquid);
+
+    const brassCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.07, 0.05, 16),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.75 })
+    );
+    brassCollar.position.set(0, 0.50, 0);
+    burnerGroup.add(brassCollar);
+
+    const wickMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.018, 0.06, 10),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 })
+    );
+    wickMesh.position.set(0, 0.545, 0);
+    burnerGroup.add(wickMesh);
+
+    const snuffCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.044, 0.052, 0.09, 16),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.28, metalness: 0.75 })
+    );
+    burnerGroup.add(snuffCap);
+
+    // 火焰双层结构 + 火花粒子
+    const flameGroup = new THREE.Group();
+    flameGroup.position.set(0, 0.58, 0);
+    burnerGroup.add(flameGroup);
+
+    const outerFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.055, 0.23, 18),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.86 })
+    );
+    outerFlame.position.y = 0.115;
+    flameGroup.add(outerFlame);
+
+    const innerFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.028, 0.13, 14),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.96 })
+    );
+    innerFlame.position.y = 0.075;
+    flameGroup.add(innerFlame);
+
+    const sparkPool = [];
+    const sparkGeo = new THREE.SphereGeometry(0.011, 6, 6);
+    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfdba74, transparent: true, opacity: 0.8 });
+    for (let i = 0; i < 14; i++) {
+      const sp = new THREE.Mesh(sparkGeo, sparkMat);
+      sp.visible = false;
+      burnerGroup.add(sp);
+      sparkPool.push({ mesh: sp, life: 0, vx: 0, vy: 0, vz: 0 });
+    }
+
+    // 5颗黄色蜡柱与倒立小火柴棒
+    const waxUnits = [];
+    const waxGeo = new THREE.CylinderGeometry(0.036, 0.044, 0.054, 16);
+    const stickGeo = new THREE.CylinderGeometry(0.0085, 0.0085, 0.24, 8);
+    const stickMat = new THREE.MeshStandardMaterial({ color: 0xe7c697, roughness: 0.72 });
+    const matchHeadGeo = new THREE.SphereGeometry(0.016, 12, 12);
+    const matchHeadMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 });
+
+    for (let i = 0; i < 5; i++) {
+      const waxMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0x000000,
+        roughness: 0.28,
+        metalness: 0.05
+      });
+      const waxMesh = new THREE.Mesh(waxGeo, waxMat);
+      waxMesh.castShadow = true;
+      waxMesh.receiveShadow = true;
+      scene.add(waxMesh);
+
+      const stickPivot = new THREE.Group();
+      const stickMesh = new THREE.Mesh(stickGeo, stickMat);
+      stickMesh.position.y = 0.12;
+      stickMesh.castShadow = true;
+      stickPivot.add(stickMesh);
+
+      const headMesh = new THREE.Mesh(matchHeadGeo, matchHeadMat);
+      headMesh.position.y = 0.24;
+      headMesh.castShadow = true;
+      stickPivot.add(headMesh);
+      scene.add(stickPivot);
+
+      waxUnits.push({
+        index: i,
+        waxMesh,
+        waxMat,
+        stickPivot,
+        baseX: 0,
+        baseZ: 0,
+        outDirX: 0,
+        outDirZ: 1,
+        melted: false,
+        meltTime: null,
+        meltAnim: 0,
+        fallState: 'standing', // 'standing' | 'tipping' | 'falling' | 'resting'
+        tiltAngle: 0,
+        angVel: 0,
+        posY: SPECIMEN_TOP_Y + 0.025,
+        velY: 0,
+        slideDist: 0,
+        slideVel: 0,
+        targetFloorY: 0.012
+      });
+    }
+
+    // 数字秒表
+    const timerCanvas = document.createElement('canvas');
+    timerCanvas.width = 512;
+    timerCanvas.height = 320;
+    const timerCtx = timerCanvas.getContext('2d');
+    const timerTex = new THREE.CanvasTexture(timerCanvas);
+    timerTex.colorSpace = THREE.SRGBColorSpace;
+
+    function updateStopwatchDial() {
+      const meltedCount = waxUnits.filter((w) => w.melted).length;
+      timerCtx.fillStyle = '#0f172a';
+      timerCtx.fillRect(0, 0, 512, 320);
+      timerCtx.strokeStyle = '#334155';
+      timerCtx.lineWidth = 10;
+      timerCtx.strokeRect(10, 10, 492, 300);
+
+      timerCtx.fillStyle = '#94a3b8';
+      timerCtx.font = 'bold 26px sans-serif';
+      timerCtx.fillText('THERMAL TIMER · 热传导计时', 30, 52);
+
+      timerCtx.fillStyle = state.isHeating ? '#ef4444' : '#94a3b8';
+      timerCtx.beginPath();
+      timerCtx.arc(462, 42, 12, 0, Math.PI * 2);
+      timerCtx.fill();
+
+      timerCtx.fillStyle = '#fbbf24';
+      timerCtx.font = 'bold 92px monospace';
+      timerCtx.fillText(`${state.elapsed.toFixed(1)} s`, 34, 158);
+
+      timerCtx.fillStyle = '#e2e8f0';
+      timerCtx.font = 'bold 28px sans-serif';
+      timerCtx.fillText(`试件: ${state.mode === 'bar' ? '铜金属条' : '圆形铜盘'}`, 34, 224);
+      timerCtx.fillText(`已熔蜡点: ${meltedCount} / 5 处`, 34, 272);
+      timerTex.needsUpdate = true;
+    }
+
+    const timerGroup = new THREE.Group();
+    timerGroup.position.set(2.35, 0, 0.95);
+    timerGroup.rotation.y = -0.45;
+    scene.add(timerGroup);
+
+    const timerFoot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.08, 0.52),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.4 })
+    );
+    timerFoot.position.y = 0.04;
+    timerFoot.castShadow = true;
+    timerFoot.receiveShadow = true;
+    timerGroup.add(timerFoot);
+
+    const timerBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.06, 0.68, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.35 })
+    );
+    timerBody.position.set(0, 0.42, 0);
+    timerBody.rotation.x = -0.22;
+    timerBody.castShadow = true;
+    timerGroup.add(timerBody);
+
+    const timerScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.94, 0.58),
+      new THREE.MeshBasicMaterial({ map: timerTex })
+    );
+    timerScreen.position.set(0, 0.42, 0.083);
+    timerScreen.rotation.x = -0.22;
+    timerGroup.add(timerScreen);
+
+    // 温度场数组
+    const barTemps = new Float32Array(BAR_NODES);
+    const barNext = new Float32Array(BAR_NODES);
+    const diskTemps = new Float32Array(DISK_GRID * DISK_GRID);
+    const diskNext = new Float32Array(DISK_GRID * DISK_GRID);
+
+    const state = {
+      mode: 'bar', // 'bar' | 'disk'
+      isHeating: false,
+      thermalView: false,
+      elapsed: 0,
+      sparkTimer: 0,
+      hudTimer: 0
+    };
+
+    // UI 引用
+    const modeBarBtn = document.getElementById('mode-bar');
+    const modeDiskBtn = document.getElementById('mode-disk');
+    const heatBtn = document.getElementById('heat-btn');
+    const thermalBtn = document.getElementById('thermal-btn');
+    const resetWaxBtn = document.getElementById('reset-wax-btn');
+    const resetViewBtn = document.getElementById('reset-view-btn');
+    const recordBtn = document.getElementById('record-btn');
+
+    const statusPill = document.getElementById('status-pill');
+    const obsElapsed = document.getElementById('obs-elapsed');
+    const obsSourceTemp = document.getElementById('obs-source-temp');
+    const obsWaxEls = [0, 1, 2, 3, 4].map((i) => document.getElementById(`obs-wax-${i}`));
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function layoutSpecimenAndWax() {
+      const isBar = state.mode === 'bar';
+      barMesh.visible = isBar;
+      diskMesh.visible = !isBar;
+
+      if (isBar) {
+        standGroup.position.set(1.56, 0, -0.44);
+        burnerGroup.position.set(BAR_HEAT_X, 0, 0);
+        flameLight.position.set(BAR_HEAT_X, 0.78, 0);
+      } else {
+        standGroup.position.set(0, 0, -1.56);
+        burnerGroup.position.set(0, 0, 0);
+        flameLight.position.set(0, 0.78, 0);
+      }
+
+      waxUnits.forEach((w, i) => {
+        if (isBar) {
+          w.baseX = BAR_WAX_XS[i];
+          w.baseZ = 0.04;
+          w.outDirX = 0;
+          w.outDirZ = 1;
+        } else {
+          const { r, angle } = DISK_WAX_POLAR[i];
+          w.baseX = Math.cos(angle) * r;
+          w.baseZ = Math.sin(angle) * r;
+          w.outDirX = Math.cos(angle);
+          w.outDirZ = Math.sin(angle);
+        }
+        placeWaxStanding(w);
+      });
+    }
+
+    function placeWaxStanding(w) {
+      w.melted = false;
+      w.meltTime = null;
+      w.meltAnim = 0;
+      w.fallState = 'standing';
+      w.tiltAngle = 0;
+      w.angVel = 0;
+      w.posY = SPECIMEN_TOP_Y + 0.025;
+      w.velY = 0;
+      w.slideDist = 0;
+      w.slideVel = 0;
+
+      w.waxMesh.position.set(w.baseX, SPECIMEN_TOP_Y + 0.026, w.baseZ);
+      w.waxMesh.scale.set(1, 1, 1);
+      w.waxMat.emissive.setHex(0x000000);
+      w.waxMat.roughness = 0.28;
+
+      w.stickPivot.position.set(w.baseX, w.posY, w.baseZ);
+      w.stickPivot.rotation.set(0, 0, 0);
+      // 朝倾倒方向略微倾斜 5°
+      const axis = new THREE.Vector3(-w.outDirZ, 0, w.outDirX).normalize();
+      w.stickPivot.setRotationFromAxisAngle(axis, 0.08);
+    }
+
+    function resetThermalAndWax() {
+      state.isHeating = false;
+      state.elapsed = 0;
+      barTemps.fill(AMBIENT_TEMP);
+      diskTemps.fill(AMBIENT_TEMP);
+      heatBtn.textContent = '🔥 开启加热';
+      heatBtn.classList.remove('paused');
+
+      layoutSpecimenAndWax();
+      renderSpecimenTexture();
+      updateBurnerVisuals(0);
+      updateHUD();
+      updateStopwatchDial();
+    }
+
+    function stepThermalPhysics(dt) {
+      if (state.mode === 'bar') {
+        const substeps = 12;
+        const subDt = dt / substeps;
+        const alpha = 0.22; // 1D扩散系数
+        const cool = 0.022;
+        for (let s = 0; s < substeps; s++) {
+          for (let i = 0; i < BAR_NODES; i++) {
+            const left = i > 0 ? barTemps[i - 1] : barTemps[i];
+            const right = i < BAR_NODES - 1 ? barTemps[i + 1] : barTemps[i];
+            let nextT = barTemps[i] + alpha * (left + right - 2 * barTemps[i]) * (subDt * 60);
+            nextT -= cool * (barTemps[i] - AMBIENT_TEMP) * subDt;
+
+            // 热源位于 x = -1.36 -> node ~ 6
+            const wx = -BAR_LEN * 0.5 + (i / (BAR_NODES - 1)) * BAR_LEN;
+            if (state.isHeating && Math.abs(wx - BAR_HEAT_X) <= 0.14) {
+              nextT += (SOURCE_TEMP - nextT) * Math.min(1, 3.2 * subDt);
+            }
+            barNext[i] = Math.max(AMBIENT_TEMP, nextT);
+          }
+          barTemps.set(barNext);
+        }
+      } else {
+        const substeps = 8;
+        const subDt = dt / substeps;
+        const alpha = 0.16;
+        const cool = 0.020;
+        const half = DISK_GRID - 1;
+        for (let s = 0; s < substeps; s++) {
+          for (let iy = 0; iy < DISK_GRID; iy++) {
+            for (let ix = 0; ix < DISK_GRID; ix++) {
+              const idx = iy * DISK_GRID + ix;
+              const wx = ((ix / half) * 2 - 1) * DISK_R;
+              const wz = ((iy / half) * 2 - 1) * DISK_R;
+              const r2 = wx * wx + wz * wz;
+              if (r2 > DISK_R * DISK_R) {
+                diskNext[idx] = AMBIENT_TEMP;
+                continue;
+              }
+              const c = diskTemps[idx];
+              const l = ix > 0 && isInsideDisk(ix - 1, iy) ? diskTemps[idx - 1] : c;
+              const r = ix < half && isInsideDisk(ix + 1, iy) ? diskTemps[idx + 1] : c;
+              const u = iy > 0 && isInsideDisk(ix, iy - 1) ? diskTemps[idx - DISK_GRID] : c;
+              const d = iy < half && isInsideDisk(ix, iy + 1) ? diskTemps[idx + DISK_GRID] : c;
+
+              let nextT = c + alpha * (l + r + u + d - 4 * c) * (subDt * 60);
+              nextT -= cool * (c - AMBIENT_TEMP) * subDt;
+
+              if (state.isHeating && r2 <= 0.16 * 0.16) {
+                nextT += (SOURCE_TEMP - nextT) * Math.min(1, 3.4 * subDt);
+              }
+              diskNext[idx] = Math.max(AMBIENT_TEMP, nextT);
+            }
+          }
+          diskTemps.set(diskNext);
+        }
+      }
+    }
+
+    function isInsideDisk(ix, iy) {
+      const half = DISK_GRID - 1;
+      const wx = ((ix / half) * 2 - 1) * DISK_R;
+      const wz = ((iy / half) * 2 - 1) * DISK_R;
+      return wx * wx + wz * wz <= DISK_R * DISK_R;
+    }
+
+    function sampleTempAt(wx, wz) {
+      if (state.mode === 'bar') {
+        const u = THREE.MathUtils.clamp((wx + BAR_LEN * 0.5) / BAR_LEN, 0, 1);
+        const fIdx = u * (BAR_NODES - 1);
+        const i0 = Math.floor(fIdx);
+        const i1 = Math.min(BAR_NODES - 1, i0 + 1);
+        const frac = fIdx - i0;
+        return barTemps[i0] * (1 - frac) + barTemps[i1] * frac;
+      } else {
+        const u = THREE.MathUtils.clamp((wx / DISK_R + 1) * 0.5, 0, 1);
+        const v = THREE.MathUtils.clamp((wz / DISK_R + 1) * 0.5, 0, 1);
+        const ix = Math.round(u * (DISK_GRID - 1));
+        const iy = Math.round(v * (DISK_GRID - 1));
+        return diskTemps[iy * DISK_GRID + ix];
+      }
+    }
+
+    function renderSpecimenTexture() {
+      if (state.mode === 'bar') {
+        const w = barCanvas.width;
+        const h = barCanvas.height;
+        const img = barCtx.createImageData(w, h);
+        for (let px = 0; px < w; px++) {
+          const u = px / (w - 1);
+          const fIdx = u * (BAR_NODES - 1);
+          const i0 = Math.floor(fIdx);
+          const i1 = Math.min(BAR_NODES - 1, i0 + 1);
+          const temp = barTemps[i0] * (1 - (fIdx - i0)) + barTemps[i1] * (fIdx - i0);
+          const [r, g, b] = tempToRGB(temp, state.thermalView);
+          for (let py = 0; py < h; py++) {
+            const o = (py * w + px) * 4;
+            const brush = ((py % 4) - 1.5) * 2.5;
+            img.data[o] = THREE.MathUtils.clamp(r + brush, 0, 255);
+            img.data[o + 1] = THREE.MathUtils.clamp(g + brush, 0, 255);
+            img.data[o + 2] = THREE.MathUtils.clamp(b + brush, 0, 255);
+            img.data[o + 3] = 255;
+          }
+        }
+        barCtx.putImageData(img, 0, 0);
+
+        // 在铜条表面绘制编号与热源标识
+        barCtx.fillStyle = state.thermalView ? 'rgba(15,23,42,0.75)' : 'rgba(255,255,255,0.85)';
+        barCtx.font = 'bold 18px sans-serif';
+        barCtx.textAlign = 'center';
+        const heatPx = ((BAR_HEAT_X + BAR_LEN * 0.5) / BAR_LEN) * w;
+        barCtx.fillText('热源', heatPx, 24);
+        BAR_WAX_XS.forEach((wx, idx) => {
+          const px = ((wx + BAR_LEN * 0.5) / BAR_LEN) * w;
+          barCtx.fillText(`${idx + 1}`, px, 24);
+        });
+        barTex.needsUpdate = true;
+      } else {
+        const size = diskCanvas.width;
+        const img = diskCtx.createImageData(size, size);
+        const half = size - 1;
+        for (let py = 0; py < size; py++) {
+          const wz = ((py / half) * 2 - 1) * DISK_R;
+          for (let px = 0; px < size; px++) {
+            const wx = ((px / half) * 2 - 1) * DISK_R;
+            const temp = sampleTempAt(wx, wz);
+            const [r, g, b] = tempToRGB(temp, state.thermalView);
+            const o = (py * size + px) * 4;
+            img.data[o] = r;
+            img.data[o + 1] = g;
+            img.data[o + 2] = b;
+            img.data[o + 3] = 255;
+          }
+        }
+        diskCtx.putImageData(img, 0, 0);
+
+        // 5 圈等距参考环与编号
+        diskCtx.strokeStyle = state.thermalView ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.28)';
+        diskCtx.lineWidth = 1.5;
+        DISK_WAX_POLAR.forEach((p, idx) => {
+          const radPx = (p.r / DISK_R) * (size * 0.5);
+          diskCtx.beginPath();
+          diskCtx.arc(size * 0.5, size * 0.5, radPx, 0, Math.PI * 2);
+          diskCtx.stroke();
+
+          const lx = size * 0.5 + Math.cos(p.angle) * (radPx + 12);
+          const ly = size * 0.5 + Math.sin(p.angle) * (radPx + 12);
+          diskCtx.fillStyle = state.thermalView ? '#0f172a' : '#fffbeb';
+          diskCtx.font = 'bold 14px sans-serif';
+          diskCtx.textAlign = 'center';
+          diskCtx.fillText(`${idx + 1}`, lx, ly + 4);
+        });
+        diskTex.needsUpdate = true;
+      }
+    }
+
+    function updateWaxAndMatchsticks(dt) {
+      for (const w of waxUnits) {
+        const temp = sampleTempAt(w.baseX, w.baseZ);
+
+        // 接近熔点前轻微软化光泽
+        if (!w.melted) {
+          const preMelt = THREE.MathUtils.clamp((temp - 40) / (MELT_TEMP - 40), 0, 1);
+          w.waxMat.emissive.setRGB(0.28 * preMelt, 0.18 * preMelt, 0.02 * preMelt);
+
+          if (temp >= MELT_TEMP) {
+            w.melted = true;
+            w.meltTime = state.elapsed;
+            w.fallState = 'tipping';
+            w.angVel = 0.6;
+            showToast(`${w.index + 1} 号蜡点熔化 (${w.meltTime.toFixed(1)} s)`);
+          }
+        } else {
+          // 蜡柱扁平化融化发光动画
+          if (w.meltAnim < 1) {
+            w.meltAnim = Math.min(1, w.meltAnim + dt * 1.4);
+            const k = w.meltAnim;
+            w.waxMesh.scale.set(1 + 0.68 * k, 1 - 0.76 * k, 1 + 0.68 * k);
+            w.waxMesh.position.y = SPECIMEN_TOP_Y + 0.026 * (1 - 0.72 * k);
+            w.waxMat.emissive.setRGB(0.35 * (1 - 0.5 * k) + 0.14, 0.22 * (1 - 0.5 * k) + 0.08, 0.02);
+            w.waxMat.roughness = 0.12;
+          }
+        }
+
+        // 火柴棒倾倒与掉落桌面物理
+        if (w.fallState === 'tipping') {
+          w.angVel += 6.8 * dt;
+          w.tiltAngle += w.angVel * dt;
+          w.slideVel += 0.36 * dt;
+          w.slideDist += w.slideVel * dt;
+
+          const curX = w.baseX + w.outDirX * w.slideDist;
+          const curZ = w.baseZ + w.outDirZ * w.slideDist;
+
+          const offEdge = state.mode === 'bar'
+            ? Math.abs(curZ) > BAR_WIDTH * 0.5 + 0.01
+            : Math.hypot(curX, curZ) > DISK_R + 0.01;
+
+          if (w.tiltAngle >= Math.PI * 0.48) {
+            w.tiltAngle = Math.PI * 0.48;
+            if (offEdge) {
+              w.fallState = 'falling';
+            } else if (state.mode === 'bar') {
+              // 沿铜条边缘滑落
+              w.slideVel = Math.max(w.slideVel, 0.42);
+            } else {
+              // 金属盘内圈火柴棒若未出盘缘，则继续滑至盘面或倾倒在盘面
+              if (w.index >= 3) {
+                w.slideVel = Math.max(w.slideVel, 0.5);
+              } else {
+                w.fallState = 'resting';
+                w.posY = SPECIMEN_TOP_Y + 0.012;
+              }
+            }
+          }
+          if (offEdge && w.tiltAngle > 0.55) {
+            w.fallState = 'falling';
+          }
+
+          w.stickPivot.position.set(curX, w.posY, curZ);
+          const axis = new THREE.Vector3(-w.outDirZ, 0, w.outDirX).normalize();
+          w.stickPivot.setRotationFromAxisAngle(axis, w.tiltAngle);
+        } else if (w.fallState === 'falling') {
+          w.velY -= 9.8 * dt;
+          w.posY += w.velY * dt;
+          w.slideDist += w.slideVel * dt;
+          w.tiltAngle = Math.min(Math.PI * 0.5, w.tiltAngle + 2.8 * dt);
+
+          const curX = w.baseX + w.outDirX * w.slideDist;
+          const curZ = w.baseZ + w.outDirZ * w.slideDist;
+
+          if (w.posY <= 0.014) {
+            w.posY = 0.014;
+            if (Math.abs(w.velY) > 1.1) {
+              w.velY = -w.velY * 0.25;
+              w.slideVel *= 0.45;
+            } else {
+              w.velY = 0;
+              w.fallState = 'resting';
+            }
+          }
+          w.stickPivot.position.set(curX, w.posY, curZ);
+          const axis = new THREE.Vector3(-w.outDirZ, 0, w.outDirX).normalize();
+          w.stickPivot.setRotationFromAxisAngle(axis, w.tiltAngle);
+        }
+      }
+    }
+
+    function updateBurnerVisuals(timeSec, dt = 0.016) {
+      flameGroup.visible = state.isHeating;
+      if (state.isHeating) {
+        snuffCap.position.set(0.32, 0.045, 0.22);
+        const flicker = 1 + Math.sin(timeSec * 22) * 0.09 + Math.cos(timeSec * 37) * 0.06;
+        flameGroup.scale.set(0.95 + Math.sin(timeSec * 15) * 0.05, flicker, 0.95 + Math.cos(timeSec * 17) * 0.05);
+        flameLight.intensity = 1.6 + Math.sin(timeSec * 26) * 0.25;
+
+        state.sparkTimer += dt;
+        if (state.sparkTimer > 0.08) {
+          state.sparkTimer = 0;
+          const sp = sparkPool.find((p) => p.life <= 0);
+          if (sp) {
+            sp.life = 1.0;
+            sp.mesh.position.set((Math.random() - 0.5) * 0.04, 0.72, (Math.random() - 0.5) * 0.04);
+            sp.vx = (Math.random() - 0.5) * 0.14;
+            sp.vy = 0.35 + Math.random() * 0.25;
+            sp.vz = (Math.random() - 0.5) * 0.14;
+            sp.mesh.visible = true;
+          }
+        }
+      } else {
+        snuffCap.position.set(0, 0.545, 0);
+        flameLight.intensity = 0;
+      }
+
+      for (const sp of sparkPool) {
+        if (sp.life > 0) {
+          sp.life -= dt * 2.2;
+          if (sp.life <= 0) {
+            sp.mesh.visible = false;
+          } else {
+            sp.mesh.position.x += sp.vx * dt;
+            sp.mesh.position.y += sp.vy * dt;
+            sp.mesh.position.z += sp.vz * dt;
+            sp.mesh.scale.setScalar(sp.life);
+          }
+        }
+      }
+    }
+
+    function updateHUD() {
+      obsElapsed.textContent = `${state.elapsed.toFixed(1)} s`;
+      const srcT = state.mode === 'bar' ? sampleTempAt(BAR_HEAT_X, 0) : sampleTempAt(0, 0);
+      obsSourceTemp.textContent = `${srcT.toFixed(1)} °C`;
+
+      let meltedCount = 0;
+      waxUnits.forEach((w, idx) => {
+        const t = sampleTempAt(w.baseX, w.baseZ);
+        if (w.melted) {
+          meltedCount++;
+          obsWaxEls[idx].textContent = `${t.toFixed(0)} °C · ${w.meltTime.toFixed(1)} s 熔`;
+          obsWaxEls[idx].classList.add('melted');
+        } else {
+          obsWaxEls[idx].textContent = `${t.toFixed(1)} °C · 未熔`;
+          obsWaxEls[idx].classList.remove('melted');
+        }
+      });
+
+      statusPill.className = 'status-pill';
+      if (meltedCount === 5) {
+        statusPill.textContent = '5处全部熔化';
+        statusPill.classList.add('done');
+      } else if (state.isHeating) {
+        statusPill.textContent = '持续加热中';
+        statusPill.classList.add('heating');
+      } else {
+        statusPill.textContent = state.elapsed > 0 ? '已暂停加热' : '常温待命';
+      }
+    }
+
+    // 交互控件监听
+    modeBarBtn.addEventListener('click', () => {
+      if (state.mode === 'bar') return;
+      state.mode = 'bar';
+      modeBarBtn.classList.add('active');
+      modeDiskBtn.classList.remove('active');
+      resetThermalAndWax();
+      showToast('已切换为：金属条左端加热');
+    });
+
+    modeDiskBtn.addEventListener('click', () => {
+      if (state.mode === 'disk') return;
+      state.mode = 'disk';
+      modeDiskBtn.classList.add('active');
+      modeBarBtn.classList.remove('active');
+      resetThermalAndWax();
+      showToast('已切换为：圆形金属盘中心加热');
+    });
+
+    heatBtn.addEventListener('click', () => {
+      state.isHeating = !state.isHeating;
+      if (state.isHeating) {
+        heatBtn.textContent = '⏸ 暂停加热';
+        heatBtn.classList.add('paused');
+      } else {
+        heatBtn.textContent = '🔥 开启加热';
+        heatBtn.classList.remove('paused');
+      }
+      updateHUD();
+      updateStopwatchDial();
+    });
+
+    thermalBtn.addEventListener('click', () => {
+      state.thermalView = !state.thermalView;
+      thermalBtn.classList.toggle('active', state.thermalView);
+      thermalBtn.textContent = state.thermalView ? '🌡 热成像伪彩辅助：开' : '🌡 热成像伪彩辅助：关';
+      renderSpecimenTexture();
+    });
+
+    resetWaxBtn.addEventListener('click', () => {
+      resetThermalAndWax();
+      showToast('金属试件已冷却，蜡点与火柴已复原');
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const modeName = state.mode === 'bar' ? '金属条左端加热' : '圆形金属盘中心加热';
+      const times = waxUnits.map((w, i) => `${i + 1}号:${w.melted ? w.meltTime.toFixed(1) + 's' : '未熔'}`).join(', ');
+      const condition = `试件:${modeName} | 热源温度:${obsSourceTemp.textContent} | 用时:${state.elapsed.toFixed(1)}s`;
+      const observation = `各蜡点状态 -> ${times}`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录各蜡点熔化观测数据');
+    }
+
+    resetViewBtn.addEventListener('click', () => {
+      resetView();
+      showToast('已重置实验视角');
+    });
+    recordBtn.addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 初始化
+    resetThermalAndWax();
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (state.isHeating) {
+        state.elapsed += dt;
+      }
+
+      stepThermalPhysics(dt);
+      updateWaxAndMatchsticks(dt);
+      updateBurnerVisuals(now / 1000, dt);
+
+      state.hudTimer += dt;
+      if (state.hudTimer >= 0.08) {
+        state.hudTimer = 0;
+        renderSpecimenTexture();
+        updateHUD();
+        updateStopwatchDial();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

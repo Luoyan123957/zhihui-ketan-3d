@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>用沉的材料造船 - 五年级下科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 16px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: 320px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    #hud-left h1 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+    #hud-left p {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #475569;
+    }
+    #hud-right {
+      right: 14px;
+      min-width: 238px;
+    }
+    .hud-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .status-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+    }
+    .status-pill.warn {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .status-pill.danger {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.3);
+    }
+    .metric-row:last-child { border-bottom: none; }
+    .metric-label { color: #64748b; }
+    .metric-val { font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .metric-val.green { color: #059669; }
+    .metric-val.danger { color: #dc2626; }
+
+    #controls-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 14px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+      padding: 10px 16px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1e293b;
+      white-space: nowrap;
+    }
+    .ctrl-group.disabled {
+      opacity: 0.48;
+    }
+    .ctrl-group input[type="range"] {
+      width: 105px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .ctrl-group input[type="range"]:disabled {
+      cursor: not-allowed;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 3px;
+      border-radius: 10px;
+      gap: 2px;
+    }
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+      white-space: nowrap;
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      color: #0369a1;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+    }
+    .val-tag {
+      display: inline-block;
+      min-width: 52px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #0284c7;
+    }
+    .btn-primary:hover { background: #0369a1; border-color: #0369a1; }
+    .divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(148, 163, 184, 0.35);
+    }
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 20;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 720px) {
+      #hud-left { max-width: 210px; padding: 10px 12px; }
+      #hud-right { min-width: 185px; padding: 10px 12px; }
+      .divider { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div id="hud-left" class="hud-card">
+    <div class="badge">五年级下 · 第二单元 船的研究</div>
+    <h1>《用沉的材料造船》</h1>
+    <p>将等质量橡皮泥塑造成不同形状放入水中，观察水位刻度与排开水体积柱的变化。</p>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="hud-title">
+      <span>实时观测读数</span>
+      <span id="status-pill" class="status-pill">漂浮水面</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">橡皮泥质量</span>
+      <span class="metric-val">96 g (等量 60 cm³)</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">配重垫圈</span>
+      <span id="m-washers" class="metric-val">0 个 (0 g)</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">水槽水位刻度</span>
+      <span id="m-water" class="metric-val">596 mL</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">排开水体积</span>
+      <span id="m-displaced" class="metric-val green">96 mL</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">吃水与浮沉</span>
+      <span id="m-draft" class="metric-val">吃水适中 · 浮起</span>
+    </div>
+  </div>
+
+  <div id="controls-bar">
+    <div class="ctrl-group">
+      <span>橡皮泥造型</span>
+      <div class="seg-group" role="group" aria-label="橡皮泥造型">
+        <button class="seg-btn" data-shape="solid" type="button">实心团</button>
+        <button class="seg-btn active" data-shape="shallow" type="button">浅船</button>
+        <button class="seg-btn" data-shape="deep" type="button">高帮空心船</button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div id="expand-group" class="ctrl-group">
+      <label for="expand-slider">船腔扩宽微调</label>
+      <input id="expand-slider" type="range" min="1.0" max="1.5" step="0.05" value="1.0" />
+      <span id="expand-val" class="val-tag">1.00x</span>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="ctrl-group">
+      <label for="washer-slider">加载配重垫圈</label>
+      <input id="washer-slider" type="range" min="0" max="12" step="1" value="0" />
+      <span id="washer-val" class="val-tag">0 个</span>
+    </div>
+
+    <div class="divider"></div>
+    <button id="btn-reset" class="btn" type="button">🔄 重置视角</button>
+    <button id="btn-record" class="btn btn-primary" type="button">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast">已记录当前实验现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // --- 1. 场景、相机、渲染器与控制器 ---
+    const wrap = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    camera.position.set(4, 3.2, 5.5);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    // --- 2. 三点柔光 ---
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 8, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.5, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0008;
+    scene.add(dirLight);
+
+    // --- 3. 程序化 CanvasTexture ---
+    function createTableTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ede2d0';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 90; i++) {
+        const y = (i / 90) * 512;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(180, 145, 105, 0.14)' : 'rgba(215, 185, 145, 0.16)';
+        ctx.lineWidth = 2 + (i % 3);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(170, y + Math.sin(i) * 6, 340, y - Math.cos(i) * 6, 512, y);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.12)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 512; g += 64) {
+        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(512, g); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.5);
+      return tex;
+    }
+
+    function createClayTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(0, 0, 256, 256);
+      // 柔和捏塑指纹/揉搓纹理感
+      for (let i = 0; i < 220; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 237, 213, 0.12)' : 'rgba(194, 65, 12, 0.1)';
+        ctx.beginPath();
+        ctx.arc((i * 53) % 256, (i * 97) % 256, 4 + (i % 7), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createWoodToolTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#d4a373';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 45; i++) {
+        ctx.strokeStyle = 'rgba(120, 75, 40, 0.18)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, i * 6);
+        ctx.lineTo(256, i * 6 + 3);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createMlScaleTexture(title, maxMl, stepMl, accentColor) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 512);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.fillRect(8, 10, 195, 492);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(8, 10, 195, 492);
+
+      ctx.fillStyle = accentColor;
+      ctx.font = 'bold 21px sans-serif';
+      ctx.fillText(title, 20, 42);
+
+      const topY = 74;
+      const botY = 478;
+      const span = botY - topY;
+      const totalSteps = maxMl / (stepMl / 2);
+
+      for (let i = 0; i <= totalSteps; i++) {
+        const y = botY - (i / totalSteps) * span;
+        const mlVal = i * (stepMl / 2);
+        const isMajor = i % 2 === 0;
+        ctx.strokeStyle = isMajor ? '#0f172a' : '#64748b';
+        ctx.lineWidth = isMajor ? 3 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(16, y);
+        ctx.lineTo(isMajor ? 68 : 42, y);
+        ctx.stroke();
+        if (isMajor && mlVal > 0) {
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 19px sans-serif';
+          ctx.fillText(`${mlVal} mL`, 76, y + 7);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // --- 4. 实验台面 (y = 0) ---
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createTableTexture(), roughness: 0.78, metalness: 0.04 })
+    );
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // --- 5. 主实验玻璃水槽 ---
+    const tankW = 2.75;
+    const tankH = 1.65;
+    const tankD = 2.05;
+    const wallT = 0.04;
+    const tankGroup = new THREE.Group();
+    tankGroup.position.set(-0.45, 0, 0);
+    scene.add(tankGroup);
+
+    const tankBase = new THREE.Mesh(
+      new THREE.BoxGeometry(tankW + 0.08, 0.04, tankD + 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.25 })
+    );
+    tankBase.position.y = 0.02;
+    tankBase.castShadow = true;
+    tankBase.receiveShadow = true;
+    tankGroup.add(tankBase);
+
+    const bottomPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(tankW - wallT * 2, 0.03, tankD - wallT * 2),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 })
+    );
+    bottomPlate.position.y = 0.055;
+    bottomPlate.receiveShadow = true;
+    tankGroup.add(bottomPlate);
+
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.23,
+      roughness: 0.08,
+      metalness: 0.05,
+      transmission: 0.55,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(tankW, tankH, wallT), glassMat);
+    frontWall.position.set(0, 0.04 + tankH / 2, tankD / 2 - wallT / 2);
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(tankW, tankH, wallT), glassMat);
+    backWall.position.set(0, 0.04 + tankH / 2, -tankD / 2 + wallT / 2);
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, tankH, tankD - wallT * 2), glassMat);
+    leftWall.position.set(-tankW / 2 + wallT / 2, 0.04 + tankH / 2, 0);
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, tankH, tankD - wallT * 2), glassMat);
+    rightWall.position.set(tankW / 2 - wallT / 2, 0.04 + tankH / 2, 0);
+    tankGroup.add(frontWall, backWall, leftWall, rightWall);
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.45 });
+    for (const [cx, cz] of [[-tankW / 2, -tankD / 2], [tankW / 2, -tankD / 2], [-tankW / 2, tankD / 2], [tankW / 2, tankD / 2]]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.042, tankH, 0.042), frameMat);
+      post.position.set(cx, 0.04 + tankH / 2, cz);
+      post.castShadow = true;
+      tankGroup.add(post);
+    }
+
+    // 水槽正面右侧 mL 水位刻度标尺 (0 ~ 1000 mL 对应内部高度 1.40)
+    const waterScaleH = 1.40;
+    const tankScalePlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.48, waterScaleH + 0.16),
+      new THREE.MeshBasicMaterial({
+        map: createMlScaleTexture('水位刻度', 1000, 200, '#0369a1'),
+        transparent: true,
+        depthWrite: false
+      })
+    );
+    tankScalePlane.position.set(tankW / 2 - 0.34, 0.07 + (waterScaleH + 0.16) / 2 - 0.04, tankD / 2 + 0.008);
+    tankGroup.add(tankScalePlane);
+
+    // 水体 (基础水量 500 mL -> 对应水深 0.70)
+    const baseMl = 500;
+    const mlToHeight = waterScaleH / 1000;
+    const waterInnerW = tankW - wallT * 2 - 0.02;
+    const waterInnerD = tankD - wallT * 2 - 0.02;
+
+    const waterBody = new THREE.Mesh(
+      new THREE.BoxGeometry(waterInnerW, 1, waterInnerD),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.34,
+        roughness: 0.12,
+        depthWrite: false
+      })
+    );
+    tankGroup.add(waterBody);
+
+    const waveGeo = new THREE.PlaneGeometry(waterInnerW, waterInnerD, 32, 22);
+    waveGeo.rotateX(-Math.PI / 2);
+    const waveBasePos = waveGeo.attributes.position.array.slice();
+    const waterSurface = new THREE.Mesh(
+      waveGeo,
+      new THREE.MeshPhysicalMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.5,
+        roughness: 0.08,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    tankGroup.add(waterSurface);
+
+    // 初始 500 mL 红虚线/基准环
+    const baseWaterLine = new THREE.Mesh(
+      new THREE.BoxGeometry(waterInnerW + 0.01, 0.008, 0.012),
+      new THREE.MeshBasicMaterial({ color: 0x0284c7 })
+    );
+    baseWaterLine.position.set(0, 0.07 + baseMl * mlToHeight, tankD / 2 - 0.005);
+    tankGroup.add(baseWaterLine);
+
+    // --- 6. 右侧：绿色半透明“排开水体积”参考液柱 ---
+    const colGroup = new THREE.Group();
+    colGroup.position.set(1.52, 0, 0.05);
+    scene.add(colGroup);
+
+    const colPedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.46, 0.06, 32),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.3 })
+    );
+    colPedestal.position.y = 0.03;
+    colPedestal.castShadow = true;
+    colPedestal.receiveShadow = true;
+    colGroup.add(colPedestal);
+
+    const cylRadius = 0.28;
+    const cylHeight = 1.48;
+    const cylGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(cylRadius, cylRadius, cylHeight, 32, 1, true),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xdcfce7,
+        transparent: true,
+        opacity: 0.25,
+        roughness: 0.08,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    cylGlass.position.y = 0.06 + cylHeight / 2;
+    colGroup.add(cylGlass);
+
+    // 柱顶边环
+    const cylRim = new THREE.Mesh(
+      new THREE.TorusGeometry(cylRadius, 0.012, 12, 32),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.4 })
+    );
+    cylRim.rotation.x = Math.PI / 2;
+    cylRim.position.y = 0.06 + cylHeight;
+    colGroup.add(cylRim);
+
+    // 绿色半透明排开水体积柱
+    const greenWaterMat = new THREE.MeshPhysicalMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.62,
+      roughness: 0.14,
+      depthWrite: false
+    });
+    const greenLiquid = new THREE.Mesh(
+      new THREE.CylinderGeometry(cylRadius - 0.015, cylRadius - 0.015, 1, 32),
+      greenWaterMat
+    );
+    colGroup.add(greenLiquid);
+
+    const greenTopDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(cylRadius - 0.015, 32),
+      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+    );
+    greenTopDisc.rotation.x = -Math.PI / 2;
+    colGroup.add(greenTopDisc);
+
+    // 排开水体积标尺面板 (0 ~ 450 mL)
+    const colScalePlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, cylHeight),
+      new THREE.MeshBasicMaterial({
+        map: createMlScaleTexture('排开水体积', 450, 100, '#047857'),
+        transparent: true,
+        depthWrite: false
+      })
+    );
+    colScalePlane.position.set(0.48, 0.06 + cylHeight / 2, 0.08);
+    colGroup.add(colScalePlane);
+
+    // --- 7. 桌面成形工具与待测配重垫圈 ---
+    const toolMat = new THREE.MeshStandardMaterial({ map: createWoodToolTexture(), roughness: 0.68 });
+    const matPad = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.025, 1.35),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.75 })
+    );
+    matPad.position.set(-2.55, 0.0125, 0.35);
+    matPad.receiveShadow = true;
+    matPad.castShadow = true;
+    scene.add(matPad);
+
+    // 木质擀面压棒
+    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.85, 20), toolMat);
+    roller.rotation.x = Math.PI / 2;
+    roller.rotation.z = 0.15;
+    roller.position.set(-2.72, 0.08, 0.32);
+    roller.castShadow = true;
+    scene.add(roller);
+
+    // 成形刮刀
+    const spatulaBlade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.015, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.7 })
+    );
+    spatulaBlade.position.set(-2.3, 0.035, 0.15);
+    spatulaBlade.castShadow = true;
+    const spatulaHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.32, 16), toolMat);
+    spatulaHandle.rotation.x = Math.PI / 2;
+    spatulaHandle.position.set(-2.3, 0.05, 0.5);
+    spatulaHandle.castShadow = true;
+    scene.add(spatulaBlade, spatulaHandle);
+
+    // 金属垫圈工厂与右前桌面备用垫圈堆
+    const washerMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.28, metalness: 0.85 });
+    const washerInnerMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.4 });
+    function createWasherMesh() {
+      const g = new THREE.Group();
+      const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.026, 24), washerMat);
+      outer.position.y = 0.013;
+      outer.castShadow = true;
+      outer.receiveShadow = true;
+      const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.028, 16), washerInnerMat);
+      hole.position.y = 0.014;
+      g.add(outer, hole);
+      return g;
+    }
+
+    const spareTray = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.03, 0.95),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55 })
+    );
+    spareTray.position.set(2.55, 0.015, 0.85);
+    spareTray.receiveShadow = true;
+    spareTray.castShadow = true;
+    scene.add(spareTray);
+
+    const spareWashers = [];
+    for (let i = 0; i < 12; i++) {
+      const w = createWasherMesh();
+      const col = i % 3;
+      const row = Math.floor(i / 3) % 2;
+      const stack = Math.floor(i / 6);
+      w.position.set(2.3 + col * 0.25, 0.03 + stack * 0.028, 0.65 + row * 0.35);
+      scene.add(w);
+      spareWashers.push(w);
+    }
+
+    // --- 8. 等质量橡皮泥造型构造 ---
+    const clayMat = new THREE.MeshStandardMaterial({
+      map: createClayTexture(),
+      roughness: 0.62,
+      metalness: 0.04,
+      side: THREE.DoubleSide
+    });
+    const draftMarkMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+    const boatGroup = new THREE.Group();
+    boatGroup.position.set(-0.45, 0.8, 0);
+    scene.add(boatGroup);
+
+    const clayMeshGroup = new THREE.Group();
+    const cargoGroup = new THREE.Group();
+    boatGroup.add(clayMeshGroup, cargoGroup);
+
+    let shapeMode = 'shallow'; // 'solid' | 'shallow' | 'deep'
+    let expandScale = 1.0;    // 1.0 ~ 1.5
+    let washerCount = 0;      // 0 ~ 12
+
+    // 物理常数：等质量橡皮泥 96 g，本身材料体积 60 mL (密度 1.6 g/cm³)
+    const CLAY_MASS = 96;
+    const CLAY_VOL = 60;
+    const WASHER_MASS = 20;
+    const WASHER_VOL = 2.5;
+
+    function getShapeParams() {
+      if (shapeMode === 'solid') {
+        return {
+          name: '实心团',
+          maxDisplacedMl: CLAY_VOL,
+          outerH: 0.44,
+          rimRadius: 0.22,
+          cavityFloorY: 0.43,
+          elongX: 1.0,
+          elongZ: 1.0
+        };
+      }
+      if (shapeMode === 'shallow') {
+        const s = expandScale;
+        const maxMl = Math.round(145 * Math.pow(s, 1.5));
+        const rBase = 0.36 * s;
+        const rTop = 0.50 * s;
+        const h = 0.24 * (1 + (s - 1) * 0.32);
+        // 保持橡皮泥总体积一致：船扩宽时壁厚略变薄
+        const wallThick = Math.max(0.024, 0.044 / Math.pow(s, 1.15));
+        return {
+          name: '浅口小碗船',
+          maxDisplacedMl: maxMl,
+          outerH: h,
+          rBase,
+          rTop,
+          wallThick,
+          cavityFloorY: wallThick,
+          elongX: 1.12,
+          elongZ: 0.92
+        };
+      }
+      // 'deep' 高帮大空心船
+      const s = expandScale;
+      const maxMl = Math.round(230 * Math.pow(s, 1.5));
+      const rBase = 0.38 * s;
+      const rTop = 0.54 * s;
+      const h = 0.43 * (1 + (s - 1) * 0.42);
+      const wallThick = Math.max(0.02, 0.036 / Math.pow(s, 1.15));
+      return {
+        name: '高帮大空心船',
+        maxDisplacedMl: maxMl,
+        outerH: h,
+        rBase,
+        rTop,
+        wallThick,
+        cavityFloorY: wallThick,
+        elongX: 1.32,
+        elongZ: 0.88
+      };
+    }
+
+    function rebuildClayAndCargo() {
+      while (clayMeshGroup.children.length > 0) clayMeshGroup.remove(clayMeshGroup.children[0]);
+      while (cargoGroup.children.length > 0) cargoGroup.remove(cargoGroup.children[0]);
+
+      const p = getShapeParams();
+
+      if (shapeMode === 'solid') {
+        const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.22, 32, 24), clayMat);
+        sphere.scale.set(1.06, 0.94, 1.02);
+        sphere.position.y = 0.21;
+        sphere.castShadow = true;
+        sphere.receiveShadow = true;
+        clayMeshGroup.add(sphere);
+
+        // 实心球团顶部微放配重提示（同样沉底）
+        for (let i = 0; i < washerCount; i++) {
+          const w = createWasherMesh();
+          const stack = Math.floor(i / 2);
+          const side = i % 2 === 0 ? -0.11 : 0.11;
+          w.position.set(side, stack * 0.027, 0.25);
+          cargoGroup.add(w);
+        }
+      } else {
+        // 用 LatheGeometry 构造中空双壁船体，底面在 y = 0
+        const pts = [
+          new THREE.Vector2(0, 0),
+          new THREE.Vector2(p.rBase * 0.88, 0),
+          new THREE.Vector2(p.rBase, 0.03),
+          new THREE.Vector2(p.rTop * 0.94, p.outerH * 0.55),
+          new THREE.Vector2(p.rTop, p.outerH),
+          new THREE.Vector2(p.rTop - p.wallThick, p.outerH),
+          new THREE.Vector2(p.rTop * 0.94 - p.wallThick, p.outerH * 0.55),
+          new THREE.Vector2(p.rBase - p.wallThick, p.wallThick + 0.025),
+          new THREE.Vector2(p.rBase * 0.82 - p.wallThick * 0.5, p.wallThick),
+          new THREE.Vector2(0, p.wallThick)
+        ];
+        const latheGeo = new THREE.LatheGeometry(pts, 40);
+        latheGeo.computeVertexNormals();
+        const hull = new THREE.Mesh(latheGeo, clayMat);
+        hull.scale.set(p.elongX, 1, p.elongZ);
+        hull.castShadow = true;
+        hull.receiveShadow = true;
+        clayMeshGroup.add(hull);
+
+        // 船舷外侧近顶部警示标线环
+        const ringGeo = new THREE.TorusGeometry(p.rTop * 0.985, 0.009, 10, 40);
+        const ring = new THREE.Mesh(ringGeo, draftMarkMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.scale.set(p.elongX, p.elongZ, 1);
+        ring.position.y = p.outerH * 0.88;
+        clayMeshGroup.add(ring);
+
+        // 将配重垫圈整齐放在空心船内腔底部
+        const cols = shapeMode === 'deep' ? 3 : 2;
+        const spreadX = Math.min(0.22, p.rBase * p.elongX * 0.55);
+        const spreadZ = Math.min(0.18, p.rBase * p.elongZ * 0.48);
+        for (let i = 0; i < washerCount; i++) {
+          const w = createWasherMesh();
+          const layer = Math.floor(i / (cols * 2));
+          const rem = i % (cols * 2);
+          const col = rem % cols;
+          const row = Math.floor(rem / cols);
+          const wx = (col - (cols - 1) / 2) * spreadX;
+          const wz = (row - 0.5) * spreadZ;
+          w.position.set(wx, p.cavityFloorY + 0.004 + layer * 0.027, wz);
+          cargoGroup.add(w);
+        }
+      }
+
+      for (let i = 0; i < spareWashers.length; i++) {
+        spareWashers[i].visible = i >= washerCount;
+      }
+    }
+
+    // --- 9. 阿基米德物理计算 ---
+    function getSimMetrics() {
+      const p = getShapeParams();
+      const totalMass = CLAY_MASS + washerCount * WASHER_MASS;
+      const reqDisplaced = totalMass; // 水密度 1.0 g/mL -> 所需排水体积 mL = 总质量 g
+      const floats = reqDisplaced <= p.maxDisplacedMl;
+
+      const actualDisplaced = floats
+        ? reqDisplaced
+        : (CLAY_VOL + washerCount * WASHER_VOL);
+
+      const waterTotalMl = baseMl + actualDisplaced;
+      const draftRatio = floats ? Math.min(1, reqDisplaced / p.maxDisplacedMl) : 1.0;
+      const draftWorld = floats
+        ? (0.04 + draftRatio * (p.outerH * 0.86 - 0.04))
+        : (p.outerH + 0.16);
+
+      return { p, totalMass, floats, actualDisplaced, waterTotalMl, draftRatio, draftWorld };
+    }
+
+    const uiWashers = document.getElementById('m-washers');
+    const uiWater = document.getElementById('m-water');
+    const uiDisplaced = document.getElementById('m-displaced');
+    const uiDraft = document.getElementById('m-draft');
+    const uiStatus = document.getElementById('status-pill');
+
+    function updateReadouts() {
+      const { p, floats, actualDisplaced, waterTotalMl, draftRatio } = getSimMetrics();
+      uiWashers.textContent = `${washerCount} 个 (${washerCount * WASHER_MASS} g)`;
+      uiWater.textContent = `${Math.round(waterTotalMl)} mL`;
+      uiDisplaced.textContent = `${Math.round(actualDisplaced)} mL`;
+
+      if (shapeMode === 'solid') {
+        uiDraft.textContent = '直接沉至槽底';
+        uiDraft.classList.add('danger');
+        uiStatus.textContent = '沉入水底';
+        uiStatus.className = 'status-pill danger';
+      } else if (!floats) {
+        uiDraft.textContent = '船舷进水沉底';
+        uiDraft.classList.add('danger');
+        uiStatus.textContent = '⚠️ 过载进水下沉';
+        uiStatus.className = 'status-pill danger';
+      } else {
+        uiDraft.classList.remove('danger');
+        if (draftRatio >= 0.85) {
+          uiDraft.textContent = `吃水较深 (${Math.round(draftRatio * 100)}%)`;
+          uiStatus.textContent = '接近船舷临界';
+          uiStatus.className = 'status-pill warn';
+        } else {
+          uiDraft.textContent = `吃水 ${Math.round(draftRatio * 100)}% · 浮起`;
+          uiStatus.textContent = '漂浮水面';
+          uiStatus.className = 'status-pill';
+        }
+      }
+    }
+
+    // --- 10. 控件交互绑定 ---
+    const shapeButtons = document.querySelectorAll('.seg-btn');
+    const expandGroup = document.getElementById('expand-group');
+    const expandSlider = document.getElementById('expand-slider');
+    const expandVal = document.getElementById('expand-val');
+    const washerSlider = document.getElementById('washer-slider');
+    const washerVal = document.getElementById('washer-val');
+    const btnReset = document.getElementById('btn-reset');
+    const btnRecord = document.getElementById('btn-record');
+    const toast = document.getElementById('toast');
+
+    const animState = {
+      waterH: baseMl * mlToHeight,
+      boatY: 0.72,
+      roll: 0,
+      pitch: 0,
+      greenH: 0.3,
+      rippleAmp: 0.01
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function applyStateChange(rippleBoost = 0.018) {
+      shapeButtons.forEach((b) => b.classList.toggle('active', b.dataset.shape === shapeMode));
+      const isSolid = shapeMode === 'solid';
+      expandSlider.disabled = isSolid;
+      expandGroup.classList.toggle('disabled', isSolid);
+      expandVal.textContent = isSolid ? '仅空心' : `${expandScale.toFixed(2)}x`;
+      washerVal.textContent = `${washerCount} 个`;
+
+      animState.rippleAmp = Math.max(animState.rippleAmp, rippleBoost);
+      rebuildClayAndCargo();
+      updateReadouts();
+    }
+
+    shapeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        shapeMode = btn.dataset.shape;
+        applyStateChange(0.024);
+      });
+    });
+
+    expandSlider.addEventListener('input', () => {
+      expandScale = Number(expandSlider.value);
+      applyStateChange(0.016);
+    });
+
+    washerSlider.addEventListener('input', () => {
+      washerCount = Number(washerSlider.value);
+      applyStateChange(0.02);
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const { p, floats, actualDisplaced, waterTotalMl, draftRatio } = getSimMetrics();
+      const shapeDesc = shapeMode === 'solid'
+        ? p.name
+        : `${p.name} (扩宽 ${expandScale.toFixed(2)}x)`;
+      const condition = `橡皮泥造型: ${shapeDesc}, 配重垫圈: ${washerCount} 个 (${washerCount * WASHER_MASS} g)`;
+      const observation = shapeMode === 'solid'
+        ? `橡皮泥沉入水底，排开水体积 ${Math.round(actualDisplaced)} mL，水槽水位 ${Math.round(waterTotalMl)} mL`
+        : floats
+          ? `空心船漂浮，吃水约 ${Math.round(draftRatio * 100)}%，排开水体积 ${Math.round(actualDisplaced)} mL，水槽水位 ${Math.round(waterTotalMl)} mL`
+          : `配重过载后船舷进水沉底，排开水体积回落至 ${Math.round(actualDisplaced)} mL`;
+
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前实验现象');
+    }
+
+    btnReset.addEventListener('click', resetView);
+    btnRecord.addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    applyStateChange(0.014);
+
+    // --- 11. 主动画循环 ---
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      const { floats, actualDisplaced, waterTotalMl, draftWorld } = getSimMetrics();
+
+      // 水槽水位更新
+      const targetWaterH = waterTotalMl * mlToHeight;
+      animState.waterH += (targetWaterH - animState.waterH) * 0.08;
+      waterBody.scale.y = animState.waterH;
+      waterBody.position.y = 0.07 + animState.waterH / 2;
+      waterSurface.position.y = 0.07 + animState.waterH;
+
+      // 绿色排开水体积参考液柱同步升降 (0 ~ 450 mL -> cylHeight)
+      const targetGreenH = Math.max(0.02, (actualDisplaced / 450) * (cylHeight - 0.06));
+      animState.greenH += (targetGreenH - animState.greenH) * 0.08;
+      greenLiquid.scale.y = animState.greenH;
+      greenLiquid.position.y = 0.06 + animState.greenH / 2;
+      greenTopDisc.position.y = 0.06 + animState.greenH;
+
+      // 柔和波纹
+      animState.rippleAmp += (0.005 - animState.rippleAmp) * 0.025;
+      const amp = !floats ? Math.max(animState.rippleAmp, 0.012) : animState.rippleAmp;
+      const posAttr = waveGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = waveBasePos[i * 3];
+        const vz = waveBasePos[i * 3 + 2];
+        const dist = Math.hypot(vx, vz);
+        const wy = Math.sin(dist * 5.6 - t * 3.5) * amp * 0.7 + Math.cos(vx * 3.4 + t * 2.0) * amp * 0.35;
+        posAttr.setY(i, wy);
+      }
+      posAttr.needsUpdate = true;
+      waveGeo.computeVertexNormals();
+
+      // 橡皮泥浮沉与摇摆
+      const tankFloorY = 0.072;
+      const waterTopY = 0.07 + animState.waterH;
+      const targetBoatY = floats
+        ? waterTopY - draftWorld + Math.sin(t * 2.1) * 0.007
+        : tankFloorY + (shapeMode === 'solid' ? 0.002 : 0.035);
+
+      const targetRoll = floats
+        ? Math.sin(t * 1.8) * (shapeMode === 'shallow' ? 0.032 : 0.022)
+        : (shapeMode === 'solid' ? 0.05 : 0.36);
+      const targetPitch = floats
+        ? Math.cos(t * 1.4) * 0.014
+        : (shapeMode === 'solid' ? 0.04 : 0.14);
+
+      animState.boatY += (targetBoatY - animState.boatY) * 0.075;
+      animState.roll += (targetRoll - animState.roll) * 0.07;
+      animState.pitch += (targetPitch - animState.pitch) * 0.07;
+
+      boatGroup.position.y = animState.boatY;
+      boatGroup.rotation.z = animState.roll;
+      boatGroup.rotation.x = animState.pitch;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

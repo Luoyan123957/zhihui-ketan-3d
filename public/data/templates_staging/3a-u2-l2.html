@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>压缩空气 - 小学科学 3D 交互实验</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #eaf1f8;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    color: #1e293b;
+    user-select: none;
+  }
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+  }
+  .hud-card {
+    position: fixed;
+    top: 14px;
+    z-index: 10;
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 14px;
+    padding: 11px 15px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    pointer-events: auto;
+  }
+  #hud-left {
+    left: 14px;
+    max-width: 330px;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #0369a1;
+    background: #e0f2fe;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 5px;
+  }
+  #hud-left h1 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 4px;
+  }
+  #hud-left p {
+    font-size: 12px;
+    line-height: 1.45;
+    color: #475569;
+  }
+  #hud-right {
+    right: 14px;
+    width: 278px;
+  }
+  .hud-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .status-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #0369a1;
+  }
+  .status-pill.compressed {
+    background: #dbeafe;
+    color: #1d4ed8;
+  }
+  .status-pill.locked {
+    background: #fef3c7;
+    color: #b45309;
+  }
+  .status-pill.open {
+    background: #f1f5f9;
+    color: #475569;
+  }
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  .metric-label { color: #64748b; }
+  .metric-val {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #0f172a;
+  }
+  .obs-box {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(148, 163, 184, 0.45);
+    font-size: 12px;
+    line-height: 1.45;
+    color: #334155;
+  }
+  #control-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: calc(100% - 24px);
+    padding: 9px 13px;
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.11);
+  }
+  .seg-group {
+    display: inline-flex;
+    background: #e2e8f0;
+    border-radius: 10px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .seg-btn.active {
+    background: #ffffff;
+    color: #0369a1;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+  }
+  .slider-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(248, 250, 252, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #334155;
+  }
+  .slider-group input[type="range"] {
+    width: 128px;
+    accent-color: #0284c7;
+    cursor: pointer;
+  }
+  .slider-hint {
+    font-size: 11px;
+    font-weight: 500;
+    color: #64748b;
+  }
+  .btn {
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    background: #ffffff;
+    color: #1e293b;
+    border-radius: 10px;
+    padding: 7px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .btn:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary {
+    background: #0284c7;
+    color: #ffffff;
+    border-color: #0284c7;
+  }
+  .btn-primary:hover {
+    background: #0369a1;
+    border-color: #0369a1;
+  }
+  .btn-orange {
+    background: #fff7ed;
+    color: #c2410c;
+    border-color: #fdba74;
+  }
+  .btn-orange.uncapped {
+    background: #f1f5f9;
+    color: #475569;
+    border-color: #cbd5e1;
+  }
+  .btn-spring {
+    background: #ecfeff;
+    color: #0e7490;
+    border-color: #67e8f9;
+  }
+  .btn-spring:hover { background: #cffafe; }
+  #toast {
+    position: fixed;
+    top: 76px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s ease;
+    z-index: 20;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<div id="hud-left" class="hud-card">
+  <span class="badge">三年级上 · 第二单元 空气</span>
+  <h1>压缩空气</h1>
+  <p>提示：封住注射器出口后推拉活塞观察刻度与微粒变化，松手观察回弹，并可切换“水对照”对比。</p>
+</div>
+
+<div id="hud-right" class="hud-card">
+  <div class="hud-title">
+    <span>实时实验观测</span>
+    <span id="status-pill" class="status-pill">空气 · 平衡</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">腔内物质 / 管口</span>
+    <span id="val-mode" class="metric-val">空气 · 堵帽已封口</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">当前读数</span>
+    <span id="val-volume" class="metric-val">10.0 mL</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">体积变化 (相对 10mL)</span>
+    <span id="val-delta" class="metric-val">0.0 mL</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">推拉施力状态</span>
+    <span id="val-force" class="metric-val">自然平衡 (0%)</span>
+  </div>
+  <div class="obs-box" id="obs-text">
+    观察现象：活塞停在 10.0 mL 刻度处，腔内蓝色空气微粒均匀自由运动。
+  </div>
+</div>
+
+<div id="control-bar">
+  <div class="seg-group" role="group" aria-label="腔内物质">
+    <button id="btn-med-air" class="seg-btn active">空气</button>
+    <button id="btn-med-water" class="seg-btn">水对照</button>
+  </div>
+  <label class="slider-group">
+    <span>推拉施力</span>
+    <span class="slider-hint">压缩</span>
+    <input id="slider-force" type="range" min="-100" max="100" step="1" value="0" />
+    <span class="slider-hint">拉伸</span>
+  </label>
+  <button id="btn-release" class="btn btn-spring">🖐 松手观察回弹</button>
+  <button id="btn-cap" class="btn btn-orange">堵帽：已封口</button>
+  <button id="btn-reset-view" class="btn">🔄 重置视角</button>
+  <button id="btn-record" class="btn btn-primary">📝 记录当前现象</button>
+</div>
+
+<div id="toast">已记录当前实验现象</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ==================== 1. 基础舞台与光学配置 ====================
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeaf1f8);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 60);
+camera.position.set(4, 3.2, 5.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.target.set(0, 0.8, 0);
+controls.minDistance = 2.0;
+controls.maxDistance = 14;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.update();
+
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+scene.add(ambientLight);
+
+const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+hemiLight.position.set(0, 6, 0);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+dirLight.position.set(4.5, 7.5, 5.0);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.camera.near = 1;
+dirLight.shadow.camera.far = 20;
+dirLight.shadow.camera.left = -4.2;
+dirLight.shadow.camera.right = 4.2;
+dirLight.shadow.camera.top = 4.2;
+dirLight.shadow.camera.bottom = -4.2;
+dirLight.shadow.bias = -0.0006;
+scene.add(dirLight);
+
+// ==================== 2. 程序化 CanvasTexture ====================
+function createTableTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#e7decb';
+  ctx.fillRect(0, 0, 1024, 1024);
+
+  for (let i = 0; i < 160; i++) {
+    const y = (i / 160) * 1024;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(180, 155, 120, 0.14)' : 'rgba(255, 250, 240, 0.16)';
+    ctx.lineWidth = 2 + (i % 4);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    for (let x = 0; x <= 1024; x += 64) {
+      ctx.lineTo(x, y + Math.sin(x * 0.012 + i * 0.4) * 4);
+    }
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(100, 116, 139, 0.11)';
+  ctx.lineWidth = 1.5;
+  for (let p = 0; p <= 1024; p += 64) {
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, 1024);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(1024, p);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createSyringeScaleTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 1024, 256);
+
+  // 淡白半透明刻度底条，保证刻度数字极其清晰
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+  ctx.fillRect(16, 26, 992, 204);
+
+  const padX = 56;
+  const usableW = 1024 - padX * 2; // 对应精确 0..20 mL
+
+  // 主横基线
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(padX, 146);
+  ctx.lineTo(padX + usableW, 146);
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+
+  for (let ml = 0; ml <= 20; ml++) {
+    const x = padX + (ml / 20) * usableW;
+    const isMajor = ml % 5 === 0;
+    const tickH = isMajor ? 56 : 30;
+    ctx.lineWidth = isMajor ? 4 : 2.5;
+    ctx.strokeStyle = ml === 10 ? '#0284c7' : '#0f172a';
+    ctx.beginPath();
+    ctx.moveTo(x, 146);
+    ctx.lineTo(x, 146 - tickH);
+    ctx.stroke();
+
+    if (isMajor) {
+      ctx.fillStyle = ml === 10 ? '#0369a1' : '#0f172a';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(String(ml), x, 84);
+    }
+  }
+
+  ctx.fillStyle = '#475569';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText('单位: mL', padX + usableW, 162);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#0369a1';
+  ctx.fillText('0~20 mL 科学注射器', padX, 162);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// ==================== 3. 实验台面 ====================
+const tableMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(7.6, 0.24, 5.0),
+  new THREE.MeshStandardMaterial({
+    map: createTableTexture(),
+    roughness: 0.78,
+    metalness: 0.04
+  })
+);
+tableMesh.position.set(0, -0.12, 0);
+tableMesh.receiveShadow = true;
+scene.add(tableMesh);
+
+// ==================== 4. 固定支架底座与卡扣 ====================
+const standGroup = new THREE.Group();
+scene.add(standGroup);
+
+const standDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.62 });
+const standMetalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.78 });
+const clampPadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+
+// 底座（置于 y=0）
+const basePlate = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.07, 1.25), standDarkMat);
+basePlate.position.set(-0.32, 0.035, -0.05);
+basePlate.castShadow = true;
+basePlate.receiveShadow = true;
+standGroup.add(basePlate);
+
+// 拔下堵帽时的放置小座垫（避免悬浮）
+const capTray = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.04, 24), clampPadMat);
+capTray.position.set(-1.12, 0.09, 0.36);
+capTray.receiveShadow = true;
+standGroup.add(capTray);
+
+// 两根竖直立柱，分别承托针筒左右两端
+const postLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.86, 18), standMetalMat);
+postLeft.position.set(-0.92, 0.48, -0.06);
+postLeft.castShadow = true;
+standGroup.add(postLeft);
+
+const postRight = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.96, 18), standMetalMat);
+postRight.position.set(0.32, 0.53, -0.06);
+postRight.castShadow = true;
+standGroup.add(postRight);
+
+// ==================== 5. 大号透明注射器总成 ====================
+// 注射器整体微仰 6° 朝右（-X 为出口，+X 为推拉手柄）
+const syringeGroup = new THREE.Group();
+syringeGroup.position.set(-0.22, 0.94, 0);
+syringeGroup.rotation.z = THREE.MathUtils.degToRad(5.5);
+scene.add(syringeGroup);
+
+// 精确坐标尺：0 mL 在 local x = -1.10，20 mL 在 local x = +0.90（总长 2.00，每 mL = 0.10）
+const X_ZERO = -1.10;
+const X_TWENTY = 0.90;
+const ML_STEP = (X_TWENTY - X_ZERO) / 20; // 0.10
+const BARREL_INNER_R = 0.36;
+const BARREL_OUTER_R = 0.415;
+
+// 两个C型抱箍（连在注射器筒身外侧，刚好对接立柱高度）
+const clampLeft = new THREE.Mesh(new THREE.TorusGeometry(BARREL_OUTER_R + 0.02, 0.032, 12, 32, Math.PI * 1.45), standDarkMat);
+clampLeft.rotation.y = Math.PI / 2;
+clampLeft.rotation.z = -Math.PI * 0.22;
+clampLeft.position.set(-0.70, 0, 0);
+clampLeft.castShadow = true;
+syringeGroup.add(clampLeft);
+
+const clampRight = clampLeft.clone();
+clampRight.position.set(0.54, 0, 0);
+syringeGroup.add(clampRight);
+
+// 透明玻璃/亚克力针筒外壁（从 -1.12 到 +1.14）
+const barrelLen = 2.26;
+const barrelMat = new THREE.MeshPhysicalMaterial({
+  color: 0xf8fafc,
+  transparent: true,
+  opacity: 0.25,
+  roughness: 0.08,
+  metalness: 0.04,
+  side: THREE.DoubleSide,
+  depthWrite: false
+});
+const barrelMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(BARREL_OUTER_R, BARREL_OUTER_R, barrelLen, 42, 1, true),
+  barrelMat
+);
+barrelMesh.rotation.z = -Math.PI / 2;
+barrelMesh.position.x = 0.01;
+barrelMesh.castShadow = true;
+syringeGroup.add(barrelMesh);
+
+// 针筒前端锥形收缩肩部（0 mL 处 -1.12 -> -1.32）
+const frontShoulder = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.11, BARREL_OUTER_R, 0.22, 36),
+  new THREE.MeshPhysicalMaterial({
+    color: 0xe2e8f0,
+    transparent: true,
+    opacity: 0.42,
+    roughness: 0.12
+  })
+);
+frontShoulder.rotation.z = Math.PI / 2;
+frontShoulder.position.x = -1.23;
+frontShoulder.castShadow = true;
+syringeGroup.add(frontShoulder);
+
+// 注射器细出口嘴 (-1.34 -> -1.66)
+const nozzleMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.072, 0.092, 0.34, 24),
+  new THREE.MeshPhysicalMaterial({
+    color: 0xe2e8f0,
+    transparent: true,
+    opacity: 0.52,
+    roughness: 0.15
+  })
+);
+nozzleMesh.rotation.z = Math.PI / 2;
+nozzleMesh.position.x = -1.50;
+nozzleMesh.castShadow = true;
+syringeGroup.add(nozzleMesh);
+
+// 尾端手指推拉翼缘 (+1.14)
+const flangeGeo = new THREE.BoxGeometry(0.055, 1.18, 0.92);
+const flangeMat = new THREE.MeshPhysicalMaterial({
+  color: 0xe2e8f0,
+  transparent: true,
+  opacity: 0.65,
+  roughness: 0.18
+});
+const flangeMesh = new THREE.Mesh(flangeGeo, flangeMat);
+flangeMesh.position.x = 1.15;
+flangeMesh.castShadow = true;
+syringeGroup.add(flangeMesh);
+
+// 精确 1:1 对齐的弧面刻度贴图（确保 0 mL 在左，20 mL 在右，正面朝 +Z 不镜像）
+function createCurvedScaleStrip() {
+  const segsX = 36;
+  const segsY = 8;
+  // 贴图两侧各有 padX = 56/1024 边距，因此条带总长 = (20 / (1 - 2*56/1024)) * ML_STEP
+  const fracUsable = (1024 - 112) / 1024;
+  const totalLen = (X_TWENTY - X_ZERO) / fracUsable;
+  const centerOffset = (X_ZERO + X_TWENTY) / 2;
+  const r = BARREL_OUTER_R + 0.008;
+  const arcHalfAngle = 0.56; // 弧度
+
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let iy = 0; iy <= segsY; iy++) {
+    const v = iy / segsY; // 0 (bottom) .. 1 (top)
+    const ang = THREE.MathUtils.lerp(-arcHalfAngle, arcHalfAngle, v);
+    const py = r * Math.sin(ang);
+    const pz = r * Math.cos(ang);
+
+    for (let ix = 0; ix <= segsX; ix++) {
+      const u = ix / segsX; // 0 (left) .. 1 (right)
+      const px = centerOffset + (u - 0.5) * totalLen;
+      positions.push(px, py, pz);
+      uvs.push(u, v);
+    }
+  }
+
+  for (let iy = 0; iy < segsY; iy++) {
+    for (let ix = 0; ix < segsX; ix++) {
+      const a = iy * (segsX + 1) + ix;
+      const b = a + 1;
+      const c = a + (segsX + 1);
+      const d = c + 1;
+      indices.push(a, b, d, a, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const scaleStripMesh = new THREE.Mesh(
+  createCurvedScaleStrip(),
+  new THREE.MeshBasicMaterial({
+    map: createSyringeScaleTexture(),
+    transparent: true,
+    opacity: 0.96,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  })
+);
+syringeGroup.add(scaleStripMesh);
+
+// ==================== 6. 可装卸橙色橡胶堵帽 ====================
+const capGroup = new THREE.Group();
+scene.add(capGroup);
+
+const orangeRubberMat = new THREE.MeshStandardMaterial({
+  color: 0xf97316,
+  roughness: 0.68,
+  metalness: 0.04
+});
+
+const capBody = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.135, 0.34, 24), orangeRubberMat);
+capBody.rotation.z = Math.PI / 2;
+capBody.castShadow = true;
+capGroup.add(capBody);
+
+const capTip = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 16), orangeRubberMat);
+capTip.position.x = -0.17;
+capTip.castShadow = true;
+capGroup.add(capTip);
+
+const capGripRing = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.022, 10, 24), orangeRubberMat);
+capGripRing.rotation.y = Math.PI / 2;
+capGripRing.position.x = 0.12;
+capGroup.add(capGripRing);
+
+// ==================== 7. 推拉活塞杆与橡胶密封圈 ====================
+// plungerGroup 局部原点 x = 0 即活塞橡胶头“前端面”（精确对准刻度值！）
+const plungerGroup = new THREE.Group();
+syringeGroup.add(plungerGroup);
+
+const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.05 });
+const rodMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.32, metalness: 0.05 });
+
+// 前端橡胶塞主体
+const pistonHead = new THREE.Mesh(new THREE.CylinderGeometry(BARREL_INNER_R - 0.008, BARREL_INNER_R - 0.008, 0.16, 32), rubberMat);
+pistonHead.rotation.z = Math.PI / 2;
+pistonHead.position.x = 0.08;
+pistonHead.castShadow = true;
+plungerGroup.add(pistonHead);
+
+// 双密封凸圈
+const oRing1 = new THREE.Mesh(new THREE.TorusGeometry(BARREL_INNER_R - 0.005, 0.018, 10, 32), rubberMat);
+oRing1.rotation.y = Math.PI / 2;
+oRing1.position.x = 0.02;
+plungerGroup.add(oRing1);
+
+const oRing2 = oRing1.clone();
+oRing2.position.x = 0.14;
+plungerGroup.add(oRing2);
+
+// 十字形推拉杆（从 x = 0.16 到 x = 2.26）
+const ROD_LEN = 2.12;
+const rodBarV = new THREE.Mesh(new THREE.BoxGeometry(ROD_LEN, 0.28, 0.045), rodMat);
+rodBarV.position.x = 0.16 + ROD_LEN / 2;
+rodBarV.castShadow = true;
+plungerGroup.add(rodBarV);
+
+const rodBarH = new THREE.Mesh(new THREE.BoxGeometry(ROD_LEN, 0.045, 0.28), rodMat);
+rodBarH.position.x = 0.16 + ROD_LEN / 2;
+rodBarH.castShadow = true;
+plungerGroup.add(rodBarH);
+
+// 末端圆盘推手柄
+const thumbPad = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 32), rodMat);
+thumbPad.rotation.z = Math.PI / 2;
+thumbPad.position.x = 0.16 + ROD_LEN + 0.02;
+thumbPad.castShadow = true;
+plungerGroup.add(thumbPad);
+
+const thumbPadRim = new THREE.Mesh(
+  new THREE.TorusGeometry(0.35, 0.022, 10, 32),
+  new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4 })
+);
+thumbPadRim.rotation.y = Math.PI / 2;
+thumbPadRim.position.x = 0.16 + ROD_LEN + 0.02;
+plungerGroup.add(thumbPadRim);
+
+// ==================== 8. 腔内空气微粒 & 水对照液柱 ====================
+const PARTICLE_COUNT = 52;
+const particleGeo = new THREE.SphereGeometry(0.036, 12, 12);
+const particleMat = new THREE.MeshStandardMaterial({
+  color: 0x3b82f6,
+  transparent: true,
+  opacity: 0.78,
+  roughness: 0.25
+});
+const airParticles = [];
+const particleGroup = new THREE.Group();
+syringeGroup.add(particleGroup);
+
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+  const m = new THREE.Mesh(particleGeo, particleMat);
+  particleGroup.add(m);
+  const angle = Math.random() * Math.PI * 2;
+  const rad = Math.sqrt(Math.random()) * (BARREL_INNER_R - 0.06);
+  airParticles.push({
+    mesh: m,
+    nx: Math.random(), // 0..1 沿腔室长度分布
+    y: Math.sin(angle) * rad,
+    z: Math.cos(angle) * rad,
+    vx: (Math.random() - 0.5) * 0.45,
+    vy: (Math.random() - 0.5) * 0.35,
+    vz: (Math.random() - 0.5) * 0.35
+  });
+}
+
+// 水对照液柱（默认隐藏）
+const waterColumnMat = new THREE.MeshPhysicalMaterial({
+  color: 0x38bdf8,
+  transparent: true,
+  opacity: 0.48,
+  roughness: 0.1,
+  metalness: 0.02,
+  depthWrite: false
+});
+const waterColumnMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(BARREL_INNER_R - 0.01, BARREL_INNER_R - 0.01, 1, 32),
+  waterColumnMat
+);
+waterColumnMesh.rotation.z = -Math.PI / 2;
+waterColumnMesh.visible = false;
+syringeGroup.add(waterColumnMesh);
+
+// ==================== 9. 物理仿真与交互逻辑 ====================
+const state = {
+  medium: 'air',       // 'air' | 'water'
+  capped: true,        // true | false
+  force: 0,            // -100 (向下压缩) .. 0 .. +100 (向上拉伸)
+  volume: 10.0,        // 当前体积 (mL)
+  restVolume: 10.0,    // 封口前或平衡基准体积
+  vel: 0,              // 回弹速度 (mL/s)
+  rebounding: false,   // 是否处于松手回弹微震中
+  capAnim: 1.0         // 1.0 = 装在管口, 0.0 = 放置在底座座垫上
+};
+
+const btnMedAir = document.getElementById('btn-med-air');
+const btnMedWater = document.getElementById('btn-med-water');
+const sliderForce = document.getElementById('slider-force');
+const btnRelease = document.getElementById('btn-release');
+const btnCap = document.getElementById('btn-cap');
+const btnResetView = document.getElementById('btn-reset-view');
+const btnRecord = document.getElementById('btn-record');
+
+const statusPill = document.getElementById('status-pill');
+const valMode = document.getElementById('val-mode');
+const valVolume = document.getElementById('val-volume');
+const valDelta = document.getElementById('val-delta');
+const valForce = document.getElementById('val-force');
+const obsText = document.getElementById('obs-text');
+const toastEl = document.getElementById('toast');
+
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+
+function setMedium(med) {
+  state.medium = med;
+  btnMedAir.classList.toggle('active', med === 'air');
+  btnMedWater.classList.toggle('active', med === 'water');
+  state.force = 0;
+  sliderForce.value = '0';
+  state.volume = 10.0;
+  state.restVolume = 10.0;
+  state.vel = 0;
+  state.rebounding = false;
+
+  particleGroup.visible = med === 'air';
+  waterColumnMesh.visible = med === 'water';
+  showToast(med === 'air' ? '已切换为：腔内装空气 (10 mL)' : '已切换为：腔内装水对照 (10 mL)');
+}
+
+btnMedAir.addEventListener('click', () => setMedium('air'));
+btnMedWater.addEventListener('click', () => setMedium('water'));
+
+sliderForce.addEventListener('input', () => {
+  state.force = Number(sliderForce.value);
+  state.rebounding = false;
+  state.vel = 0;
+});
+
+btnRelease.addEventListener('click', () => {
+  state.force = 0;
+  sliderForce.value = '0';
+  if (state.capped && state.medium === 'air') {
+    state.rebounding = true;
+    showToast('松手！观察活塞回弹并回到平衡刻度');
+  } else if (state.capped && state.medium === 'water') {
+    state.rebounding = true;
+    showToast('松手撤去外力，液柱体积保持不变');
+  } else {
+    state.rebounding = false;
+    state.restVolume = state.volume;
+    showToast('堵帽已拔掉，气体/液体自由进出，松手不回弹');
+  }
+});
+
+btnCap.addEventListener('click', () => {
+  state.capped = !state.capped;
+  if (state.capped) {
+    // 装上堵帽时，以当前位置作为封口基准（或重置施力为 0 方便从 10mL 演示）
+    state.restVolume = state.volume;
+    state.force = 0;
+    sliderForce.value = '0';
+    state.rebounding = false;
+    btnCap.textContent = '堵帽：已封口';
+    btnCap.classList.remove('uncapped');
+    showToast('已装上橙色橡胶堵帽，管口已密封');
+  } else {
+    state.force = 0;
+    sliderForce.value = '0';
+    state.rebounding = false;
+    btnCap.textContent = '堵帽：已拔掉';
+    btnCap.classList.add('uncapped');
+    showToast('已拔掉堵帽，管口与外界相通');
+  }
+});
+
+function resetView() {
+  camera.position.set(4, 3.2, 5.5);
+  controls.target.set(0, 0.8, 0);
+  controls.update();
+}
+btnResetView.addEventListener('click', resetView);
+
+function getObservationSummary() {
+  const medLabel = state.medium === 'air' ? '空气' : '水对照';
+  const capLabel = state.capped ? '堵帽封口' : '未封口';
+  const forceLabel =
+    state.force < -5
+      ? `向下压缩 (${Math.abs(state.force)}%)`
+      : state.force > 5
+      ? `向上拉伸 (+${state.force}%)`
+      : '松手/平衡 (0%)';
+  const delta = state.volume - state.restVolume;
+  const deltaStr = (delta >= 0 ? '+' : '') + delta.toFixed(1);
+  return {
+    condition: `${medLabel} · ${capLabel} · ${forceLabel}`,
+    observation: `注射器读数 ${state.volume.toFixed(1)} mL（相对变化 ${deltaStr} mL），${obsText.textContent.replace('观察现象：', '')}`
+  };
+}
+
+function recordObservation() {
+  const { condition, observation } = getObservationSummary();
+  window.parent.postMessage(
+    {
+      type: 'SANDBOX_TELEMETRY',
+      record: {
+        condition,
+        observation,
+        conclusion: '待多组对照后归纳'
+      }
+    },
+    '*'
+  );
+  showToast('已记录当前现象：' + condition);
+}
+btnRecord.addEventListener('click', recordObservation);
+
+window.addEventListener('message', (event) => {
+  if (event.data?.type === 'SANDBOX_CONTROL') {
+    const cmd = event.data.command || event.data || {};
+    if (cmd.reset) resetView();
+    if (cmd.record) recordObservation();
+  }
+});
+
+// ==================== 10. 主循环 ====================
+const clock = new THREE.Clock();
+const nozzleWorldPos = new THREE.Vector3();
+const nozzleWorldQuat = new THREE.Quaternion();
+const trayCapPos = new THREE.Vector3(-1.12, 0.24, 0.36);
+const trayCapQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.3, -Math.PI / 2));
+
+function updatePhysics(dt, elapsed) {
+  // 1. 计算目标体积或弹簧回弹
+  if (state.rebounding) {
+    // 欠阻尼弹簧振子，模拟压缩/拉伸空气松手后的回弹微震
+    const k = 155.0;
+    const c = 11.5;
+    const accel = -k * (state.volume - state.restVolume) - c * state.vel;
+    state.vel += accel * dt;
+    state.volume += state.vel * dt;
+    if (Math.abs(state.volume - state.restVolume) < 0.02 && Math.abs(state.vel) < 0.05) {
+      state.volume = state.restVolume;
+      state.vel = 0;
+      state.rebounding = false;
+    }
+  } else {
+    const f = state.force / 100; // -1 .. +1
+    let targetVol = state.restVolume;
+
+    if (!state.capped) {
+      // 未封口：空气或水可自由推动至 1.5 ~ 18.5 mL
+      targetVol = THREE.MathUtils.clamp(state.restVolume + f * 8.5, 1.5, 18.5);
+      state.volume = THREE.MathUtils.lerp(state.volume, targetVol, Math.min(1, dt * 7));
+    } else if (state.medium === 'air') {
+      // 空气 + 封口：可明显压缩与拉伸（非线性的气体弹力感）
+      if (f < 0) {
+        targetVol = state.restVolume / (1 + (-f) * 1.65); // 10mL -> ~3.77 mL
+      } else {
+        targetVol = state.restVolume + f * 7.4; // 10mL -> 17.4 mL
+      }
+      targetVol = THREE.MathUtils.clamp(targetVol, 2.0, 19.0);
+      state.volume = THREE.MathUtils.lerp(state.volume, targetVol, Math.min(1, dt * 10));
+    } else {
+      // 水对照 + 封口：几乎不可压缩，微动极小（±0.14 mL）
+      targetVol = state.restVolume + f * 0.14;
+      state.volume = THREE.MathUtils.lerp(state.volume, targetVol, Math.min(1, dt * 12));
+    }
+  }
+
+  // 2. 更新活塞位置（水封口用力推拉时加入极微弱阻力颤动提示）
+  const pistonX = X_ZERO + state.volume * ML_STEP;
+  let tremor = 0;
+  if (state.capped && state.medium === 'water' && Math.abs(state.force) > 15) {
+    tremor = Math.sin(elapsed * 45) * 0.005 * (Math.abs(state.force) / 100);
+  }
+  plungerGroup.position.x = pistonX + tremor;
+
+  // 3. 更新堵帽位置（装在管口 vs 放在底座座垫上）
+  state.capAnim = THREE.MathUtils.lerp(state.capAnim, state.capped ? 1.0 : 0.0, Math.min(1, dt * 9));
+  syringeGroup.updateMatrixWorld(true);
+  const localTip = new THREE.Vector3(-1.62, 0, 0);
+  nozzleWorldPos.copy(localTip).applyMatrix4(syringeGroup.matrixWorld);
+  syringeGroup.getWorldQuaternion(nozzleWorldQuat);
+
+  capGroup.position.lerpVectors(trayCapPos, nozzleWorldPos, state.capAnim);
+  capGroup.quaternion.slerpQuaternions(trayCapQuat, nozzleWorldQuat, state.capAnim);
+
+  // 4. 更新腔内空气微粒或水柱
+  const chamberLen = Math.max(0.08, pistonX - X_ZERO);
+  if (state.medium === 'air') {
+    // 压缩时密度变大、颜色变深、运动更活跃
+    const compressionRatio = THREE.MathUtils.clamp(10.0 / Math.max(2.0, state.volume), 0.5, 2.8);
+    const speedScale = 0.7 + compressionRatio * 0.65;
+
+    const normalColor = new THREE.Color(0x60a5fa);
+    const denseColor = new THREE.Color(0x1d4ed8);
+    const sparseColor = new THREE.Color(0xbae6fd);
+    if (compressionRatio >= 1.0) {
+      particleMat.color.copy(normalColor).lerp(denseColor, THREE.MathUtils.clamp((compressionRatio - 1.0) / 1.4, 0, 1));
+    } else {
+      particleMat.color.copy(normalColor).lerp(sparseColor, THREE.MathUtils.clamp((1.0 - compressionRatio) / 0.45, 0, 1));
+    }
+
+    for (const p of airParticles) {
+      p.nx += (p.vx * speedScale * dt) / Math.max(0.35, chamberLen);
+      p.y += p.vy * speedScale * dt;
+      p.z += p.vz * speedScale * dt;
+
+      if (p.nx < 0.03) {
+        p.nx = 0.03;
+        p.vx = Math.abs(p.vx);
+      } else if (p.nx > 0.97) {
+        p.nx = 0.97;
+        p.vx = -Math.abs(p.vx);
+      }
+
+      const r = Math.hypot(p.y, p.z);
+      const maxR = BARREL_INNER_R - 0.055;
+      if (r > maxR) {
+        p.y *= maxR / r;
+        p.z *= maxR / r;
+        p.vy = -p.vy;
+        p.vz = -p.vz;
+      }
+
+      p.mesh.position.set(X_ZERO + 0.04 + p.nx * (chamberLen - 0.06), p.y, p.z);
+    }
+  } else {
+    waterColumnMesh.scale.y = chamberLen;
+    waterColumnMesh.position.x = X_ZERO + chamberLen / 2;
+  }
+
+  // 5. 更新右上角观测面板（仅真实参数与可观察现象）
+  valMode.textContent = `${state.medium === 'air' ? '空气' : '水对照'} · ${state.capped ? '堵帽已封口' : '堵帽已拔掉'}`;
+  valVolume.textContent = `${state.volume.toFixed(1)} mL`;
+
+  const delta = state.volume - state.restVolume;
+  valDelta.textContent = `${delta >= 0 ? '+' : ''}${delta.toFixed(1)} mL`;
+
+  if (state.force < -5) {
+    valForce.textContent = `向下压缩 (${Math.abs(state.force)}%)`;
+  } else if (state.force > 5) {
+    valForce.textContent = `向上拉伸 (+${state.force}%)`;
+  } else {
+    valForce.textContent = state.rebounding ? '松手回弹中' : '自然平衡 (0%)';
+  }
+
+  if (!state.capped) {
+    statusPill.textContent = '管口相通';
+    statusPill.className = 'status-pill open';
+    obsText.textContent = '观察现象：管口堵帽已拔掉，推拉活塞可轻松移动，松手后停在当前刻度不回弹。';
+  } else if (state.medium === 'water') {
+    statusPill.textContent = Math.abs(state.force) > 10 ? '难以压缩' : '水柱 · 封口';
+    statusPill.className = Math.abs(state.force) > 10 ? 'status-pill locked' : 'status-pill';
+    obsText.textContent =
+      Math.abs(state.force) > 10
+        ? '观察现象：封口推拉水柱时手感极硬，难以压缩或拉动，刻度几乎始终停在 10.0 mL。'
+        : '观察现象：注射器内盛有 10.0 mL 均匀蓝色水柱，管口已用橙色堵帽封严。';
+  } else {
+    if (state.rebounding) {
+      statusPill.textContent = '回弹复原中';
+      statusPill.className = 'status-pill compressed';
+      obsText.textContent = '观察现象：松手瞬间活塞像弹簧一样迅速弹回并伴随微震，最终回到 10.0 mL 刻度。';
+    } else if (state.volume < state.restVolume - 0.6) {
+      statusPill.textContent = '空气已压缩';
+      statusPill.className = 'status-pill compressed';
+      obsText.textContent = `观察现象：活塞被推进至 ${state.volume.toFixed(1)} mL，空气体积明显变小，微粒排列更密集且颜色变深。`;
+    } else if (state.volume > state.restVolume + 0.6) {
+      statusPill.textContent = '空气已拉伸';
+      statusPill.className = 'status-pill compressed';
+      obsText.textContent = `观察现象：活塞被拉出至 ${state.volume.toFixed(1)} mL，空气体积明显变大，微粒分布更稀疏。`;
+    } else {
+      statusPill.textContent = '空气 · 平衡';
+      statusPill.className = 'status-pill';
+      obsText.textContent = '观察现象：活塞停在 10.0 mL 刻度处，腔内蓝色空气微粒均匀自由运动。';
+    }
+  }
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.elapsedTime;
+  updatePhysics(dt, elapsed);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>

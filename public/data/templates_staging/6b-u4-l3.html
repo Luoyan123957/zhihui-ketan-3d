@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>铁生锈了 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 320px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      min-width: 262px;
+      max-width: 312px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .day-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #fef3c7;
+      color: #b45309;
+      font-variant-numeric: tabular-nums;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      font-size: 12px;
+      padding: 4.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; flex-shrink: 0; font-weight: 600; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; line-height: 1.35; }
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 12px;
+      max-width: calc(100% - 24px);
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 9px;
+      background: rgba(241, 245, 249, 0.78);
+      border-radius: 10px;
+      border: 1px solid rgba(203, 213, 225, 0.6);
+    }
+    .ctrl-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      white-space: nowrap;
+    }
+    .ctrl-val {
+      font-size: 12px;
+      font-weight: 700;
+      color: #b45309;
+      min-width: 56px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      width: 118px;
+      accent-color: #d97706;
+      cursor: pointer;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.12s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(2, 132, 199, 0.28);
+    }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-primary.active {
+      background: #dc2626;
+      box-shadow: 0 3px 10px rgba(220, 38, 38, 0.28);
+    }
+    .btn-salt {
+      background: #e2e8f0;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+    }
+    .btn-salt:hover { background: #cbd5e1; }
+    .btn-salt.active {
+      background: #fef3c7;
+      color: #92400e;
+      border-color: #f59e0b;
+      box-shadow: 0 3px 10px rgba(245, 158, 11, 0.25);
+    }
+    .btn-secondary {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .btn-record {
+      background: #0f766e;
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(15, 118, 110, 0.24);
+    }
+    .btn-record:hover { background: #115e59; }
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 20;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 720px) {
+      .hud-card { padding: 9px 11px; }
+      .hud-left { max-width: 190px; }
+      .hud-right { min-width: 192px; max-width: 222px; }
+      .hud-title { font-size: 14px; }
+      .obs-row { font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <span class="hud-badge">六年级下 · 第四单元 物质的变化</span>
+    <div class="hud-title">《铁生锈了》</div>
+    <div class="hud-tip">拖动放置天数或开启自动推进，切换盐水对照并旋转放大观察三支试管中铁钉表面的变化。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>三组对照实时观测</span>
+      <span id="day-pill" class="day-pill">第 0.0 天 · 普通水</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">1号管（水+空气）</span>
+      <span id="obs-t1" class="obs-val">银白金属光泽，无锈斑</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">2号管（干燥空气）</span>
+      <span id="obs-t2" class="obs-val">铁钉保持银白光泽，无锈</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">3号管（油封隔绝）</span>
+      <span id="obs-t3" class="obs-val">油封完整，铁钉银白无锈</span>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">已记录当前实验现象</div>
+
+  <div class="control-bar">
+    <div class="ctrl-group">
+      <label class="ctrl-label" for="days-slider">模拟放置天数</label>
+      <input id="days-slider" type="range" min="0" max="14" step="0.2" value="0" />
+      <span id="days-val" class="ctrl-val">第 0.0 天</span>
+    </div>
+    <button id="btn-auto" class="btn btn-primary">▶ 自动推进时间</button>
+    <button id="btn-salt" class="btn btn-salt">🧂 1号管加入盐水对照</button>
+    <button id="btn-reset-view" class="btn btn-secondary">🔄 重置视角</button>
+    <button id="btn-record" class="btn btn-record">📝 记录当前现象</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // -------------------- 场景与渲染器 --------------------
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 60);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    camera.position.set(4, 3.2, 5.5);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 8, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.2, 5.0);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1.0;
+    dirLight.shadow.camera.far = 18.0;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // -------------------- 程序化 CanvasTexture --------------------
+    function makeTableWoodTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 680;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e7dac5';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < 160; i++) {
+        const y = (i / 160) * canvas.height;
+        const alpha = 0.03 + (i % 5) * 0.01;
+        ctx.strokeStyle = i % 2 === 0 ? `rgba(166, 124, 82, ${alpha})` : `rgba(255, 248, 238, ${alpha * 1.4})`;
+        ctx.lineWidth = 1.5 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= canvas.width; x += 64) {
+          ctx.lineTo(x, y + Math.sin(x * 0.008 + i * 0.35) * 5);
+        }
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.08)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function makeRackWoodTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#c28e5c';
+      ctx.fillRect(0, 0, 512, 512);
+
+      for (let i = 0; i < 120; i++) {
+        const x = (i / 120) * 512;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(118, 72, 34, 0.16)' : 'rgba(232, 194, 150, 0.14)';
+        ctx.lineWidth = 2 + (i % 3);
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        for (let y = 0; y <= 512; y += 32) {
+          ctx.lineTo(x + Math.sin(y * 0.02 + i * 0.5) * 4, y);
+        }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeTubeLabelTexture(mainText, subText, accentColor) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 176;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 512, 176);
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(0, 0, 24, 176);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, 506, 170);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 42px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(mainText, 44, 62);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '28px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(subText, 44, 124);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeTubeStickerTexture(numStr) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.fillRect(24, 16, 208, 96);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(24, 16, 208, 96);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 44px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(numStr, 128, 66);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeCottonTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 240; i++) {
+        const x = ((Math.sin(i * 19.1) * 43758.5) % 1 + 1) % 1 * 256;
+        const y = ((Math.cos(i * 41.7) * 23421.3) % 1 + 1) % 1 * 256;
+        const r = 8 + (i % 14);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(226, 232, 240, 0.55)' : 'rgba(255, 255, 255, 0.7)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 确定性伪随机噪声用于 1 号管铁钉动态生锈纹理
+    const RUST_W = 256;
+    const RUST_H = 512;
+    const rustCanvas = document.createElement('canvas');
+    rustCanvas.width = RUST_W;
+    rustCanvas.height = RUST_H;
+    const rustCtx = rustCanvas.getContext('2d');
+    const rustTexture = new THREE.CanvasTexture(rustCanvas);
+    rustTexture.colorSpace = THREE.SRGBColorSpace;
+
+    // 预生成稳定的铁锈斑块种子（主要聚集在水气交界 y≈180~240 附近，逐渐向全钉扩散）
+    const rustSpots = [];
+    for (let i = 0; i < 620; i++) {
+      const h1 = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+      const h2 = ((Math.sin(i * 78.233) * 43758.5453) % 1 + 1) % 1;
+      const h3 = ((Math.sin(i * 45.164) * 19283.412) % 1 + 1) % 1;
+      // 重点集中在交界线 (yNorm ~ 0.38, 即从顶部往下 38% 处)
+      const bias = i < 240
+        ? 0.38 + (h2 - 0.5) * 0.22
+        : 0.10 + h2 * 0.86;
+      const distFromInterface = Math.abs(bias - 0.38);
+      // 阈值越低越早生锈
+      const threshold = THREE.MathUtils.clamp(distFromInterface * 1.15 + h3 * 0.42, 0.02, 0.96);
+      const colors = ['#9a3412', '#b45309', '#7c2d12', '#c2410c', '#451a03'];
+      rustSpots.push({
+        x: h1 * RUST_W,
+        y: bias * RUST_H,
+        r: 4 + h3 * 16,
+        threshold,
+        color: colors[i % colors.length]
+      });
+    }
+
+    function paintNailRustTexture(rustLevel) {
+      // 银白光亮金属底色（带轻微拉丝）
+      const grad = rustCtx.createLinearGradient(0, 0, RUST_W, 0);
+      grad.addColorStop(0.0, '#cbd5e1');
+      grad.addColorStop(0.35, '#f1f5f9');
+      grad.addColorStop(0.65, '#94a3b8');
+      grad.addColorStop(1.0, '#cbd5e1');
+      rustCtx.fillStyle = grad;
+      rustCtx.fillRect(0, 0, RUST_W, RUST_H);
+
+      if (rustLevel > 0.01) {
+        // 水气交界处弥散黄褐底晕
+        const haloAlpha = Math.min(0.68, rustLevel * 0.85);
+        const haloGrad = rustCtx.createLinearGradient(0, RUST_H * 0.14, 0, RUST_H * 0.78);
+        haloGrad.addColorStop(0.0, 'rgba(180, 83, 9, 0)');
+        haloGrad.addColorStop(0.35, `rgba(154, 52, 18, ${haloAlpha})`);
+        haloGrad.addColorStop(0.62, `rgba(124, 45, 18, ${haloAlpha * 0.75})`);
+        haloGrad.addColorStop(1.0, 'rgba(124, 45, 18, 0)');
+        rustCtx.fillStyle = haloGrad;
+        rustCtx.fillRect(0, 0, RUST_W, RUST_H);
+
+        // 逐块绘制粗糙红褐铁锈斑块
+        for (let i = 0; i < rustSpots.length; i++) {
+          const s = rustSpots[i];
+          if (rustLevel >= s.threshold) {
+            const grow = THREE.MathUtils.clamp((rustLevel - s.threshold) / 0.25, 0.2, 1.35);
+            rustCtx.globalAlpha = Math.min(0.92, 0.45 + grow * 0.45);
+            rustCtx.fillStyle = s.color;
+            rustCtx.beginPath();
+            rustCtx.ellipse(s.x, s.y, s.r * grow * 1.15, s.r * grow * 0.85, i * 0.3, 0, Math.PI * 2);
+            rustCtx.fill();
+            // 跨边界环绕补齐接缝
+            if (s.x < s.r * 1.5) {
+              rustCtx.beginPath();
+              rustCtx.ellipse(s.x + RUST_W, s.y, s.r * grow * 1.15, s.r * grow * 0.85, i * 0.3, 0, Math.PI * 2);
+              rustCtx.fill();
+            }
+          }
+        }
+        rustCtx.globalAlpha = 1.0;
+      }
+      rustTexture.needsUpdate = true;
+    }
+
+    // 银白无锈金属贴图（供 2 号与 3 号管铁钉）
+    function makeCleanMetalTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 128, 0);
+      g.addColorStop(0, '#cbd5e1');
+      g.addColorStop(0.4, '#f8fafc');
+      g.addColorStop(0.75, '#94a3b8');
+      g.addColorStop(1, '#cbd5e1');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 256);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // -------------------- 实验台面 (y = 0) --------------------
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: makeTableWoodTexture(), roughness: 0.72, metalness: 0.04 })
+    );
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // -------------------- 木质三孔试管架 --------------------
+    const rackWoodMat = new THREE.MeshStandardMaterial({
+      map: makeRackWoodTexture(),
+      roughness: 0.65,
+      metalness: 0.05
+    });
+    const rackGroup = new THREE.Group();
+    rackGroup.position.set(0, 0, 0);
+
+    // 底座
+    const rackBase = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.14, 1.18), rackWoodMat);
+    rackBase.position.y = 0.07;
+    rackBase.castShadow = true;
+    rackBase.receiveShadow = true;
+    rackGroup.add(rackBase);
+
+    // 左右立柱
+    [-1.85, 1.85].forEach((px) => {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 1.38, 24), rackWoodMat);
+      pillar.position.set(px, 0.80, 0);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      rackGroup.add(pillar);
+    });
+
+    // 带三孔的顶层木架板（用分段几何与孔环构建真实圆孔视觉）
+    const topBarShape = new THREE.Shape();
+    const barW = 2.05;
+    const barD = 0.48;
+    topBarShape.moveTo(-barW, -barD);
+    topBarShape.lineTo(barW, -barD);
+    topBarShape.lineTo(barW, barD);
+    topBarShape.lineTo(-barW, barD);
+    topBarShape.closePath();
+
+    const tubeXs = [-1.15, 0, 1.15];
+    tubeXs.forEach((tx) => {
+      const hole = new THREE.Path();
+      hole.absarc(tx, 0, 0.265, 0, Math.PI * 2, true);
+      topBarShape.holes.push(hole);
+    });
+
+    const topBarGeo = new THREE.ExtrudeGeometry(topBarShape, {
+      depth: 0.10,
+      bevelEnabled: true,
+      bevelThickness: 0.015,
+      bevelSize: 0.015,
+      bevelSegments: 2
+    });
+    topBarGeo.rotateX(-Math.PI / 2);
+    const topBar = new THREE.Mesh(topBarGeo, rackWoodMat);
+    topBar.position.y = 1.44;
+    topBar.castShadow = true;
+    topBar.receiveShadow = true;
+    rackGroup.add(topBar);
+
+    // 底座三个橡胶防滑凹槽环
+    tubeXs.forEach((tx) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.028, 12, 32),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(tx, 0.145, 0);
+      rackGroup.add(ring);
+    });
+
+    scene.add(rackGroup);
+
+    // -------------------- 试管与铁钉通用构造 --------------------
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf4faff,
+      transparent: true,
+      opacity: 0.30,
+      roughness: 0.06,
+      metalness: 0.0,
+      reflectivity: 0.9,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    function createTestTubeMesh() {
+      const pts = [];
+      const r = 0.23;
+      //  hemispherical bottom from y=0 to y=r
+      for (let i = 0; i <= 12; i++) {
+        const ang = (i / 12) * (Math.PI / 2);
+        pts.push(new THREE.Vector2(Math.sin(ang) * r, r - Math.cos(ang) * r));
+      }
+      pts.push(new THREE.Vector2(r, 2.08));
+      pts.push(new THREE.Vector2(r + 0.035, 2.13));
+      pts.push(new THREE.Vector2(r + 0.01, 2.14));
+      const geo = new THREE.LatheGeometry(pts, 44);
+      const mesh = new THREE.Mesh(geo, glassMat);
+      mesh.castShadow = true;
+      mesh.renderOrder = 5;
+      return mesh;
+    }
+
+    function createIronNailGeometry() {
+      // 长度 1.42，v=0 在尖端，v=1 在钉帽
+      const pts = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.025, 0.10),
+        new THREE.Vector2(0.032, 0.22),
+        new THREE.Vector2(0.034, 1.32),
+        new THREE.Vector2(0.088, 1.38),
+        new THREE.Vector2(0.090, 1.42),
+        new THREE.Vector2(0.0, 1.42)
+      ];
+      return new THREE.LatheGeometry(pts, 28);
+    }
+
+    const nailGeo = createIronNailGeometry();
+    const cleanMetalTex = makeCleanMetalTexture();
+
+    function createTubeSlot(x, stickerText, plaqueMain, plaqueSub, accentColor) {
+      const slot = new THREE.Group();
+      slot.position.set(x, 0.145, 0);
+
+      const tubeMesh = createTestTubeMesh();
+      slot.add(tubeMesh);
+
+      // 管身顶部编号小贴纸
+      const sticker = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.236, 0.236, 0.22, 32, 1, true, -0.55, 1.1),
+        new THREE.MeshBasicMaterial({ map: makeTubeStickerTexture(stickerText), transparent: true, depthWrite: false })
+      );
+      sticker.position.y = 1.88;
+      sticker.renderOrder = 6;
+      slot.add(sticker);
+
+      // 底座前方中文大标牌
+      const plaqueGroup = new THREE.Group();
+      plaqueGroup.position.set(0, 0.06, 0.84);
+      plaqueGroup.rotation.x = -0.38;
+      const plaqueBack = new THREE.Mesh(
+        new THREE.BoxGeometry(1.06, 0.36, 0.035),
+        new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45 })
+      );
+      plaqueBack.castShadow = true;
+      plaqueGroup.add(plaqueBack);
+      const plaqueFront = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.02, 0.32),
+        new THREE.MeshBasicMaterial({ map: makeTubeLabelTexture(plaqueMain, plaqueSub, accentColor) })
+      );
+      plaqueFront.position.z = 0.019;
+      plaqueGroup.add(plaqueFront);
+      slot.add(plaqueGroup);
+
+      scene.add(slot);
+      return slot;
+    }
+
+    const slot1 = createTubeSlot(-1.15, '1号', '1号管：水+空气', '半浸在水中', '#0284c7');
+    const slot2 = createTubeSlot(0.0,   '2号', '2号管：干燥空气', '干燥剂 + 胶塞', '#16a34a');
+    const slot3 = createTubeSlot(1.15,  '3号', '3号管：隔绝空气', '纯水 + 植物油封', '#d97706');
+
+    // -------------------- 1号管内容物（半管水 + 动态生锈铁钉 + 铁锈沉淀 + 盐粒） --------------------
+    const water1Mat = new THREE.MeshPhysicalMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.48,
+      roughness: 0.1,
+      depthWrite: false
+    });
+    // 半管水（底部圆润+柱体，总高到 y=1.06）
+    const water1Pts = [];
+    for (let i = 0; i <= 10; i++) {
+      const ang = (i / 10) * (Math.PI / 2);
+      water1Pts.push(new THREE.Vector2(Math.sin(ang) * 0.212, 0.22 - Math.cos(ang) * 0.212));
+    }
+    water1Pts.push(new THREE.Vector2(0.212, 1.06));
+    water1Pts.push(new THREE.Vector2(0.0, 1.06));
+    const water1Mesh = new THREE.Mesh(new THREE.LatheGeometry(water1Pts, 36), water1Mat);
+    water1Mesh.renderOrder = 3;
+    slot1.add(water1Mesh);
+
+    // 1号管铁钉（倾斜倚靠管壁，水气交界处位于铁钉约62%高度）
+    const nail1Mat = new THREE.MeshStandardMaterial({
+      map: rustTexture,
+      roughness: 0.24,
+      metalness: 0.86
+    });
+    const nail1Pivot = new THREE.Group();
+    nail1Pivot.position.set(-0.07, 0.13, 0);
+    nail1Pivot.rotation.z = -0.10;
+    const nail1Mesh = new THREE.Mesh(nailGeo, nail1Mat);
+    nail1Mesh.castShadow = true;
+    nail1Mesh.receiveShadow = true;
+    nail1Pivot.add(nail1Mesh);
+
+    // 3D 凸起红褐铁锈结节群（集中在水线附近，随生锈程度膨胀显现）
+    const rustBlisters = new THREE.Group();
+    const blisterMat = new THREE.MeshStandardMaterial({
+      color: 0x7c2d12,
+      roughness: 0.96,
+      metalness: 0.05
+    });
+    const blisterData = [];
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2 * 2.3;
+      const yPos = 0.62 + (((i * 37) % 100) / 100) * 0.56; // 围绕液面 y≈0.88
+      const rSize = 0.016 + (i % 4) * 0.006;
+      const blob = new THREE.Mesh(new THREE.DodecahedronGeometry(rSize, 0), blisterMat);
+      blob.position.set(Math.cos(ang) * 0.032, yPos, Math.sin(ang) * 0.032);
+      blob.scale.set(0.001, 0.001, 0.001);
+      blob.visible = false;
+      rustBlisters.add(blob);
+      blisterData.push({ mesh: blob, threshold: 0.16 + ((i % 7) / 7) * 0.45 });
+    }
+    nail1Pivot.add(rustBlisters);
+    slot1.add(nail1Pivot);
+
+    // 1号管底部红褐铁锈沉淀物
+    const sedimentGroup = new THREE.Group();
+    const sedimentMat = new THREE.MeshStandardMaterial({
+      color: 0x7c2d12,
+      roughness: 0.95,
+      transparent: true,
+      opacity: 0.0
+    });
+    const sedimentLayer = new THREE.Mesh(
+      new THREE.SphereGeometry(0.19, 24, 16, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48),
+      sedimentMat
+    );
+    sedimentLayer.position.y = 0.21;
+    sedimentLayer.scale.set(1, 0.55, 1);
+    sedimentLayer.visible = false;
+    sedimentGroup.add(sedimentLayer);
+
+    const rustFlakes = [];
+    for (let i = 0; i < 22; i++) {
+      const ang = i * 2.4;
+      const rad = 0.02 + ((i * 19) % 13) * 0.011;
+      const flake = new THREE.Mesh(new THREE.DodecahedronGeometry(0.015, 0), blisterMat);
+      flake.position.set(Math.cos(ang) * rad, 0.055 + (i % 3) * 0.01, Math.sin(ang) * rad);
+      flake.visible = false;
+      sedimentGroup.add(flake);
+      rustFlakes.push({ mesh: flake, threshold: 0.28 + (i / 22) * 0.55 });
+    }
+    slot1.add(sedimentGroup);
+
+    // 盐水晶体示意（开启盐水对照时显现）
+    const saltGrainsGroup = new THREE.Group();
+    const saltMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+    for (let i = 0; i < 16; i++) {
+      const ang = i * 1.9;
+      const rad = 0.03 + (i % 5) * 0.025;
+      const cube = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.018), saltMat);
+      cube.position.set(Math.cos(ang) * rad, 0.05 + (i % 3) * 0.012, Math.sin(ang) * rad);
+      cube.rotation.set(i, i * 0.7, 0);
+      saltGrainsGroup.add(cube);
+    }
+    saltGrainsGroup.visible = false;
+    slot1.add(saltGrainsGroup);
+
+    // -------------------- 2号管内容物（干燥剂 + 棉花 + 干燥银白铁钉 + 橡皮塞） --------------------
+    const desiccantGroup = new THREE.Group();
+    const blueDesMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4 });
+    const whiteDesMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
+    for (let i = 0; i < 34; i++) {
+      const row = Math.floor(i / 11);
+      const ang = i * 2.15;
+      const rad = (i % 4) * 0.042;
+      const bead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.038, 12, 10),
+        i % 3 === 0 ? blueDesMat : whiteDesMat
+      );
+      bead.position.set(Math.cos(ang) * rad, 0.09 + row * 0.075, Math.sin(ang) * rad);
+      bead.castShadow = true;
+      desiccantGroup.add(bead);
+    }
+    slot2.add(desiccantGroup);
+
+    // 蓬松白色棉球
+    const cottonMat = new THREE.MeshStandardMaterial({
+      map: makeCottonTexture(),
+      color: 0xffffff,
+      roughness: 0.95
+    });
+    const cottonGroup = new THREE.Group();
+    cottonGroup.position.y = 0.36;
+    const cottonOffsets = [
+      [0, 0, 0, 0.16],
+      [-0.08, 0.03, 0.05, 0.11],
+      [0.08, 0.02, -0.05, 0.11],
+      [0.03, -0.03, 0.08, 0.10],
+      [-0.05, 0.05, -0.06, 0.10]
+    ];
+    cottonOffsets.forEach(([cx, cy, cz, cr]) => {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(cr, 14, 12), cottonMat);
+      puff.position.set(cx, cy, cz);
+      cottonGroup.add(puff);
+    });
+    slot2.add(cottonGroup);
+
+    // 2号管铁钉（始终银白）
+    const cleanNailMat = new THREE.MeshStandardMaterial({
+      map: cleanMetalTex,
+      roughness: 0.22,
+      metalness: 0.88
+    });
+    const nail2Pivot = new THREE.Group();
+    nail2Pivot.position.set(-0.06, 0.49, 0);
+    nail2Pivot.rotation.z = -0.09;
+    const nail2Mesh = new THREE.Mesh(nailGeo, cleanNailMat);
+    nail2Mesh.castShadow = true;
+    nail2Pivot.add(nail2Mesh);
+    slot2.add(nail2Pivot);
+
+    // 2号管顶部橡皮塞
+    const stopper = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.245, 0.205, 0.22, 32),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 })
+    );
+    stopper.position.y = 2.08;
+    stopper.castShadow = true;
+    slot2.add(stopper);
+
+    // -------------------- 3号管内容物（煮沸冷却纯水完全没过铁钉 + 金黄植物油封） --------------------
+    const water3Mat = new THREE.MeshPhysicalMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.42,
+      roughness: 0.08,
+      depthWrite: false
+    });
+    const water3Pts = [];
+    for (let i = 0; i <= 10; i++) {
+      const ang = (i / 10) * (Math.PI / 2);
+      water3Pts.push(new THREE.Vector2(Math.sin(ang) * 0.212, 0.22 - Math.cos(ang) * 0.212));
+    }
+    water3Pts.push(new THREE.Vector2(0.212, 1.72));
+    water3Pts.push(new THREE.Vector2(0.0, 1.72));
+    const water3Mesh = new THREE.Mesh(new THREE.LatheGeometry(water3Pts, 36), water3Mat);
+    water3Mesh.renderOrder = 3;
+    slot3.add(water3Mesh);
+
+    // 植物油封层（浮在纯水上方）
+    const oilMat = new THREE.MeshPhysicalMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.76,
+      roughness: 0.14,
+      clearcoat: 0.9,
+      depthWrite: false
+    });
+    const oilLayer = new THREE.Mesh(new THREE.CylinderGeometry(0.212, 0.212, 0.16, 36), oilMat);
+    oilLayer.position.y = 1.80;
+    oilLayer.renderOrder = 4;
+    slot3.add(oilLayer);
+
+    // 3号管铁钉（完全浸没，始终银白）
+    const nail3Pivot = new THREE.Group();
+    nail3Pivot.position.set(-0.07, 0.13, 0);
+    nail3Pivot.rotation.z = -0.10;
+    const nail3Mesh = new THREE.Mesh(nailGeo, cleanNailMat);
+    nail3Mesh.castShadow = true;
+    nail3Pivot.add(nail3Mesh);
+    slot3.add(nail3Pivot);
+
+    // -------------------- 实验状态与 UI 联动 --------------------
+    const state = {
+      days: 0,
+      autoPlay: false,
+      saltWater: false,
+      lastPaintedRust: -1
+    };
+
+    const daysSlider = document.getElementById('days-slider');
+    const daysVal = document.getElementById('days-val');
+    const btnAuto = document.getElementById('btn-auto');
+    const btnSalt = document.getElementById('btn-salt');
+    const btnResetView = document.getElementById('btn-reset-view');
+    const btnRecord = document.getElementById('btn-record');
+    const dayPill = document.getElementById('day-pill');
+    const obsT1 = document.getElementById('obs-t1');
+    const obsT2 = document.getElementById('obs-t2');
+    const obsT3 = document.getElementById('obs-t3');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function computeRustLevel(days, saltWater) {
+      if (days <= 0.05) return 0;
+      const rate = saltWater ? 2.15 : 1.0;
+      const raw = 1 - Math.exp(-0.18 * days * rate);
+      return THREE.MathUtils.clamp(raw * (saltWater ? 1.06 : 0.92), 0, 1);
+    }
+
+    function updateRustVisuals(force = false) {
+      const rust = computeRustLevel(state.days, state.saltWater);
+
+      // 节流重绘 CanvasTexture（仅变化超过阈值或强制更新时重绘）
+      if (force || Math.abs(rust - state.lastPaintedRust) >= 0.012) {
+        paintNailRustTexture(rust);
+        state.lastPaintedRust = rust;
+      }
+
+      // 铁钉表面粗糙度与金属度随生锈演变
+      nail1Mat.roughness = THREE.MathUtils.lerp(0.24, 0.92, rust);
+      nail1Mat.metalness = THREE.MathUtils.lerp(0.86, 0.16, rust);
+
+      // 水体颜色微变（普通水微浑，盐水+久置明显泛红褐）
+      const waterColor = new THREE.Color(0xbae6fd).lerp(
+        new THREE.Color(state.saltWater ? 0xd97706 : 0xeab308),
+        rust * (state.saltWater ? 0.55 : 0.30)
+      );
+      water1Mat.color.copy(waterColor);
+      water1Mat.opacity = 0.48 + rust * 0.22;
+
+      // 3D 锈斑结节与管底铁锈沉淀
+      blisterData.forEach((b) => {
+        if (rust > b.threshold) {
+          b.mesh.visible = true;
+          const s = THREE.MathUtils.clamp((rust - b.threshold) / 0.35, 0.25, 1.35);
+          b.mesh.scale.set(s, s, s);
+        } else {
+          b.mesh.visible = false;
+        }
+      });
+
+      if (rust > 0.22) {
+        sedimentLayer.visible = true;
+        sedimentMat.opacity = Math.min(0.88, (rust - 0.22) * 1.2);
+      } else {
+        sedimentLayer.visible = false;
+      }
+      rustFlakes.forEach((f) => {
+        f.mesh.visible = rust > f.threshold;
+      });
+
+      saltGrainsGroup.visible = state.saltWater;
+
+      // 更新 HUD 文本（仅陈述客观现象）
+      const dayStr = `第 ${state.days.toFixed(1)} 天`;
+      daysVal.textContent = dayStr;
+      dayPill.textContent = `${dayStr} · ${state.saltWater ? '盐水对照' : '普通水'}`;
+
+      if (rust < 0.08) {
+        obsT1.textContent = state.saltWater ? '盐水浸润半根铁钉，表面仍呈银白' : '半浸在水中，表面保持银白光泽';
+      } else if (rust < 0.32) {
+        obsT1.textContent = '水与空气交界处出现少量黄褐色斑点';
+      } else if (rust < 0.65) {
+        obsT1.textContent = '交界处及水下生出红褐锈斑，管底见少量锈屑';
+      } else {
+        obsT1.textContent = state.saltWater
+          ? '表面覆盖大面积厚重深红褐锈层，水变浑浊、底部积聚锈屑'
+          : '表面蔓延大片粗糙红褐铁锈，管底积聚红褐锈屑';
+      }
+
+      obsT2.textContent = '干燥剂保持干燥，铁钉始终呈银白金属光泽';
+      obsT3.textContent = '顶部油封完好，浸没铁钉保持银白无锈';
+    }
+
+    daysSlider.addEventListener('input', () => {
+      state.days = Number(daysSlider.value);
+      if (state.autoPlay && state.days >= 14) {
+        state.autoPlay = false;
+        btnAuto.classList.remove('active');
+        btnAuto.textContent = '▶ 自动推进时间';
+      }
+      updateRustVisuals();
+    });
+
+    btnAuto.addEventListener('click', () => {
+      state.autoPlay = !state.autoPlay;
+      if (state.autoPlay) {
+        if (state.days >= 13.9) {
+          state.days = 0;
+          daysSlider.value = '0';
+        }
+        btnAuto.classList.add('active');
+        btnAuto.textContent = '⏸ 暂停推进时间';
+      } else {
+        btnAuto.classList.remove('active');
+        btnAuto.textContent = '▶ 自动推进时间';
+      }
+      updateRustVisuals(true);
+    });
+
+    btnSalt.addEventListener('click', () => {
+      state.saltWater = !state.saltWater;
+      btnSalt.classList.toggle('active', state.saltWater);
+      btnSalt.textContent = state.saltWater ? '🧂 已加入盐水对照（点击恢复普通水）' : '🧂 1号管加入盐水对照';
+      updateRustVisuals(true);
+    });
+
+    // -------------------- 统一视角重置与父窗口消息桥 --------------------
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const condition = `放置时间：第 ${state.days.toFixed(1)} 天，1号管环境：${state.saltWater ? '盐水+空气' : '普通水+空气'}`;
+      const observation = `1号管：${obsT1.textContent}；2号管：${obsT2.textContent}；3号管：${obsT3.textContent}`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前实验现象');
+    }
+
+    btnResetView.addEventListener('click', resetView);
+    btnRecord.addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    updateRustVisuals(true);
+
+    // -------------------- 主循环 --------------------
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (state.autoPlay) {
+        state.days = Math.min(14, state.days + dt * 1.45);
+        daysSlider.value = state.days.toFixed(1);
+        updateRustVisuals();
+        if (state.days >= 14) {
+          state.autoPlay = false;
+          btnAuto.classList.remove('active');
+          btnAuto.textContent = '▶ 自动推进时间';
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

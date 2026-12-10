@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>观察洋葱表皮细胞 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 320px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      width: 224px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .eyepiece-wrap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 8px;
+    }
+    #eyepiece-canvas {
+      width: 160px;
+      height: 160px;
+      border-radius: 50%;
+      border: 4px solid #1e293b;
+      background: #0f172a;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2), inset 0 0 12px rgba(0, 0, 0, 0.45);
+      display: block;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 3.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 8px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; white-space: nowrap; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #475569;
+    }
+    .status-pill.blur {
+      background: #fef3c7;
+      color: #b45309;
+    }
+    .status-pill.sharp {
+      background: #dcfce7;
+      color: #15803d;
+    }
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 12px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      padding: 10px 14px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: #334155;
+      font-weight: 600;
+    }
+    .ctrl-val {
+      min-width: 34px;
+      font-variant-numeric: tabular-nums;
+      color: #0284c7;
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 102px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      color: #0369a1;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+    }
+    .action-btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .action-btn:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    .action-btn.mounted {
+      background: #ecfdf5;
+      border-color: #6ee7b7;
+      color: #047857;
+    }
+    .action-btn.primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .action-btn.primary:hover {
+      background: #0369a1;
+    }
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">六年级上 · 第一单元 微小世界</div>
+    <div class="hud-title">观察洋葱表皮细胞</div>
+    <div class="hud-tip">安放洋葱玻片后切换物镜倍率，调节准焦螺旋与玻片位置观察细胞结构。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>目镜实时视野</span>
+      <span id="status-pill" class="status-pill">未放玻片</span>
+    </div>
+    <div class="eyepiece-wrap">
+      <canvas id="eyepiece-canvas" width="160" height="160"></canvas>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">玻片状态</span>
+      <span id="obs-slide" class="obs-val">在旁侧托盘上</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">当前物镜</span>
+      <span id="obs-obj" class="obs-val">4× 低倍（总40×）</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">准焦刻度</span>
+      <span id="obs-focus" class="obs-val">20</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">视野微移</span>
+      <span id="obs-shift" class="obs-val">0 μm</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <button id="btn-slide" class="action-btn">🔬 安放/取下洋葱玻片</button>
+
+    <div class="ctrl-group">
+      <span>物镜倍率</span>
+      <div class="seg-group" id="obj-group">
+        <button class="seg-btn active" data-obj="4">4× 低倍</button>
+        <button class="seg-btn" data-obj="10">10× 中倍</button>
+        <button class="seg-btn" data-obj="40">40× 高倍</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <label for="focus-slider">准焦螺旋调焦</label>
+      <input id="focus-slider" type="range" min="0" max="100" step="1" value="20" />
+      <span id="focus-val" class="ctrl-val">20</span>
+    </div>
+
+    <div class="ctrl-group">
+      <label for="shift-slider">载物台玻片微移</label>
+      <input id="shift-slider" type="range" min="-50" max="50" step="1" value="0" />
+      <span id="shift-val" class="ctrl-val">0</span>
+    </div>
+
+    <button id="btn-reset" class="action-btn">🔄 重置视角</button>
+    <button id="btn-record" class="action-btn primary">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================
+    // 1. 实验状态与光学显微镜参数
+    // =========================================================
+    const OBJECTIVES = {
+      '4':  { label: '4× 低倍',  totalMag: 40,  zoom: 1.0,  bestFocus: 36, noseAngle: 0,                  length: 0.22, ringColor: 0xef4444 },
+      '10': { label: '10× 中倍', totalMag: 100, zoom: 2.35, bestFocus: 58, noseAngle: (Math.PI * 2) / 3, length: 0.30, ringColor: 0xeab308 },
+      '40': { label: '40× 高倍', totalMag: 400, zoom: 5.1,  bestFocus: 78, noseAngle: (Math.PI * 4) / 3, length: 0.39, ringColor: 0x3b82f6 }
+    };
+
+    const state = {
+      slideMounted: false,
+      objective: '4',      // '4' | '10' | '40'
+      focus: 20,           // 0..100
+      shiftX: 0            // -50..50
+    };
+
+    // 动画插值状态
+    const anim = {
+      slideProgress: 0,    // 0 = 托盘, 1 = 载物台
+      noseAngle: 0,
+      stageY: 0.92
+    };
+
+    // 光轴世界坐标 X=0, Z=0.12
+    const AXIS_X = 0;
+    const AXIS_Z = 0.12;
+
+    // =========================================================
+    // 2. 场景、相机、渲染器与标准三点柔光
+    // =========================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 8, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.5, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 22;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0006;
+    scene.add(dirLight);
+
+    // =========================================================
+    // 3. 程序化纹理（实验台木纹、洋葱玻片贴图与托盘标签）
+    // =========================================================
+    function createLabTableTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e7dfd3';
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      for (let i = 0; i < 160; i++) {
+        const y = (i / 160) * 1024;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(180, 158, 128, 0.08)' : 'rgba(255, 252, 245, 0.09)';
+        ctx.fillRect(0, y, 1024, 6);
+      }
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.12)';
+      ctx.lineWidth = 1.5;
+      for (let x = 0; x <= 1024; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1024); ctx.stroke();
+      }
+      for (let y = 0; y <= 1024; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createSlideLabelTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(4, 4, 248, 120);
+      ctx.fillStyle = '#1e293b';
+      ctx.font = 'bold 34px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('洋葱表皮', 128, 50);
+      ctx.font = '20px sans-serif';
+      ctx.fillStyle = '#7e22ce';
+      ctx.fillText('碘液染色装片', 128, 92);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createSpecimenPatchTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(216, 180, 254, 0.68)';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(126, 34, 206, 0.45)';
+      ctx.lineWidth = 2;
+      for (let r = 0; r < 10; r++) {
+        for (let col = 0; col < 5; col++) {
+          const x = col * 52 + (r % 2) * 26;
+          const y = r * 26;
+          ctx.strokeRect(x, y, 50, 24);
+          ctx.fillStyle = 'rgba(107, 33, 168, 0.6)';
+          ctx.beginPath();
+          ctx.arc(x + 25, y + 12, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================
+    // 4. 构建 3D 光学显微镜与旁侧玻片托盘
+    // =========================================================
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createLabTableTexture(), roughness: 0.78, metalness: 0.04 })
+    );
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x263244, roughness: 0.38, metalness: 0.45 });
+    const lightBodyMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.22 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.88 });
+    const blackStageMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.3 });
+
+    const microscopeGroup = new THREE.Group();
+    scene.add(microscopeGroup);
+
+    // 4.1 马蹄底座（紧贴 y = 0）
+    const baseRear = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.12, 0.56), darkMetalMat);
+    baseRear.position.set(0, 0.06, -0.34);
+    baseRear.castShadow = true; baseRear.receiveShadow = true;
+    microscopeGroup.add(baseRear);
+
+    for (const side of [-1, 1]) {
+      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.92), darkMetalMat);
+      prong.position.set(side * 0.41, 0.055, 0.16);
+      prong.rotation.y = side * -0.06;
+      prong.castShadow = true; prong.receiveShadow = true;
+      microscopeGroup.add(prong);
+    }
+
+    // 4.2 镜柱与倾斜镜臂
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.56, 0.26), darkMetalMat);
+    pillar.position.set(0, 0.34, -0.44);
+    pillar.castShadow = true;
+    microscopeGroup.add(pillar);
+
+    // 镜臂（C形结构：下部斜臂 + 垂直轨座 + 上部悬臂）
+    const lowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.92, 0.24), lightBodyMat);
+    lowerArm.position.set(0, 1.0, -0.52);
+    lowerArm.rotation.x = 0.16;
+    lowerArm.castShadow = true;
+    microscopeGroup.add(lowerArm);
+
+    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.78), lightBodyMat);
+    upperArm.position.set(0, 1.72, -0.24);
+    upperArm.castShadow = true;
+    microscopeGroup.add(upperArm);
+
+    // 粗/细准焦螺旋旋钮（左右双侧）
+    const coarseKnobs = [];
+    const fineKnobs = [];
+    for (const side of [-1, 1]) {
+      const coarse = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.115, 0.115, 0.09, 24),
+        darkMetalMat
+      );
+      coarse.rotation.z = Math.PI * 0.5;
+      coarse.position.set(side * 0.17, 1.12, -0.5);
+      coarse.castShadow = true;
+      microscopeGroup.add(coarse);
+      coarseKnobs.push(coarse);
+
+      const fine = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.065, 0.065, 0.07, 20),
+        chromeMat
+      );
+      fine.rotation.z = Math.PI * 0.5;
+      fine.position.set(side * 0.23, 1.12, -0.5);
+      fine.castShadow = true;
+      microscopeGroup.add(fine);
+      fineKnobs.push(fine);
+    }
+
+    // 4.3 反光镜组件（位于光轴底部，向通光孔反射柔和光线）
+    const mirrorHolder = new THREE.Group();
+    mirrorHolder.position.set(AXIS_X, 0.30, AXIS_Z);
+    microscopeGroup.add(mirrorHolder);
+
+    const mirrorArm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.54, 12), chromeMat);
+    mirrorArm.rotation.x = Math.PI * 0.5;
+    mirrorArm.position.set(0, 0, -0.27);
+    mirrorHolder.add(mirrorArm);
+
+    const mirrorFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 32), chromeMat);
+    mirrorFrame.rotation.x = -0.35;
+    mirrorFrame.castShadow = true;
+    mirrorHolder.add(mirrorFrame);
+
+    const mirrorGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.195, 0.195, 0.034, 32),
+      new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 0.28, roughness: 0.08, metalness: 0.9 })
+    );
+    mirrorGlass.rotation.x = -0.35;
+    mirrorHolder.add(mirrorGlass);
+
+    // 柔和光柱（从反光镜射向载物台通光孔）
+    const lightCone = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.19, 0.62, 24, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+    );
+    lightCone.position.set(AXIS_X, 0.62, AXIS_Z);
+    microscopeGroup.add(lightCone);
+
+    // 4.4 可升降载物台（随准焦螺旋上下移动）
+    const stageGroup = new THREE.Group();
+    stageGroup.position.set(0, 0.92, 0);
+    microscopeGroup.add(stageGroup);
+
+    // 载物台升降连接臂
+    const stageBracket = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.42), darkMetalMat);
+    stageBracket.position.set(0, -0.02, -0.34);
+    stageBracket.castShadow = true;
+    stageGroup.add(stageBracket);
+
+    // 方形载物台板（用 4 块拼接在中心 (AXIS_X, 0, AXIS_Z) 留出真实通光孔！）
+    const stageW = 1.08;
+    const stageD = 1.08;
+    const holeR = 0.14;
+    // 为真实透光孔效果，主平台做带孔的 ExtrudeGeometry
+    const stageShape = new THREE.Shape();
+    stageShape.moveTo(-stageW / 2, -stageD / 2);
+    stageShape.lineTo(stageW / 2, -stageD / 2);
+    stageShape.lineTo(stageW / 2, stageD / 2);
+    stageShape.lineTo(-stageW / 2, stageD / 2);
+    stageShape.closePath();
+
+    const holePath = new THREE.Path();
+    holePath.absarc(0, 0, holeR, 0, Math.PI * 2, true);
+    stageShape.holes.push(holePath);
+
+    const stageGeo = new THREE.ExtrudeGeometry(stageShape, {
+      depth: 0.065,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2
+    });
+    stageGeo.rotateX(-Math.PI * 0.5);
+    const stagePlate = new THREE.Mesh(stageGeo, blackStageMat);
+    stagePlate.position.set(AXIS_X, -0.065, AXIS_Z);
+    stagePlate.castShadow = true;
+    stagePlate.receiveShadow = true;
+    stageGroup.add(stagePlate);
+
+    // 通光孔柔光玻璃片
+    const apertureGlow = new THREE.Mesh(
+      new THREE.CircleGeometry(holeR, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfef9c3, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+    );
+    apertureGlow.rotation.x = -Math.PI * 0.5;
+    apertureGlow.position.set(AXIS_X, 0.002, AXIS_Z);
+    stageGroup.add(apertureGlow);
+
+    // 两枚金属压片夹（随玻片微移底座固定在载物台上）
+    const slideCarriage = new THREE.Group();
+    slideCarriage.position.set(AXIS_X, 0.015, AXIS_Z);
+    stageGroup.add(slideCarriage);
+
+    for (const side of [-1, 1]) {
+      const clipBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.34), chromeMat);
+      clipBar.position.set(side * 0.25, 0.018, -0.06);
+      clipBar.castShadow = true;
+      stageGroup.add(clipBar);
+    }
+
+    // 4.5 镜筒、可旋转 3 孔物镜转换器与三支真实比例物镜
+    const bodyTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.115, 0.125, 0.58, 28),
+      lightBodyMat
+    );
+    bodyTube.position.set(AXIS_X, 1.94, AXIS_Z);
+    bodyTube.castShadow = true;
+    microscopeGroup.add(bodyTube);
+
+    // 目镜筒与 10× 目镜
+    const eyepieceNeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.088, 0.098, 0.16, 24),
+      chromeMat
+    );
+    eyepieceNeck.position.set(AXIS_X, 2.28, AXIS_Z);
+    eyepieceNeck.castShadow = true;
+    microscopeGroup.add(eyepieceNeck);
+
+    const eyepieceCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.115, 0.09, 0.10, 24),
+      darkMetalMat
+    );
+    eyepieceCap.position.set(AXIS_X, 2.40, AXIS_Z);
+    eyepieceCap.castShadow = true;
+    microscopeGroup.add(eyepieceCap);
+
+    // 3 孔物镜转换器（hub 在 (AXIS_X, 1.62, AXIS_Z - 0.18)，使朝前物镜精确对齐光轴 (AXIS_X, y, AXIS_Z)）
+    const TURRET_RADIUS = 0.18;
+    const nosepieceGroup = new THREE.Group();
+    nosepieceGroup.position.set(AXIS_X, 1.62, AXIS_Z - TURRET_RADIUS);
+    microscopeGroup.add(nosepieceGroup);
+
+    const turretDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.26, 0.07, 32),
+      darkMetalMat
+    );
+    turretDisc.castShadow = true;
+    nosepieceGroup.add(turretDisc);
+
+    // 创建 3 支物镜
+    for (const key of ['4', '10', '40']) {
+      const cfg = OBJECTIVES[key];
+      const objHolder = new THREE.Group();
+      // angle = 0 落在 +z 处 (0, 0, TURRET_RADIUS) -> 即光轴正上方
+      const a = -cfg.noseAngle;
+      objHolder.position.set(Math.sin(a) * TURRET_RADIUS, -0.035, Math.cos(a) * TURRET_RADIUS);
+
+      const collarRing = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.068, 0.068, 0.035, 20),
+        chromeMat
+      );
+      collarRing.position.y = -0.017;
+      objHolder.add(collarRing);
+
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.062, 0.048, cfg.length, 20),
+        chromeMat
+      );
+      barrel.position.y = -0.035 - cfg.length * 0.5;
+      barrel.castShadow = true;
+      objHolder.add(barrel);
+
+      const colorBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.064, 0.064, 0.032, 20),
+        new THREE.MeshStandardMaterial({ color: cfg.ringColor, roughness: 0.35 })
+      );
+      colorBand.position.y = -0.08;
+      objHolder.add(colorBand);
+
+      const tipLens = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.034, 0.03, 0.025, 16),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.6 })
+      );
+      tipLens.position.y = -0.035 - cfg.length - 0.01;
+      objHolder.add(tipLens);
+
+      nosepieceGroup.add(objHolder);
+    }
+
+    // 4.6 旁侧玻片托盘 & 洋葱内表皮玻璃装片
+    const TRAY_POS = new THREE.Vector3(1.58, 0.02, 0.42);
+    const trayMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.12, 0.04, 0.64),
+      new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.65 })
+    );
+    trayMesh.position.copy(TRAY_POS);
+    trayMesh.castShadow = true;
+    trayMesh.receiveShadow = true;
+    scene.add(trayMesh);
+
+    const traySlot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.01, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })
+    );
+    traySlot.position.set(TRAY_POS.x, 0.042, TRAY_POS.z);
+    traySlot.receiveShadow = true;
+    scene.add(traySlot);
+
+    // 玻片对象
+    const slideGroup = new THREE.Group();
+    scene.add(slideGroup);
+
+    const glassSlide = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.018, 0.27),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe,
+        transmission: 0.72,
+        transparent: true,
+        opacity: 0.92,
+        roughness: 0.08,
+        ior: 1.5
+      })
+    );
+    glassSlide.castShadow = true;
+    slideGroup.add(glassSlide);
+
+    const onionPatch = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.21, 0.21),
+      new THREE.MeshStandardMaterial({
+        map: createSpecimenPatchTexture(),
+        transparent: true,
+        opacity: 0.9,
+        roughness: 0.35
+      })
+    );
+    onionPatch.rotation.x = -Math.PI * 0.5;
+    onionPatch.position.set(0, 0.010, 0);
+    slideGroup.add(onionPatch);
+
+    const coverslip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.23, 0.006, 0.23),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        transmission: 0.85,
+        transparent: true,
+        opacity: 0.65,
+        roughness: 0.05
+      })
+    );
+    coverslip.position.set(0, 0.013, 0);
+    slideGroup.add(coverslip);
+
+    const slideLabel = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.21, 0.22),
+      new THREE.MeshStandardMaterial({ map: createSlideLabelTexture(), roughness: 0.6 })
+    );
+    slideLabel.rotation.x = -Math.PI * 0.5;
+    slideLabel.position.set(0.25, 0.010, 0);
+    slideGroup.add(slideLabel);
+
+    // =========================================================
+    // 5. 目镜实时视野 <canvas>（160×160 圆形视野，程序化洋葱细胞）
+    // =========================================================
+    const eyeCanvas = document.getElementById('eyepiece-canvas');
+    const eCtx = eyeCanvas.getContext('2d');
+
+    // 预生成规则但带有自然微扰的洋葱内表皮细胞网格数据
+    const cells = [];
+    const ROWS = 13;
+    const COLS = 9;
+    const CELL_W = 54;
+    const CELL_H = 26;
+    for (let r = -6; r <= 6; r++) {
+      for (let c = -4; c <= 4; c++) {
+        const stagger = (Math.abs(r) % 2) * (CELL_W * 0.5);
+        const seed = Math.sin(r * 19.3 + c * 47.7);
+        const seed2 = Math.cos(r * 31.1 + c * 13.9);
+        const cx = c * CELL_W + stagger + seed * 3.5;
+        const cy = r * CELL_H + seed2 * 2.0;
+        const w = CELL_W * (0.94 + seed * 0.05);
+        const h = CELL_H * (0.92 + seed2 * 0.06);
+        // 每个细胞有一个椭圆形深紫细胞核（偏置在细胞内靠近细胞壁/液泡边缘）
+        const nucDx = seed * w * 0.26;
+        const nucDy = seed2 * h * 0.20;
+        cells.push({ cx, cy, w, h, nucDx, nucDy, skew: seed * 3.5 });
+      }
+    }
+
+    function computeClarity() {
+      if (!state.slideMounted) {
+        return { sharp: false, blurPx: 0, text: '未放玻片', cls: 'status-pill' };
+      }
+      const cfg = OBJECTIVES[state.objective];
+      const delta = Math.abs(state.focus - cfg.bestFocus);
+      const blurPx = Math.min(11, delta * 0.28);
+      if (delta <= 3.5) {
+        return { sharp: true, blurPx: 0, text: '成像清晰', cls: 'status-pill sharp' };
+      }
+      if (delta <= 11) {
+        return { sharp: false, blurPx, text: '接近清晰', cls: 'status-pill blur' };
+      }
+      return { sharp: false, blurPx, text: '失焦模糊', cls: 'status-pill blur' };
+    }
+
+    function renderEyepiece() {
+      const W = eyeCanvas.width;
+      const H = eyeCanvas.height;
+      const cx = W / 2;
+      const cy = H / 2;
+      const radius = 76;
+
+      eCtx.clearRect(0, 0, W, H);
+      eCtx.fillStyle = '#0f172a';
+      eCtx.fillRect(0, 0, W, H);
+
+      eCtx.save();
+      eCtx.beginPath();
+      eCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+      eCtx.clip();
+
+      // 照明底色（淡琥珀光学透射背景）
+      const bgGrad = eCtx.createRadialGradient(cx, cy, 8, cx, cy, radius);
+      bgGrad.addColorStop(0, '#fffbeb');
+      bgGrad.addColorStop(0.75, '#fef3c7');
+      bgGrad.addColorStop(1, '#d9cbb0');
+      eCtx.fillStyle = bgGrad;
+      eCtx.fillRect(0, 0, W, H);
+
+      const clarity = computeClarity();
+
+      if (!state.slideMounted) {
+        eCtx.fillStyle = 'rgba(100, 116, 139, 0.72)';
+        eCtx.font = 'bold 12px sans-serif';
+        eCtx.textAlign = 'center';
+        eCtx.textBaseline = 'middle';
+        eCtx.fillText('请先安放洋葱玻片', cx, cy - 12);
+      } else {
+        const objCfg = OBJECTIVES[state.objective];
+        try {
+          eCtx.filter = clarity.blurPx > 0.2 ? `blur(${clarity.blurPx.toFixed(1)}px)` : 'none';
+        } catch (_) {
+          eCtx.filter = 'none';
+        }
+
+        eCtx.save();
+        eCtx.translate(cx, cy);
+        eCtx.scale(objCfg.zoom, objCfg.zoom);
+        // 载物台玻片横向微移（带入细胞坐标）
+        eCtx.translate(-state.shiftX * 1.15, 0);
+
+        for (const cell of cells) {
+          // 视口粗略裁剪提速
+          const hw = cell.w * 0.5;
+          const hh = cell.h * 0.5;
+          const x0 = cell.cx - hw;
+          const y0 = cell.cy - hh;
+
+          // 六边形/砖块多边形细胞路径
+          eCtx.beginPath();
+          eCtx.moveTo(x0 + 6, y0);
+          eCtx.lineTo(x0 + cell.w - 6, y0 + cell.skew * 0.3);
+          eCtx.lineTo(x0 + cell.w, cell.cy);
+          eCtx.lineTo(x0 + cell.w - 6, y0 + cell.h - cell.skew * 0.3);
+          eCtx.lineTo(x0 + 6, y0 + cell.h);
+          eCtx.lineTo(x0, cell.cy);
+          eCtx.closePath();
+
+          // 碘液染色细胞质底色
+          eCtx.fillStyle = 'rgba(233, 213, 255, 0.42)';
+          eCtx.fill();
+
+          // 细胞壁（双层纤维轮廓）
+          eCtx.lineWidth = Math.max(0.55, 1.8 / Math.sqrt(objCfg.zoom));
+          eCtx.strokeStyle = '#6b21a8';
+          eCtx.stroke();
+
+          // 中央大液泡（更亮透的内部区域）
+          eCtx.beginPath();
+          eCtx.ellipse(cell.cx, cell.cy, hw * 0.72, hh * 0.64, 0, 0, Math.PI * 2);
+          eCtx.fillStyle = 'rgba(255, 253, 245, 0.52)';
+          eCtx.fill();
+          eCtx.lineWidth = Math.max(0.3, 0.8 / Math.sqrt(objCfg.zoom));
+          eCtx.strokeStyle = 'rgba(147, 51, 234, 0.25)';
+          eCtx.stroke();
+
+          // 深紫色椭圆形细胞核
+          const nx = cell.cx + cell.nucDx;
+          const ny = cell.cy + cell.nucDy;
+          eCtx.beginPath();
+          eCtx.ellipse(nx, ny, 4.2, 3.1, 0.25, 0, Math.PI * 2);
+          eCtx.fillStyle = '#4c1d95';
+          eCtx.fill();
+
+          // 高倍下呈现核仁细节
+          if (objCfg.zoom >= 2.2) {
+            eCtx.beginPath();
+            eCtx.arc(nx + 0.8, ny - 0.5, 1.0, 0, Math.PI * 2);
+            eCtx.fillStyle = '#2e1065';
+            eCtx.fill();
+          }
+        }
+        eCtx.restore();
+        eCtx.filter = 'none';
+      }
+
+      // 十字指示线与中心瞄准点
+      eCtx.strokeStyle = 'rgba(15, 23, 42, 0.42)';
+      eCtx.lineWidth = 1;
+      eCtx.beginPath();
+      eCtx.moveTo(cx - radius, cy); eCtx.lineTo(cx - 8, cy);
+      eCtx.moveTo(cx + 8, cy); eCtx.lineTo(cx + radius, cy);
+      eCtx.moveTo(cx, cy - radius); eCtx.lineTo(cx, cy - 8);
+      eCtx.moveTo(cx, cy + 8); eCtx.lineTo(cx, cy + radius);
+      eCtx.stroke();
+
+      eCtx.strokeStyle = 'rgba(220, 38, 38, 0.65)';
+      eCtx.beginPath();
+      eCtx.arc(cx, cy, 4, 0, Math.PI * 2);
+      eCtx.stroke();
+
+      // 目镜边缘暗角阴影
+      const vig = eCtx.createRadialGradient(cx, cy, radius * 0.68, cx, cy, radius);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(15,23,42,0.42)');
+      eCtx.fillStyle = vig;
+      eCtx.fillRect(0, 0, W, H);
+
+      eCtx.restore();
+    }
+
+    // =========================================================
+    // 6. HUD 同步与交互事件
+    // =========================================================
+    const btnSlide = document.getElementById('btn-slide');
+    const objButtons = document.querySelectorAll('#obj-group .seg-btn');
+    const focusSlider = document.getElementById('focus-slider');
+    const focusValEl = document.getElementById('focus-val');
+    const shiftSlider = document.getElementById('shift-slider');
+    const shiftValEl = document.getElementById('shift-val');
+
+    const statusPillEl = document.getElementById('status-pill');
+    const obsSlideEl = document.getElementById('obs-slide');
+    const obsObjEl = document.getElementById('obs-obj');
+    const obsFocusEl = document.getElementById('obs-focus');
+    const obsShiftEl = document.getElementById('obs-shift');
+
+    function syncUI() {
+      const objCfg = OBJECTIVES[state.objective];
+      const clarity = computeClarity();
+
+      focusValEl.textContent = String(state.focus);
+      shiftValEl.textContent = String(state.shiftX);
+
+      btnSlide.classList.toggle('mounted', state.slideMounted);
+      btnSlide.textContent = state.slideMounted ? '🔬 取下洋葱玻片' : '🔬 安放洋葱玻片';
+
+      statusPillEl.textContent = clarity.text;
+      statusPillEl.className = clarity.cls;
+
+      obsSlideEl.textContent = state.slideMounted ? '已夹在载物台上' : '在旁侧托盘上';
+      obsObjEl.textContent = `${objCfg.label}（总${objCfg.totalMag}×）`;
+      obsFocusEl.textContent = `${state.focus}`;
+      obsShiftEl.textContent = `${state.shiftX * 10} μm`;
+
+      renderEyepiece();
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+      showToast('视角已重置');
+    }
+
+    function recordObservation() {
+      const objCfg = OBJECTIVES[state.objective];
+      const clarity = computeClarity();
+      const condition = `玻片=${state.slideMounted ? '已安放' : '未安放'}，物镜=${objCfg.label}（总${objCfg.totalMag}×），准焦=${state.focus}，玻片微移=${state.shiftX}`;
+      const observation = state.slideMounted
+        ? `视野清晰度为“${clarity.text}”，可见洋葱表皮细胞形态（微移偏移${state.shiftX * 10}μm）`
+        : '载物台上尚未安放洋葱玻片，视野为空白亮圈';
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前观察现象');
+    }
+
+    btnSlide.addEventListener('click', () => {
+      state.slideMounted = !state.slideMounted;
+      syncUI();
+      showToast(state.slideMounted ? '已将洋葱玻片安放到载物台' : '已取下玻片放回托盘');
+    });
+
+    objButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        objButtons.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.objective = btn.dataset.obj;
+        syncUI();
+      });
+    });
+
+    focusSlider.addEventListener('input', (e) => {
+      state.focus = parseInt(e.target.value, 10);
+      syncUI();
+    });
+
+    shiftSlider.addEventListener('input', (e) => {
+      state.shiftX = parseInt(e.target.value, 10);
+      syncUI();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', resetView);
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================
+    // 7. 3D 联动动画循环（载物台升降、旋钮转动、转换器旋转、玻片装夹）
+    // =========================================================
+    syncUI();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 载物台高度平滑跟随准焦螺旋 (0..100 -> y=0.86..1.16)
+      const targetStageY = 0.86 + (state.focus / 100) * 0.30;
+      anim.stageY += (targetStageY - anim.stageY) * 0.16;
+      stageGroup.position.y = anim.stageY;
+
+      // 准焦旋钮随焦距真实旋转
+      const knobRot = (state.focus / 100) * Math.PI * 3.0;
+      for (const k of coarseKnobs) k.rotation.x = knobRot;
+      for (const k of fineKnobs) k.rotation.x = knobRot * 2.5;
+
+      // 光柱长度随载物台高度自适应
+      const coneTop = anim.stageY - 0.06;
+      const coneBottom = 0.34;
+      const coneH = Math.max(0.2, coneTop - coneBottom);
+      lightCone.scale.y = coneH / 0.62;
+      lightCone.position.y = coneBottom + coneH * 0.5;
+
+      // 3 孔物镜转换器平滑旋转到位
+      const targetNoseAngle = OBJECTIVES[state.objective].noseAngle;
+      anim.noseAngle += (targetNoseAngle - anim.noseAngle) * 0.14;
+      nosepieceGroup.rotation.y = anim.noseAngle;
+
+      // 洋葱玻片在托盘 <-> 载物台之间平滑装夹，并在载物台上随微移滑块移动
+      const targetSlideProg = state.slideMounted ? 1 : 0;
+      anim.slideProgress += (targetSlideProg - anim.slideProgress) * 0.12;
+      const p = anim.slideProgress;
+      const arcLift = Math.sin(p * Math.PI) * 0.36;
+
+      const trayX = TRAY_POS.x;
+      const trayY = 0.055;
+      const trayZ = TRAY_POS.z;
+
+      const stageSlideX = AXIS_X + (state.shiftX / 50) * 0.14;
+      const stageSlideY = anim.stageY + 0.012;
+      const stageSlideZ = AXIS_Z;
+
+      slideGroup.position.set(
+        trayX + (stageSlideX - trayX) * p,
+        trayY + (stageSlideY - trayY) * p + arcLift,
+        trayZ + (stageSlideZ - trayZ) * p
+      );
+      slideGroup.rotation.y = (1 - p) * 0.18;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

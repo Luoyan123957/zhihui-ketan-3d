@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>磁极间的相互作用 · 3D交互实验</title>
+  <script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 16px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: min(360px, calc(50vw - 24px));
+    }
+    .lesson-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: rgba(14, 165, 233, 0.12);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .lesson-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+    .lesson-hint {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    #hud-right {
+      right: 14px;
+      min-width: 228px;
+      max-width: min(300px, calc(48vw - 24px));
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .obs-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      display: inline-block;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 3px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.25);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; white-space: nowrap; }
+    .obs-val {
+      font-weight: 600;
+      color: #0f172a;
+      text-align: right;
+    }
+    .pole-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .pole-n { background: #dc2626; }
+    .pole-s { background: #2563eb; }
+
+    #control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 12px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      padding: 10px 14px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #334155;
+      font-weight: 500;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+    .btn:active:not(:disabled) { transform: translateY(0); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: #0369a1;
+      border-color: #0369a1;
+    }
+    .btn-accent {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      color: #0f172a;
+    }
+    input[type="range"] {
+      accent-color: #0284c7;
+      width: 112px;
+      cursor: pointer;
+    }
+    .divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(148, 163, 184, 0.35);
+    }
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 20;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 720px) {
+      .divider { display: none; }
+      #hud-left, #hud-right { max-width: calc(50vw - 18px); padding: 9px 11px; }
+      .lesson-title { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="hud-left" class="hud-card">
+    <div class="lesson-badge">二年级下 · 第一单元 磁铁</div>
+    <div class="lesson-title">《磁极间的相互作用》</div>
+    <div class="lesson-hint">翻转左/右磁铁改变相向磁极，设置间距后点击释放滑块观察运动。</div>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="obs-header"><span class="obs-dot"></span>实时观测读数</div>
+    <div class="obs-row">
+      <span class="obs-label">相向磁极</span>
+      <span class="obs-val" id="obs-poles">
+        <span class="pole-tag pole-n">N</span> — <span class="pole-tag pole-s">S</span>
+      </span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">磁极间距</span>
+      <span class="obs-val" id="obs-gap">5.0 cm</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">作用力示意</span>
+      <span class="obs-val" id="obs-force">相互拉近（中）</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">滑块状态</span>
+      <span class="obs-val" id="obs-state">静止待释放</span>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="control-bar">
+    <button class="btn btn-accent" id="btn-flip-left">🧲 翻转左磁铁</button>
+    <button class="btn btn-accent" id="btn-flip-right">🧲 翻转右磁铁</button>
+    <div class="divider"></div>
+    <label class="ctrl-group">
+      <span>初始间距</span>
+      <input type="range" id="slider-gap" min="2" max="10" step="0.5" value="5" />
+      <span id="label-gap" style="min-width: 44px; text-align: right; font-weight: 700;">5.0cm</span>
+    </label>
+    <div class="divider"></div>
+    <button class="btn btn-primary" id="btn-release">▶ 释放滑块</button>
+    <button class="btn" id="btn-reset-slider">↺ 重置滑块</button>
+    <div class="divider"></div>
+    <button class="btn" id="btn-reset-view">🔄 重置视角</button>
+    <button class="btn" id="btn-record">📝 记录当前现象</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================
+    // 1. 场景、相机、渲染器与三点柔光舞台
+    // =========================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#eaf1f8');
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.5, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 3.5;
+    dirLight.shadow.camera.bottom = -3.5;
+    dirLight.shadow.bias = -0.0006;
+    scene.add(dirLight);
+
+    // =========================================================
+    // 2. 程序化 CanvasTexture 生成工具
+    // =========================================================
+    function makeTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 680;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#e7dac6';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 柔和木纹
+      for (let i = 0; i < 110; i++) {
+        const y = (i / 110) * canvas.height;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(182, 152, 114, 0.14)' : 'rgba(255, 248, 236, 0.18)';
+        ctx.lineWidth = 2 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= canvas.width; x += 64) {
+          ctx.lineTo(x, y + Math.sin(x * 0.012 + i * 0.5) * 4);
+        }
+        ctx.stroke();
+      }
+
+      // 浅色实验台网格参考线
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.10)';
+      ctx.lineWidth = 1.5;
+      const step = 64;
+      for (let x = step; x < canvas.width; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = step; y < canvas.height; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeMagnetFaceTexture(leftChar, leftBg, rightChar, rightBg) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = leftBg;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = rightBg;
+      ctx.fillRect(256, 0, 256, 256);
+
+      // 金属分割线
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(251, 0, 10, 256);
+
+      // 边框高光
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, 504, 248);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 124px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(leftChar, 128, 132);
+      ctx.fillText(rightChar, 384, 132);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeSolidPoleTexture(char, bg) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(6, 6, 244, 244);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 130px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(char, 128, 134);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 标尺总长度 5.5 单位，对应 x = [-2.75, +2.75]
+    // 0 cm 刻度对齐左磁铁内端面 x0 = -1.65，每 1 cm = 0.24 世界单位，覆盖 0~14 cm
+    const RAIL_WIDTH = 5.5;
+    const X0_ZERO_CM = -1.65;
+    const CM_TO_WORLD = 0.24;
+    const MAX_GAP_CM = 13.75;
+
+    function makeRulerTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2048;
+      canvas.height = 220;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = '#ca8a04';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+      const xToPx = (xWorld) => ((xWorld + RAIL_WIDTH / 2) / RAIL_WIDTH) * canvas.width;
+
+      // 0 cm 基准高亮条
+      const zeroPx = xToPx(X0_ZERO_CM);
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+      ctx.fillRect(zeroPx - 6, 0, 12, canvas.height);
+
+      ctx.strokeStyle = '#334155';
+      ctx.fillStyle = '#1e293b';
+      ctx.textAlign = 'center';
+
+      // 绘制 0 ~ 14 cm，含 0.5 cm 与 0.1 cm（0.2cm 细刻度防过密）
+      for (let mm = 0; mm <= 145; mm += 2) {
+        const cm = mm / 10;
+        const xWorld = X0_ZERO_CM + cm * CM_TO_WORLD;
+        const px = xToPx(xWorld);
+        if (px < 18 || px > canvas.width - 18) continue;
+
+        const isWhole = mm % 10 === 0;
+        const isHalf = mm % 5 === 0;
+        const tickLen = isWhole ? 74 : isHalf ? 48 : 28;
+
+        ctx.lineWidth = isWhole ? 4 : 2;
+        ctx.strokeStyle = isWhole && cm === 0 ? '#dc2626' : '#334155';
+        ctx.beginPath();
+        ctx.moveTo(px, 0);
+        ctx.lineTo(px, tickLen);
+        ctx.stroke();
+
+        if (isWhole) {
+          ctx.font = 'bold 34px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = cm === 0 ? '#dc2626' : '#0f172a';
+          ctx.fillText(String(cm), px, 118);
+        }
+      }
+
+      // 标尺标注文字
+      ctx.font = 'bold 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#64748b';
+      ctx.textAlign = 'left';
+      ctx.fillText('磁极间距尺 (cm)', 40, 178);
+      ctx.textAlign = 'right';
+      ctx.fillText('单位：厘米 (cm)', canvas.width - 40, 178);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function makePlaqueTexture(text, subText, accent) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 360;
+      canvas.height = 120;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 360, 120);
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, 0, 14, 120);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 356, 116);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 34px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, 186, 52);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '24px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(subText, 186, 92);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================
+    // 3. 搭建实验台与低摩擦铝合金导轨
+    // =========================================================
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({
+        map: makeTableTexture(),
+        roughness: 0.82,
+        metalness: 0.04
+      })
+    );
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    const railGroup = new THREE.Group();
+    scene.add(railGroup);
+
+    const aluMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35, metalness: 0.65 });
+    const darkAluMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.5 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.9 });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, metalness: 0.05 });
+
+    // 主底座板
+    const railBase = new THREE.Mesh(new THREE.BoxGeometry(RAIL_WIDTH + 0.3, 0.14, 1.35), aluMat);
+    railBase.position.set(0, 0.07, 0);
+    railBase.castShadow = true;
+    railBase.receiveShadow = true;
+    railGroup.add(railBase);
+
+    // 凹槽导轨面
+    const railBed = new THREE.Mesh(new THREE.BoxGeometry(RAIL_WIDTH, 0.06, 0.92), darkAluMat);
+    railBed.position.set(0, 0.17, 0);
+    railBed.receiveShadow = true;
+    railGroup.add(railBed);
+
+    // 两条低摩擦钢制双滑杆
+    for (const zOffset of [-0.28, 0.28]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, RAIL_WIDTH - 0.1, 20), steelMat);
+      rod.rotation.z = Math.PI / 2;
+      rod.position.set(0, 0.27, zOffset);
+      rod.castShadow = true;
+      railGroup.add(rod);
+    }
+
+    // 左右两端限位挡块
+    for (const xEnd of [-RAIL_WIDTH / 2 - 0.06, RAIL_WIDTH / 2 + 0.06]) {
+      const endBlock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 1.06), darkAluMat);
+      endBlock.position.set(xEnd, 0.24, 0);
+      endBlock.castShadow = true;
+      endBlock.receiveShadow = true;
+      railGroup.add(endBlock);
+
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.72), rubberMat);
+      bumper.position.set(xEnd + (xEnd < 0 ? 0.08 : -0.08), 0.27, 0);
+      railGroup.add(bumper);
+    }
+
+    // 前方厘米间距标尺
+    const rulerBar = new THREE.Mesh(
+      new THREE.BoxGeometry(RAIL_WIDTH, 0.08, 0.48),
+      [
+        aluMat, aluMat,
+        new THREE.MeshStandardMaterial({ map: makeRulerTexture(), roughness: 0.5, metalness: 0.05 }),
+        aluMat, aluMat, aluMat
+      ]
+    );
+    rulerBar.position.set(0, 0.04, 0.96);
+    rulerBar.castShadow = true;
+    rulerBar.receiveShadow = true;
+    railGroup.add(rulerBar);
+
+    // =========================================================
+    // 4. 磁铁 A（固定卡座）与 磁铁 B（低摩擦滑车）
+    // =========================================================
+    const MAGNET_LEN = 1.0; // 半长 0.5
+    const MAGNET_H = 0.42;
+    const MAGNET_W = 0.58;
+    const MAGNET_Y = 0.72;
+
+    function createBarMagnetMesh() {
+      // 默认朝向：+X 为右端面，-X 为左端面
+      // 初始设定：左半红 N，右半蓝 S
+      const texSide = makeMagnetFaceTexture('N', '#dc2626', 'S', '#2563eb');
+      const texSideMirror = makeMagnetFaceTexture('S', '#2563eb', 'N', '#dc2626');
+      const texN = makeSolidPoleTexture('N', '#dc2626');
+      const texS = makeSolidPoleTexture('S', '#2563eb');
+
+      const materials = [
+        new THREE.MeshStandardMaterial({ map: texS, roughness: 0.35, metalness: 0.12 }), // +X 右端面 (S)
+        new THREE.MeshStandardMaterial({ map: texN, roughness: 0.35, metalness: 0.12 }), // -X 左端面 (N)
+        new THREE.MeshStandardMaterial({ map: texSide, roughness: 0.35, metalness: 0.12 }), // +Y 顶面 (左N 右S)
+        new THREE.MeshStandardMaterial({ map: texSide, roughness: 0.35, metalness: 0.12 }), // -Y 底面
+        new THREE.MeshStandardMaterial({ map: texSide, roughness: 0.35, metalness: 0.12 }), // +Z 前面 (左N 右S)
+        new THREE.MeshStandardMaterial({ map: texSideMirror, roughness: 0.35, metalness: 0.12 }) // -Z 背面
+      ];
+
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(MAGNET_LEN, MAGNET_H, MAGNET_W), materials);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    // 固定卡座 A
+    const fixedMountA = new THREE.Group();
+    fixedMountA.position.set(X0_ZERO_CM - MAGNET_LEN / 2, 0, 0); // x = -2.15，内端面严格在 -1.65
+    scene.add(fixedMountA);
+
+    const clampBaseA = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.30, 0.86), darkAluMat);
+    clampBaseA.position.set(0, 0.35, 0);
+    clampBaseA.castShadow = true;
+    clampBaseA.receiveShadow = true;
+    fixedMountA.add(clampBaseA);
+
+    // U型卡槽托架
+    const cradleA = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.68), aluMat);
+    cradleA.position.set(0, 0.47, 0);
+    cradleA.castShadow = true;
+    fixedMountA.add(cradleA);
+
+    const magnetA = createBarMagnetMesh();
+    magnetA.position.set(0, MAGNET_Y, 0);
+    fixedMountA.add(magnetA);
+
+    // 磁铁 A 铭牌
+    const plaqueA = new THREE.Mesh(
+      new THREE.BoxGeometry(0.88, 0.04, 0.32),
+      new THREE.MeshStandardMaterial({ map: makePlaqueTexture('磁铁 A', '固定端', '#dc2626'), roughness: 0.55 })
+    );
+    plaqueA.position.set(X0_ZERO_CM - MAGNET_LEN / 2, 0.02, 1.50);
+    plaqueA.receiveShadow = true;
+    scene.add(plaqueA);
+
+    // 右侧低摩擦滑车 B
+    const carriageB = new THREE.Group();
+    scene.add(carriageB);
+
+    // 滑块底部双轴承套筒
+    const sliderBlock = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.24, 0.82), aluMat);
+    sliderBlock.position.set(0, 0.31, 0);
+    sliderBlock.castShadow = true;
+    sliderBlock.receiveShadow = true;
+    carriageB.add(sliderBlock);
+
+    for (const zOff of [-0.28, 0.28]) {
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.98, 20), darkAluMat);
+      sleeve.rotation.z = Math.PI / 2;
+      sleeve.position.set(0, 0.27, zOff);
+      sleeve.castShadow = true;
+      carriageB.add(sleeve);
+    }
+
+    const cradleB = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.10, 0.66), darkAluMat);
+    cradleB.position.set(0, 0.46, 0);
+    cradleB.castShadow = true;
+    carriageB.add(cradleB);
+
+    const magnetB = createBarMagnetMesh();
+    magnetB.position.set(0, MAGNET_Y, 0);
+    carriageB.add(magnetB);
+
+    // 滑车前端刻度指针（对齐磁铁 B 左端面 x = -MAGNET_LEN / 2）
+    const pointerArm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.60), new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.4 }));
+    pointerArm.position.set(-MAGNET_LEN / 2, 0.22, 0.58);
+    carriageB.add(pointerArm);
+
+    const pointerTip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 12), new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35 }));
+    pointerTip.rotation.x = Math.PI;
+    pointerTip.position.set(-MAGNET_LEN / 2, 0.15, 0.86);
+    carriageB.add(pointerTip);
+
+    // 磁铁 B 铭牌
+    const plaqueB = new THREE.Mesh(
+      new THREE.BoxGeometry(0.88, 0.04, 0.32),
+      new THREE.MeshStandardMaterial({ map: makePlaqueTexture('磁铁 B', '低摩擦滑块', '#0284c7'), roughness: 0.55 })
+    );
+    plaqueB.position.set(1.2, 0.02, 1.50);
+    plaqueB.receiveShadow = true;
+    scene.add(plaqueB);
+
+    // =========================================================
+    // 5. 半透明磁极作用力弧线与箭头示意 + 吸合闪光环
+    // =========================================================
+    const forceVizGroup = new THREE.Group();
+    scene.add(forceVizGroup);
+
+    function createForceArrow(colorHex) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false
+      });
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.28, 12), mat);
+      shaft.rotation.z = Math.PI / 2;
+      shaft.position.x = -0.14;
+      const head = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.13, 14), mat);
+      head.rotation.z = -Math.PI / 2;
+      head.position.x = 0.05;
+      g.add(shaft, head);
+      g.userData.mat = mat;
+      return g;
+    }
+
+    const arrowLeft = createForceArrow(0x10b981);
+    const arrowRight = createForceArrow(0x10b981);
+    forceVizGroup.add(arrowLeft, arrowRight);
+
+    // 两条上下半透明示意弧线
+    function createArcCurveMesh(colorHex) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false
+      });
+      const geom = new THREE.TorusGeometry(0.5, 0.015, 10, 32, Math.PI * 0.72);
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.userData.mat = mat;
+      return mesh;
+    }
+    const arcTop = createArcCurveMesh(0x0ea5e9);
+    const arcBottom = createArcCurveMesh(0x0ea5e9);
+    forceVizGroup.add(arcTop, arcBottom);
+
+    // 相吸贴紧瞬间的波纹环
+    const snapRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const snapRing = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.26, 32), snapRingMat);
+    snapRing.rotation.y = Math.PI / 2;
+    snapRing.position.set(X0_ZERO_CM, MAGNET_Y, 0);
+    scene.add(snapRing);
+
+    // =========================================================
+    // 6. 实验状态与物理模拟
+    // =========================================================
+    const state = {
+      // false = 默认 (左N, 右S)，因此磁铁A右端面(相向)默认是S；磁铁B左端面(相向)默认是N
+      leftFlipped: false,
+      rightFlipped: false,
+      leftRotY: 0,
+      leftTargetRotY: 0,
+      rightRotY: 0,
+      rightTargetRotY: 0,
+      initialGapCm: 5.0,
+      gapCm: 5.0,
+      velocityCm: 0,
+      simPhase: 'ready', // 'ready' | 'moving' | 'snapped' | 'stopped'
+      snapPulse: 0,
+      clockTime: 0
+    };
+
+    function getFacingPoles() {
+      // 磁铁A：未翻转时右端面是 S；翻转180°后右端面变成 N
+      const leftInner = state.leftFlipped ? 'N' : 'S';
+      // 磁铁B：未翻转时左端面是 N；翻转180°后左端面变成 S
+      const rightInner = state.rightFlipped ? 'S' : 'N';
+      return { leftInner, rightInner, isAttractive: leftInner !== rightInner };
+    }
+
+    function syncCarriagePosition() {
+      const innerX = X0_ZERO_CM + state.gapCm * CM_TO_WORLD;
+      carriageB.position.x = innerX + MAGNET_LEN / 2;
+      plaqueB.position.x = carriageB.position.x;
+    }
+
+    function updateForceVisuals() {
+      const { isAttractive } = getFacingPoles();
+      const leftInnerX = X0_ZERO_CM;
+      const rightInnerX = X0_ZERO_CM + state.gapCm * CM_TO_WORLD;
+      const midX = (leftInnerX + rightInnerX) * 0.5;
+      const worldGap = Math.max(0.08, rightInnerX - leftInnerX);
+
+      // 距离越近力越强，透明度与缩放越大
+      const strength = Math.min(1, 2.8 / (state.gapCm + 1.2));
+      const colorHex = isAttractive ? 0x059669 : 0xea580c;
+
+      const showViz = state.gapCm > 0.15;
+      forceVizGroup.visible = showViz;
+      if (!showViz) return;
+
+      const arrowScale = 0.65 + strength * 0.55;
+      const pulse = Math.sin(state.clockTime * 5.2) * 0.04;
+
+      arrowLeft.userData.mat.color.setHex(colorHex);
+      arrowRight.userData.mat.color.setHex(colorHex);
+      arrowLeft.userData.mat.opacity = 0.35 + strength * 0.55;
+      arrowRight.userData.mat.opacity = 0.35 + strength * 0.55;
+
+      arrowLeft.scale.setScalar(arrowScale);
+      arrowRight.scale.setScalar(arrowScale);
+
+      if (isAttractive) {
+        // 相互靠拢：左箭头指向右(+X)，右箭头指向左(-X)
+        arrowLeft.position.set(leftInnerX + Math.min(0.28, worldGap * 0.28) + pulse, MAGNET_Y, 0);
+        arrowLeft.rotation.z = 0;
+        arrowRight.position.set(rightInnerX - Math.min(0.28, worldGap * 0.28) - pulse, MAGNET_Y, 0);
+        arrowRight.rotation.z = Math.PI;
+      } else {
+        // 相互推开：左箭头指向左(-X)，右箭头指向右(+X)
+        arrowLeft.position.set(midX - Math.min(0.18, worldGap * 0.18) - pulse, MAGNET_Y, 0);
+        arrowLeft.rotation.z = Math.PI;
+        arrowRight.position.set(midX + Math.min(0.18, worldGap * 0.18) + pulse, MAGNET_Y, 0);
+        arrowRight.rotation.z = 0;
+      }
+
+      // 弧线随间距动态伸缩
+      const arcScaleX = Math.max(0.25, worldGap * 0.85);
+      const arcScaleY = isAttractive ? 0.35 + strength * 0.3 : 0.55 + strength * 0.35;
+      arcTop.userData.mat.color.setHex(colorHex);
+      arcBottom.userData.mat.color.setHex(colorHex);
+      arcTop.userData.mat.opacity = 0.18 + strength * 0.42;
+      arcBottom.userData.mat.opacity = 0.18 + strength * 0.42;
+
+      arcTop.position.set(midX, MAGNET_Y + 0.26, 0);
+      arcTop.rotation.z = Math.PI * 0.14;
+      arcTop.scale.set(arcScaleX, arcScaleY, 1);
+
+      arcBottom.position.set(midX, MAGNET_Y - 0.26, 0);
+      arcBottom.rotation.z = Math.PI + Math.PI * 0.14;
+      arcBottom.scale.set(arcScaleX, arcScaleY, 1);
+    }
+
+    // =========================================================
+    // 7. HUD 与交互逻辑
+    // =========================================================
+    const obsPolesEl = document.getElementById('obs-poles');
+    const obsGapEl = document.getElementById('obs-gap');
+    const obsForceEl = document.getElementById('obs-force');
+    const obsStateEl = document.getElementById('obs-state');
+    const sliderGap = document.getElementById('slider-gap');
+    const labelGap = document.getElementById('label-gap');
+    const btnRelease = document.getElementById('btn-release');
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function updateHUD() {
+      const { leftInner, rightInner, isAttractive } = getFacingPoles();
+      obsPolesEl.innerHTML =
+        `<span class="pole-tag ${leftInner === 'N' ? 'pole-n' : 'pole-s'}">${leftInner}</span> — ` +
+        `<span class="pole-tag ${rightInner === 'N' ? 'pole-n' : 'pole-s'}">${rightInner}</span>`;
+
+      obsGapEl.textContent = `${state.gapCm.toFixed(1)} cm`;
+
+      const strengthVal = 1 / Math.pow(state.gapCm + 1.5, 2);
+      const strengthText = strengthVal > 0.055 ? '强' : strengthVal > 0.022 ? '中' : '弱';
+      obsForceEl.textContent = `${isAttractive ? '相互拉近' : '相互推开'}（${strengthText}）`;
+
+      const stateMap = {
+        ready: '静止待释放',
+        moving: state.velocityCm < 0 ? '向左加速靠拢中' : '向右滑开中',
+        snapped: '已吸合紧贴（0.0 cm）',
+        stopped: state.gapCm >= MAX_GAP_CM - 0.05 ? '滑至导轨右端停稳' : '远离后减速停稳'
+      };
+      obsStateEl.textContent = stateMap[state.simPhase] || '静止待释放';
+      btnRelease.disabled = state.simPhase === 'moving';
+    }
+
+    function resetSliderToInitial() {
+      state.simPhase = 'ready';
+      state.velocityCm = 0;
+      state.gapCm = state.initialGapCm;
+      syncCarriagePosition();
+      updateForceVisuals();
+      updateHUD();
+    }
+
+    document.getElementById('btn-flip-left').addEventListener('click', () => {
+      state.leftFlipped = !state.leftFlipped;
+      state.leftTargetRotY += Math.PI;
+      if (state.simPhase === 'snapped' || state.simPhase === 'stopped') {
+        // 如果已贴紧或停稳，更新状态允许再次体验或保持位置提示
+        const { isAttractive } = getFacingPoles();
+        if (state.simPhase === 'snapped' && !isAttractive) {
+          // 变成同极后直接触发弹开感，或回到ready，这里直接释放物理让同极立刻弹开更直观！
+          state.simPhase = 'moving';
+          state.velocityCm = 1.5;
+        }
+      }
+      updateForceVisuals();
+      updateHUD();
+    });
+
+    document.getElementById('btn-flip-right').addEventListener('click', () => {
+      state.rightFlipped = !state.rightFlipped;
+      state.rightTargetRotY += Math.PI;
+      if (state.simPhase === 'snapped') {
+        const { isAttractive } = getFacingPoles();
+        if (!isAttractive) {
+          state.simPhase = 'moving';
+          state.velocityCm = 1.5;
+        }
+      }
+      updateForceVisuals();
+      updateHUD();
+    });
+
+    sliderGap.addEventListener('input', () => {
+      state.initialGapCm = parseFloat(sliderGap.value);
+      labelGap.textContent = `${state.initialGapCm.toFixed(1)}cm`;
+      resetSliderToInitial();
+    });
+
+    btnRelease.addEventListener('click', () => {
+      if (state.simPhase === 'snapped') {
+        resetSliderToInitial();
+      }
+      state.simPhase = 'moving';
+      updateHUD();
+    });
+
+    document.getElementById('btn-reset-slider').addEventListener('click', () => {
+      resetSliderToInitial();
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+    document.getElementById('btn-reset-view').addEventListener('click', resetView);
+
+    function recordObservation() {
+      const { leftInner, rightInner, isAttractive } = getFacingPoles();
+      const condition = `相向磁极 ${leftInner}-${rightInner}，初始间距 ${state.initialGapCm.toFixed(1)} cm`;
+      let observation = '';
+      if (state.simPhase === 'ready') {
+        observation = `滑块尚未释放（当前间距 ${state.gapCm.toFixed(1)} cm，作用力示意为${isAttractive ? '拉近' : '推开'}）`;
+      } else if (state.simPhase === 'snapped') {
+        observation = `释放后滑块向左侧加速靠拢，最终两块磁铁吸合贴紧（间距 0.0 cm）`;
+      } else {
+        observation = `释放后滑块向右侧滑开，当前间距增大至 ${state.gapCm.toFixed(1)} cm`;
+      }
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前实验现象');
+    }
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    // =========================================================
+    // 8. 动画主循环与物理积分
+    // =========================================================
+    syncCarriagePosition();
+    updateForceVisuals();
+    updateHUD();
+
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      state.clockTime += dt;
+
+      // 平滑翻转磁铁动画（轻微抬起防穿模）
+      const diffA = state.leftTargetRotY - state.leftRotY;
+      if (Math.abs(diffA) > 0.002) {
+        state.leftRotY += diffA * Math.min(1, dt * 10);
+        magnetA.rotation.y = state.leftRotY;
+        const liftA = Math.sin(Math.min(Math.PI, Math.abs(diffA))) * 0.26;
+        magnetA.position.y = MAGNET_Y + liftA;
+      } else {
+        state.leftRotY = state.leftTargetRotY;
+        magnetA.rotation.y = state.leftRotY;
+        magnetA.position.y = MAGNET_Y;
+      }
+
+      const diffB = state.rightTargetRotY - state.rightRotY;
+      if (Math.abs(diffB) > 0.002) {
+        state.rightRotY += diffB * Math.min(1, dt * 10);
+        magnetB.rotation.y = state.rightRotY;
+        const liftB = Math.sin(Math.min(Math.PI, Math.abs(diffB))) * 0.26;
+        magnetB.position.y = MAGNET_Y + liftB;
+      } else {
+        state.rightRotY = state.rightTargetRotY;
+        magnetB.rotation.y = state.rightRotY;
+        magnetB.position.y = MAGNET_Y;
+      }
+
+      // 滑块磁力物理步进
+      if (state.simPhase === 'moving') {
+        const { isAttractive } = getFacingPoles();
+        const kMag = 520; // 磁场力常数 (cm^3 / s^2)
+        const dEff = state.gapCm + 1.4;
+        const fMag = kMag / (dEff * dEff);
+        const friction = 1.6; // 低摩擦导轨微阻尼
+
+        let acc = isAttractive ? -fMag : fMag;
+        if (Math.abs(state.velocityCm) > 0.05) {
+          acc -= Math.sign(state.velocityCm) * friction;
+        } else if (!isAttractive && fMag <= friction) {
+          acc = 0;
+          state.velocityCm = 0;
+          state.simPhase = 'stopped';
+        }
+
+        state.velocityCm += acc * dt;
+        // 阻尼
+        state.velocityCm *= Math.pow(0.88, dt);
+        state.gapCm += state.velocityCm * dt;
+
+        // 碰撞判定：相吸贴紧
+        if (state.gapCm <= 0) {
+          state.gapCm = 0;
+          state.velocityCm = 0;
+          state.simPhase = 'snapped';
+          state.snapPulse = 1.0;
+        }
+        // 碰撞判定：滑至右端橡胶挡块
+        if (state.gapCm >= MAX_GAP_CM) {
+          state.gapCm = MAX_GAP_CM;
+          if (Math.abs(state.velocityCm) > 2.0) {
+            state.velocityCm = -state.velocityCm * 0.22;
+          } else {
+            state.velocityCm = 0;
+            state.simPhase = 'stopped';
+          }
+        }
+        // 推开后在平衡点停稳
+        if (!isAttractive && state.gapCm > 3 && Math.abs(state.velocityCm) < 0.08 && fMag < friction * 1.15) {
+          state.velocityCm = 0;
+          state.simPhase = 'stopped';
+        }
+
+        syncCarriagePosition();
+        updateHUD();
+      }
+
+      // 吸合光环特效
+      if (state.snapPulse > 0.01) {
+        state.snapPulse = Math.max(0, state.snapPulse - dt * 2.4);
+        snapRingMat.opacity = state.snapPulse * 0.75;
+        const s = 1 + (1 - state.snapPulse) * 2.2;
+        snapRing.scale.set(s, s, 1);
+      } else {
+        snapRingMat.opacity = 0;
+      }
+
+      updateForceVisuals();
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

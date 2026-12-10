@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>四季变化 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #0b162c;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #f1f5f9;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 14px;
+      box-shadow: 0 10px 28px rgba(2, 6, 23, 0.45);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 335px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #7dd3fc;
+      background: rgba(14, 165, 233, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #f8fafc;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+    .hud-right {
+      right: 14px;
+      width: 278px;
+    }
+    .obs-header {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #e2e8f0;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 4.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.24);
+      gap: 8px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #94a3b8; white-space: nowrap; }
+    .obs-val { font-weight: 600; color: #f8fafc; text-align: right; font-variant-numeric: tabular-nums; }
+    .season-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pill-spring { background: rgba(74, 222, 128, 0.22); color: #86efac; border: 1px solid rgba(74, 222, 128, 0.42); }
+    .pill-summer { background: rgba(250, 204, 21, 0.22); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.42); }
+    .pill-autumn { background: rgba(251, 146, 60, 0.22); color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.42); }
+    .pill-winter { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.42); }
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 9px 12px;
+      max-width: calc(100% - 24px);
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.5);
+      padding: 10px 14px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+    .ctrl-val {
+      min-width: 38px;
+      font-variant-numeric: tabular-nums;
+      color: #38bdf8;
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 120px;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .seg-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.4);
+    }
+    .action-btn {
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      background: rgba(30, 41, 59, 0.85);
+      color: #f1f5f9;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .action-btn:hover {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(148, 163, 184, 0.6);
+    }
+    .action-btn.running {
+      background: rgba(14, 165, 233, 0.25);
+      border-color: #38bdf8;
+      color: #7dd3fc;
+    }
+    .action-btn.primary {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      color: #ffffff;
+    }
+    .action-btn.primary:hover {
+      background: #0369a1;
+    }
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: rgba(15, 23, 42, 0.94);
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 30;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 680px) {
+      .hud-right { width: 224px; padding: 10px 12px; }
+      .hud-left { max-width: 220px; padding: 10px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">六年级上 · 第二单元 地球的运动</div>
+    <div class="hud-title">《四季变化》</div>
+    <div class="hud-tip">保持地轴倾斜方向不变，拖动轨道滑块或切换四个节气，观察太阳直射位置与北半球昼夜长短。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>🔭 四季光照实时观测</span>
+      <span id="season-badge" class="season-pill pill-summer">夏至附近</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">公转轨道位置</span>
+      <span class="obs-val" id="obs-orbit">90°</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">太阳直射纬度</span>
+      <span class="obs-val" id="obs-decl">+23.5° (北回归线)</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">北半球(40°N)正午高度</span>
+      <span class="obs-val" id="obs-alt">73.5° (较高)</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">北半球(40°N)昼夜长短</span>
+      <span class="obs-val" id="obs-daylen">14.9 小时 (昼长夜短)</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">地轴倾斜朝向</span>
+      <span class="obs-val">恒定 23.5° ↗ 北极星</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <div class="ctrl-group">
+      <label for="orbit-slider">公转轨道位置</label>
+      <input id="orbit-slider" type="range" min="0" max="360" step="1" value="90" />
+      <span class="ctrl-val" id="orbit-val">90°</span>
+    </div>
+
+    <div class="ctrl-group">
+      <span>节气快跳</span>
+      <div class="seg-group" id="term-group">
+        <button class="seg-btn" data-deg="0">春分</button>
+        <button class="seg-btn active" data-deg="90">夏至</button>
+        <button class="seg-btn" data-deg="180">秋分</button>
+        <button class="seg-btn" data-deg="270">冬至</button>
+      </div>
+    </div>
+
+    <button id="btn-auto" class="action-btn">▶ 自动公转演示</button>
+    <button id="btn-reset" class="action-btn">🔄 重置视角</button>
+    <button id="btn-record" class="action-btn primary">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast">已记录当前四季观测现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0b162c');
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // Three-point soft lighting + solar directional light casting shadows
+    const ambientLight = new THREE.AmbientLight(0xbcd4f5, 0.25);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0x9ec5ff, 0x263449, 0.25);
+    hemiLight.position.set(0, 6, 0);
+    scene.add(hemiLight);
+
+    const sunPointLight = new THREE.PointLight(0xffcf70, 2.0, 11, 1.2);
+    sunPointLight.position.set(0, 0.9, 0);
+    scene.add(sunPointLight);
+
+    const sunDirLight = new THREE.DirectionalLight(0xfff4d6, 3.1);
+    sunDirLight.position.set(0, 0.9, 0);
+    sunDirLight.castShadow = true;
+    sunDirLight.shadow.mapSize.set(1024, 1024);
+    sunDirLight.shadow.camera.near = 0.25;
+    sunDirLight.shadow.camera.far = 5.0;
+    sunDirLight.shadow.camera.left = -1.25;
+    sunDirLight.shadow.camera.right = 1.25;
+    sunDirLight.shadow.camera.top = 1.25;
+    sunDirLight.shadow.camera.bottom = -1.25;
+    sunDirLight.shadow.bias = -0.0005;
+    sunDirLight.shadow.camera.updateProjectionMatrix();
+    scene.add(sunDirLight);
+    scene.add(sunDirLight.target);
+
+    // Subtle procedural night sky stars
+    function createStars() {
+      const count = 260;
+      const pos = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(Math.random() * 0.85 + 0.1);
+        const r = 18 + Math.random() * 14;
+        pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        pos[i * 3 + 1] = r * Math.cos(phi) + 1.0;
+        pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.08, transparent: true, opacity: 0.65 });
+      scene.add(new THREE.Points(geo, mat));
+    }
+    createStars();
+
+    // Light wood lab bench at y = 0
+    function createWoodTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#d9bc94';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 160; i++) {
+        const y = Math.random() * 512;
+        const h = 1 + Math.random() * 4;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(181, 138, 86, 0.16)' : 'rgba(244, 224, 194, 0.18)';
+        ctx.fillRect(0, y, 512, h);
+      }
+      ctx.strokeStyle = 'rgba(148, 106, 62, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 28; i++) {
+        const y0 = (i / 28) * 512;
+        ctx.beginPath();
+        ctx.moveTo(0, y0);
+        for (let x = 0; x <= 512; x += 32) {
+          ctx.lineTo(x, y0 + Math.sin(x * 0.025 + i) * 4.5);
+        }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.4);
+      return tex;
+    }
+
+    const bench = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createWoodTexture(), roughness: 0.72, metalness: 0.04 })
+    );
+    bench.position.set(0, -0.12, 0);
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    // Circular Orbit Dial Plate on the bench (y = 0 .. 0.032)
+    function createOrbitDialTexture() {
+      const size = 1024;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const cx = size / 2;
+      const cy = size / 2;
+
+      const bgGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, 510);
+      bgGrad.addColorStop(0, '#172542');
+      bgGrad.addColorStop(0.75, '#0f1b33');
+      bgGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = bgGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 508, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer rim ring & degree ticks
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 488, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let deg = 0; deg < 360; deg += 15) {
+        const rad = (deg * Math.PI) / 180;
+        const r1 = deg % 90 === 0 ? 452 : deg % 30 === 0 ? 464 : 474;
+        const r2 = 488;
+        ctx.strokeStyle = deg % 90 === 0 ? '#38bdf8' : 'rgba(203, 213, 225, 0.45)';
+        ctx.lineWidth = deg % 90 === 0 ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(rad) * r1, cy + Math.sin(rad) * r1);
+        ctx.lineTo(cx + Math.cos(rad) * r2, cy + Math.sin(rad) * r2);
+        ctx.stroke();
+      }
+
+      // Orbit circle path (matching R_orbit = 1.72 on dial radius 2.25 => 1.72/2.25 * 512 ≈ 391px)
+      const orbitPx = 391;
+      ctx.setLineDash([14, 10]);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, orbitPx, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Counter-clockwise revolution direction arrows on 4 diagonals
+      [45, 135, 225, 315].forEach((d) => {
+        const a = (d * Math.PI) / 180;
+        const px = cx + Math.cos(a) * orbitPx;
+        const py = cy + Math.sin(a) * orbitPx;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(a - Math.PI / 2);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(0, -14);
+        ctx.lineTo(10, 10);
+        ctx.lineTo(-10, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Crosshairs
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, 55); ctx.lineTo(cx, size - 55);
+      ctx.moveTo(55, cy); ctx.lineTo(size - 55, cy);
+      ctx.stroke();
+
+      // 4 Solar term badges matching world coordinates (top=-Z春分, left=-X夏至, bottom=+Z秋分, right=+X冬至)
+      const terms = [
+        { x: cx, y: 112, title: '春分 · 3月', sub: '0°', color: '#4ade80' },
+        { x: 118, y: cy, title: '夏至 · 6月', sub: '90°', color: '#facc15' },
+        { x: cx, y: size - 112, title: '秋分 · 9月', sub: '180°', color: '#fb923c' },
+        { x: size - 118, y: cy, title: '冬至 · 12月', sub: '270°', color: '#38bdf8' }
+      ];
+      terms.forEach((t) => {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.beginPath();
+        ctx.roundRect(t.x - 76, t.y - 30, 152, 60, 14);
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = t.color;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(t.title, t.x, t.y - 7);
+        ctx.fillStyle = t.color;
+        ctx.font = 'bold 17px "Microsoft YaHei", sans-serif';
+        ctx.fillText(t.sub, t.x, t.y + 16);
+      });
+
+      // Center sun label & North Star tilt reminder
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.85)';
+      ctx.font = 'bold 22px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('太阳公转中心', cx, cy + 78);
+
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
+      ctx.font = 'bold 18px "Microsoft YaHei", sans-serif';
+      ctx.fillText('地轴恒向右上倾斜 23.5° ↗', cx + 190, cy - 175);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const dialBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.26, 2.3, 0.032, 72),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 })
+    );
+    dialBase.position.y = 0.016;
+    dialBase.receiveShadow = true;
+    scene.add(dialBase);
+
+    const dialFace = new THREE.Mesh(
+      new THREE.CircleGeometry(2.25, 72),
+      new THREE.MeshStandardMaterial({ map: createOrbitDialTexture(), roughness: 0.55, metalness: 0.1 })
+    );
+    dialFace.rotation.x = -Math.PI * 0.5;
+    dialFace.position.y = 0.033;
+    dialFace.receiveShadow = true;
+    scene.add(dialFace);
+
+    // Central Sun Lamp at (0, 0.9, 0)
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.78 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.28, metalness: 0.72 });
+
+    const sunStandBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.06, 32), brassMat);
+    sunStandBase.position.y = 0.06;
+    sunStandBase.receiveShadow = true;
+    scene.add(sunStandBase);
+
+    const sunStandRod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.042, 0.52, 20), brassMat);
+    sunStandRod.position.y = 0.35;
+    scene.add(sunStandRod);
+
+    function createSunTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 512, 256);
+      grad.addColorStop(0, '#ff9800');
+      grad.addColorStop(0.5, '#ffd54f');
+      grad.addColorStop(1, '#ff8f00');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+      for (let i = 0; i < 220; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 248, 225, 0.26)' : 'rgba(230, 81, 0, 0.2)';
+        ctx.beginPath();
+        ctx.arc(Math.random() * 512, Math.random() * 256, 3 + Math.random() * 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const sunMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 36, 28),
+      new THREE.MeshStandardMaterial({
+        map: createSunTexture(),
+        emissive: 0xffb300,
+        emissiveIntensity: 1.8,
+        roughness: 0.3
+      })
+    );
+    sunMesh.position.set(0, 0.9, 0);
+    sunMesh.castShadow = false;
+    scene.add(sunMesh);
+
+    const sunGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.41, 32, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.18, depthWrite: false })
+    );
+    sunGlow.position.copy(sunMesh.position);
+    scene.add(sunGlow);
+
+    // Revolving Earth with fixed 23.5° tilted axis
+    function createSeasonEarthTexture() {
+      const w = 1024;
+      const h = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      const oceanGrad = ctx.createLinearGradient(0, 0, 0, h);
+      oceanGrad.addColorStop(0, '#1e4b85');
+      oceanGrad.addColorStop(0.5, '#1963a8');
+      oceanGrad.addColorStop(1, '#1e4b85');
+      ctx.fillStyle = oceanGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      const lonToX = (lon) => ((lon + 180) / 360) * w;
+      const latToY = (lat) => ((90 - lat) / 180) * h;
+
+      function drawPoly(points, fill) {
+        ctx.beginPath();
+        points.forEach(([lon, lat], idx) => {
+          const x = lonToX(lon);
+          const y = latToY(lat);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+
+      drawPoly([[-168,65],[-140,70],[-105,72],[-82,66],[-60,52],[-66,44],[-76,35],[-82,25],[-95,28],[-102,19],[-85,10],[-78,9],[-92,16],[-108,24],[-118,32],[-125,48],[-138,58],[-158,56]], '#5ca85a');
+      drawPoly([[-55,60],[-20,70],[-18,82],[-62,80]], '#dbeafe');
+      drawPoly([[-78,10],[-62,10],[-48,0],[-35,-6],[-39,-18],[-48,-27],[-58,-38],[-68,-54],[-75,-46],[-72,-30],[-81,-5]], '#67b261');
+      drawPoly([[-10,36],[3,43],[-4,49],[2,52],[10,56],[16,68],[32,70],[50,67],[58,55],[42,45],[28,41],[18,40],[10,44],[2,38]], '#72b868');
+      drawPoly([[-16,15],[-6,36],[12,35],[32,31],[42,12],[51,11],[41,-4],[35,-24],[20,-35],[14,-22],[9,4],[-8,5],[-17,12]], '#c5ae6c');
+      drawPoly([[42,45],[58,55],[62,69],[104,75],[142,70],[170,66],[162,55],[142,50],[135,42],[122,38],[121,31],[115,22],[108,15],[103,2],[98,16],[88,22],[78,8],[68,23],[56,26],[46,32]], '#63a95f');
+      drawPoly([[114,-22],[130,-12],[144,-14],[153,-26],[147,-38],[132,-33],[116,-34]], '#c89b5e');
+
+      // Polar caps
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, w, latToY(76));
+      ctx.fillRect(0, latToY(-72), w, h - latToY(-72));
+
+      // Longitude grid
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.2)';
+      ctx.lineWidth = 1;
+      for (let lon = -150; lon <= 180; lon += 30) {
+        const x = lonToX(lon);
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+
+      // Key astronomical latitudes: Equator, Tropics, 40°N observation line
+      function drawLatLine(lat, color, width, dash = []) {
+        const y = latToY(lat);
+        ctx.save();
+        ctx.setLineDash(dash);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        ctx.restore();
+      }
+      drawLatLine(0, '#facc15', 3.5);
+      drawLatLine(23.5, '#22d3ee', 2.8, [10, 6]);
+      drawLatLine(-23.5, '#fb923c', 2.8, [10, 6]);
+      drawLatLine(40, '#f472b6', 2.2, [5, 5]);
+
+      ctx.font = 'bold 17px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText('赤道 0°', 32, latToY(0) - 7);
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillText('北回归线 23.5°N', 32, latToY(23.5) - 7);
+      ctx.fillStyle = '#fdba74';
+      ctx.fillText('南回归线 23.5°S', 32, latToY(-23.5) + 18);
+      ctx.fillStyle = '#f9a8d4';
+      ctx.fillText('北半球观测圈 40°N', 32, latToY(40) - 7);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const orbitRadius = 1.72;
+    const earthRadius = 0.48;
+    const tiltRad = THREE.MathUtils.degToRad(23.5);
+
+    // Carrier translates along orbit without Y rotation so tiltGroup stays fixed in world space
+    const earthCarrier = new THREE.Group();
+    scene.add(earthCarrier);
+
+    const sliderFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.05, 24), metalMat);
+    sliderFoot.position.y = 0.055;
+    sliderFoot.castShadow = true;
+    sliderFoot.receiveShadow = true;
+    earthCarrier.add(sliderFoot);
+
+    const earthStem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.38, 16), metalMat);
+    earthStem.position.y = 0.26;
+    earthStem.castShadow = true;
+    earthCarrier.add(earthStem);
+
+    // Fixed-direction 23.5° tilt group centered at y = 0.9
+    const tiltGroup = new THREE.Group();
+    tiltGroup.position.set(0, 0.9, 0);
+    tiltGroup.rotation.z = -tiltRad; // Tilted 23.5° toward +X ("北极星")
+    earthCarrier.add(tiltGroup);
+
+    // Cradle arc & stem connection
+    const cradleArc = new THREE.Mesh(
+      new THREE.TorusGeometry(earthRadius + 0.08, 0.018, 12, 48, Math.PI),
+      metalMat
+    );
+    cradleArc.rotation.z = Math.PI * 0.5;
+    tiltGroup.add(cradleArc);
+
+    // Axis rod extending past poles with North arrow tip
+    const axisRod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.48, 16), brassMat);
+    tiltGroup.add(axisRod);
+
+    const northArrow = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.11, 16), new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.7
+    }));
+    northArrow.position.y = 0.78;
+    tiltGroup.add(northArrow);
+
+    // Spinning Earth sphere inside tiltGroup
+    const earthSpinGroup = new THREE.Group();
+    tiltGroup.add(earthSpinGroup);
+
+    const earthMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(earthRadius, 56, 42),
+      new THREE.MeshStandardMaterial({
+        map: createSeasonEarthTexture(),
+        roughness: 0.65,
+        metalness: 0.05
+      })
+    );
+    earthMesh.castShadow = true;
+    earthMesh.receiveShadow = true;
+    earthSpinGroup.add(earthMesh);
+
+    // North hemisphere 40°N observation marker pin
+    const lat40 = THREE.MathUtils.degToRad(40);
+    const lon116 = THREE.MathUtils.degToRad(116);
+    const obsMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.032, 16, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.95 })
+    );
+    obsMarker.position.set(
+      earthRadius * Math.cos(lat40) * Math.cos(lon116),
+      earthRadius * Math.sin(lat40),
+      -earthRadius * Math.cos(lat40) * Math.sin(lon116)
+    );
+    earthSpinGroup.add(obsMarker);
+
+    // Subsolar direct sunlight spot on globe surface (stays inside tiltGroup facing Sun)
+    const subsolarSpot = new THREE.Group();
+    const spotRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.045, 0.072, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide })
+    );
+    spotRing.rotation.x = -Math.PI * 0.5;
+    subsolarSpot.add(spotRing);
+
+    const spotCore = new THREE.Mesh(
+      new THREE.CircleGeometry(0.032, 24),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide })
+    );
+    spotCore.rotation.x = -Math.PI * 0.5;
+    spotCore.position.y = 0.002;
+    subsolarSpot.add(spotCore);
+    tiltGroup.add(subsolarSpot);
+
+    // Visible golden sunlight beam connecting Sun to Earth
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false
+    });
+    const sunBeamCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.08, 1.0, 20, 1, true), beamMat);
+    scene.add(sunBeamCylinder);
+
+    // State & HUD elements
+    let orbitDeg = 90; // 0°春分, 90°夏至, 180°秋分, 270°冬至
+    let autoOrbit = false;
+
+    const orbitSlider = document.getElementById('orbit-slider');
+    const orbitValEl = document.getElementById('orbit-val');
+    const seasonBadge = document.getElementById('season-badge');
+    const obsOrbit = document.getElementById('obs-orbit');
+    const obsDecl = document.getElementById('obs-decl');
+    const obsAlt = document.getElementById('obs-alt');
+    const obsDaylen = document.getElementById('obs-daylen');
+    const btnAuto = document.getElementById('btn-auto');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    const axisWorldDir = new THREE.Vector3(Math.sin(tiltRad), Math.cos(tiltRad), 0).normalize();
+    const sunCenter = new THREE.Vector3(0, 0.9, 0);
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const zAxis = new THREE.Vector3(0, 0, 1);
+
+    function getSeasonInfo(deg) {
+      const d = ((deg % 360) + 360) % 360;
+      const distTo = (target) => Math.min(Math.abs(d - target), 360 - Math.abs(d - target));
+      if (distTo(0) <= 45) return { name: d < 15 || d > 345 ? '春分 (3月)' : '春分附近', css: 'pill-spring' };
+      if (distTo(90) < 45) return { name: distTo(90) < 12 ? '夏至 (6月)' : '夏至附近', css: 'pill-summer' };
+      if (distTo(180) <= 45) return { name: distTo(180) < 12 ? '秋分 (9月)' : '秋分附近', css: 'pill-autumn' };
+      return { name: distTo(270) < 12 ? '冬至 (12月)' : '冬至附近', css: 'pill-winter' };
+    }
+
+    function computeMetrics() {
+      const phi = THREE.MathUtils.degToRad(orbitDeg + 90);
+      const ex = orbitRadius * Math.cos(phi);
+      const ez = -orbitRadius * Math.sin(phi);
+      const earthPos = new THREE.Vector3(ex, 0.9, ez);
+      const toSun = sunCenter.clone().sub(earthPos).normalize();
+
+      const declRad = Math.asin(THREE.MathUtils.clamp(toSun.dot(axisWorldDir), -1, 1));
+      const declDeg = THREE.MathUtils.radToDeg(declRad);
+
+      // 40°N noon solar altitude & astronomical day length
+      const latObs = 40;
+      const noonAlt = 90 - Math.abs(latObs - declDeg);
+      const cosH0 = THREE.MathUtils.clamp(-Math.tan(THREE.MathUtils.degToRad(latObs)) * Math.tan(declRad), -1, 1);
+      const dayHours = (2 * Math.acos(cosH0) / Math.PI) * 12;
+
+      return { earthPos, toSun, declDeg, noonAlt, dayHours };
+    }
+
+    function updateSimulation() {
+      const { earthPos, toSun, declDeg, noonAlt, dayHours } = computeMetrics();
+
+      earthCarrier.position.set(earthPos.x, 0, earthPos.z);
+
+      // Update directional light target to Earth
+      sunDirLight.target.position.copy(earthPos);
+      sunDirLight.target.updateMatrixWorld();
+
+      // Update subsolar spot inside tiltGroup
+      const localSunDir = toSun.clone().applyAxisAngle(zAxis, tiltRad).normalize();
+      subsolarSpot.position.copy(localSunDir).multiplyScalar(earthRadius + 0.01);
+      subsolarSpot.quaternion.setFromUnitVectors(upVec, localSunDir);
+
+      // Update golden sunlight beam between Sun surface and Earth surface
+      const beamDir = earthPos.clone().sub(sunCenter).normalize();
+      const startPt = sunCenter.clone().addScaledVector(beamDir, 0.34);
+      const endPt = earthPos.clone().addScaledVector(beamDir, -(earthRadius + 0.02));
+      const beamLen = Math.max(0.2, startPt.distanceTo(endPt));
+      sunBeamCylinder.position.copy(startPt).lerp(endPt, 0.5);
+      sunBeamCylinder.scale.set(1, beamLen, 1);
+      sunBeamCylinder.quaternion.setFromUnitVectors(upVec, beamDir);
+
+      // Update UI & term active buttons
+      const roundedDeg = Math.round(((orbitDeg % 360) + 360) % 360);
+      orbitSlider.value = roundedDeg;
+      orbitValEl.textContent = `${roundedDeg}°`;
+      obsOrbit.textContent = `${roundedDeg}°`;
+
+      const season = getSeasonInfo(roundedDeg);
+      seasonBadge.textContent = season.name;
+      seasonBadge.className = `season-pill ${season.css}`;
+
+      let latZone = '南北半球之间';
+      if (declDeg > 20) latZone = '北回归线附近';
+      else if (declDeg < -20) latZone = '南回归线附近';
+      else if (Math.abs(declDeg) < 3.5) latZone = '赤道附近';
+      else if (declDeg > 0) latZone = '北半球低纬';
+      else latZone = '南半球低纬';
+
+      const declSign = declDeg > 0.05 ? '+' : '';
+      obsDecl.textContent = `${declSign}${declDeg.toFixed(1)}° (${latZone})`;
+
+      const altTag = noonAlt > 65 ? '较高' : noonAlt < 35 ? '较低' : '中等';
+      obsAlt.textContent = `${noonAlt.toFixed(1)}° (${altTag})`;
+
+      const dayTag = dayHours > 12.4 ? '昼长夜短' : dayHours < 11.6 ? '昼短夜长' : '昼夜平分';
+      obsDaylen.textContent = `${dayHours.toFixed(1)} 小时 (${dayTag})`;
+
+      document.querySelectorAll('#term-group .seg-btn').forEach((btn) => {
+        const target = Number(btn.dataset.deg);
+        const diff = Math.min(Math.abs(roundedDeg - target), 360 - Math.abs(roundedDeg - target));
+        btn.classList.toggle('active', diff <= 12);
+      });
+    }
+
+    orbitSlider.addEventListener('input', (e) => {
+      orbitDeg = Number(e.target.value);
+      updateSimulation();
+    });
+
+    document.querySelectorAll('#term-group .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        orbitDeg = Number(btn.dataset.deg);
+        updateSimulation();
+      });
+    });
+
+    btnAuto.addEventListener('click', () => {
+      autoOrbit = !autoOrbit;
+      btnAuto.textContent = autoOrbit ? '⏸ 暂停公转' : '▶ 自动公转演示';
+      btnAuto.classList.toggle('running', autoOrbit);
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const { declDeg, noonAlt, dayHours } = computeMetrics();
+      const roundedDeg = Math.round(((orbitDeg % 360) + 360) % 360);
+      const season = getSeasonInfo(roundedDeg);
+      const condition = `公转轨道位置:${roundedDeg}° (${season.name})，地轴倾斜方向保持不变`;
+      const observation = `太阳直射纬度 ${declDeg >= 0 ? '+' : ''}${declDeg.toFixed(1)}°，北半球40°N正午太阳高度 ${noonAlt.toFixed(1)}°，昼长约 ${dayHours.toFixed(1)} 小时`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前四季观测现象');
+    }
+
+    document.getElementById('btn-reset').addEventListener('click', resetView);
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastTime = performance.now();
+    updateSimulation();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      earthSpinGroup.rotation.y += dt * 0.9;
+      if (autoOrbit) {
+        orbitDeg = (orbitDeg + dt * 22) % 360;
+        updateSimulation();
+      }
+
+      const pulse = 1 + 0.14 * Math.sin(now * 0.006);
+      spotRing.scale.set(pulse, pulse, pulse);
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

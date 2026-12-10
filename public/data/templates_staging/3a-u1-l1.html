@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>水到哪里去了 · 3D交互实验</title>
+  <script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 16px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: min(360px, calc(50vw - 24px));
+    }
+    .lesson-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: rgba(14, 165, 233, 0.12);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .lesson-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+    .lesson-hint {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    #hud-right {
+      right: 14px;
+      min-width: 244px;
+      max-width: min(310px, calc(48vw - 24px));
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .obs-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      display: inline-block;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 3px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.25);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; white-space: nowrap; }
+    .obs-val {
+      font-weight: 600;
+      color: #0f172a;
+      text-align: right;
+    }
+
+    #control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 12px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      padding: 10px 14px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #334155;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 10px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      color: #0284c7;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+    .btn:active { transform: translateY(0); }
+    .btn-primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: #0369a1;
+      border-color: #0369a1;
+    }
+    .btn-running {
+      background: #059669;
+      border-color: #059669;
+      color: #ffffff;
+    }
+    .btn-running:hover {
+      background: #047857;
+      border-color: #047857;
+    }
+    input[type="range"] {
+      accent-color: #0284c7;
+      width: 104px;
+      cursor: pointer;
+    }
+    .divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(148, 163, 184, 0.35);
+    }
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 20;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 720px) {
+      .divider { display: none; }
+      #hud-left, #hud-right { max-width: calc(50vw - 18px); padding: 9px 11px; }
+      .lesson-title { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="hud-left" class="hud-card">
+    <div class="lesson-badge">三年级上 · 第一单元 水</div>
+    <div class="lesson-title">《水到哪里去了》</div>
+    <div class="lesson-hint">调节风扇风速与环境温度，拖动或开启自动计时，对比两盘剩余水量变化。</div>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="obs-header"><span class="obs-dot"></span>实时观测读数</div>
+    <div class="obs-row">
+      <span class="obs-label">环境温度 / 风速</span>
+      <span class="obs-val" id="obs-env">25 °C / 弱风</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">模拟经过时间</span>
+      <span class="obs-val" id="obs-time">0.0 分钟</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">A盘（静置）余水</span>
+      <span class="obs-val" id="obs-a" style="color:#0369a1;">100.0 mL</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">B盘（吹风）余水</span>
+      <span class="obs-val" id="obs-b" style="color:#0284c7;">100.0 mL</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">水面微粒现象</span>
+      <span class="obs-val" id="obs-vapor">两盘均有少量上升微粒</span>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="control-bar">
+    <div class="ctrl-group">
+      <span>风扇风速</span>
+      <div class="seg-group" id="fan-seg">
+        <button class="seg-btn" data-fan="0">关闭</button>
+        <button class="seg-btn active" data-fan="1">弱风</button>
+        <button class="seg-btn" data-fan="2">强风</button>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <label class="ctrl-group">
+      <span>环境温度</span>
+      <input type="range" id="slider-temp" min="15" max="40" step="1" value="25" />
+      <span id="label-temp" style="min-width: 38px; text-align: right; font-weight: 700;">25°C</span>
+    </label>
+    <label class="ctrl-group">
+      <span>模拟时间</span>
+      <input type="range" id="slider-time" min="0" max="60" step="0.5" value="0" />
+      <span id="label-time" style="min-width: 52px; text-align: right; font-weight: 700;">0.0分</span>
+    </label>
+    <button class="btn btn-primary" id="btn-auto">▶ 自动计时</button>
+    <button class="btn" id="btn-refill">💧 倒回等量水重置</button>
+    <div class="divider"></div>
+    <button class="btn" id="btn-reset-view">🔄 重置视角</button>
+    <button class="btn" id="btn-record">📝 记录当前现象</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================
+    // 1. 场景、相机、控制器与三点柔光舞台
+    // =========================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#eaf1f8');
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.5, 4.5);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 3.5;
+    dirLight.shadow.camera.bottom = -3.5;
+    dirLight.shadow.bias = -0.0006;
+    scene.add(dirLight);
+
+    // =========================================================
+    // 2. 程序化 CanvasTexture 绘制工具
+    // =========================================================
+    function makeTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 680;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#e7dac6';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < 110; i++) {
+        const y = (i / 110) * canvas.height;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(182, 152, 114, 0.14)' : 'rgba(255, 248, 236, 0.18)';
+        ctx.lineWidth = 2 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= canvas.width; x += 64) {
+          ctx.lineTo(x, y + Math.sin(x * 0.012 + i * 0.5) * 4);
+        }
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.10)';
+      ctx.lineWidth = 1.5;
+      const step = 64;
+      for (let x = step; x < canvas.width; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = step; y < canvas.height; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makePlaqueTexture(title, sub, accent) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 380;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 380, 128);
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, 0, 16, 128);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 376, 124);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 36px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 198, 54);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '24px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(sub, 198, 96);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeCylinderScaleTexture(labelTop) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 512);
+
+      // 只画半圈前置刻度，包裹在圆柱前方
+      const topY = 56;
+      const botY = 472;
+      const span = botY - topY;
+
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+
+      for (let ml = 0; ml <= 100; ml += 5) {
+        const y = botY - (ml / 100) * span;
+        const isMajor = ml % 20 === 0;
+        const isMid = ml % 10 === 0;
+        const tickW = isMajor ? 48 : isMid ? 34 : 20;
+
+        ctx.lineWidth = isMajor ? 3.5 : 2;
+        ctx.beginPath();
+        ctx.moveTo(86, y);
+        ctx.lineTo(86 + tickW, y);
+        ctx.stroke();
+
+        if (isMajor) {
+          ctx.fillText(`${ml}`, 140, y + 7);
+        }
+      }
+
+      ctx.font = 'bold 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#0369a1';
+      ctx.textAlign = 'center';
+      ctx.fillText(labelTop, 128, 30);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeThermometerScaleTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 768;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 256, 768);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(4, 4, 248, 760);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('°C 温度计', 128, 44);
+
+      // 刻度范围 0°C ~ 50°C，对应 y = 660 ~ 120
+      const botY = 660;
+      const topY = 120;
+      const span = botY - topY;
+
+      ctx.strokeStyle = '#334155';
+      for (let deg = 0; deg <= 50; deg += 2) {
+        const y = botY - (deg / 50) * span;
+        const isTen = deg % 10 === 0;
+        const isFive = deg % 5 === 0;
+        const len = isTen ? 34 : isFive ? 24 : 14;
+
+        ctx.lineWidth = isTen ? 3.5 : 2;
+        ctx.beginPath();
+        ctx.moveTo(88, y);
+        ctx.lineTo(88 - len, y);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(168, y);
+        ctx.lineTo(168 + len, y);
+        ctx.stroke();
+
+        if (isTen) {
+          ctx.fillStyle = deg >= 35 ? '#dc2626' : '#1e293b';
+          ctx.font = 'bold 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(`${deg}`, 48, y + 8);
+          ctx.textAlign = 'left';
+          ctx.fillText(`${deg}`, 208, y + 8);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeVaporParticleTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      grad.addColorStop(0.45, 'rgba(186, 230, 253, 0.65)');
+      grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================
+    // 3. 实验桌面与核心器材建模
+    // =========================================================
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({
+        map: makeTableTexture(),
+        roughness: 0.82,
+        metalness: 0.04
+      })
+    );
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // 创建浅盘工厂函数（真实有内凹腔体与盘沿）
+    function createShallowDish(xPos, zPos, labelTitle, labelSub, accentHex) {
+      const group = new THREE.Group();
+      group.position.set(xPos, 0, zPos);
+
+      // 浅盘轮廓：外底半径 0.82，盘口半径 0.96，壁厚约 0.05，高 0.26
+      const pts = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.80, 0.0),
+        new THREE.Vector2(0.96, 0.24),
+        new THREE.Vector2(0.99, 0.26),
+        new THREE.Vector2(0.92, 0.26),
+        new THREE.Vector2(0.77, 0.05),
+        new THREE.Vector2(0.0, 0.05)
+      ];
+      const dishGeo = new THREE.LatheGeometry(pts, 48);
+      const dishMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf8fafc,
+        roughness: 0.18,
+        metalness: 0.02,
+        clearcoat: 0.8,
+        clearcoatRoughness: 0.12
+      });
+      const dishMesh = new THREE.Mesh(dishGeo, dishMat);
+      dishMesh.castShadow = true;
+      dishMesh.receiveShadow = true;
+      group.add(dishMesh);
+
+      // 浅盘内半透明水体（100 mL 时高度 0.16，半径随高度微调贴合盘壁）
+      const waterGeo = new THREE.CylinderGeometry(0.87, 0.77, 1.0, 44);
+      const waterMat = new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.58,
+        roughness: 0.08,
+        metalness: 0.05,
+        transmission: 0.28,
+        clearcoat: 1.0
+      });
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.y = 0.052;
+      group.add(waterMesh);
+
+      // 前方名牌
+      const plaque = new THREE.Mesh(
+        new THREE.BoxGeometry(1.18, 0.04, 0.38),
+        new THREE.MeshStandardMaterial({ map: makePlaqueTexture(labelTitle, labelSub, accentHex), roughness: 0.55 })
+      );
+      plaque.position.set(0, 0.02, 1.24);
+      plaque.castShadow = true;
+      plaque.receiveShadow = true;
+      group.add(plaque);
+
+      scene.add(group);
+      return { group, waterMesh, waterMat };
+    }
+
+    const dishA = createShallowDish(-1.35, 0.28, 'A 盘（静置）', '自然蒸发对照组', '#0284c7');
+    const dishB = createShallowDish(1.05, 0.28, 'B 盘（吹风）', '加快空气流动组', '#0ea5e9');
+
+    // 创建带刻度的玻璃对照量筒（同时用于主补水量筒 & A/B 实时余水对照柱）
+    function createGraduatedCylinder(xPos, zPos, radius, height, scaleLabel, hasLiquid) {
+      const g = new THREE.Group();
+      g.position.set(xPos, 0, zPos);
+
+      const footMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.25 });
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.65, radius * 1.75, 0.06, 6), footMat);
+      foot.position.y = 0.03;
+      foot.castShadow = true;
+      foot.receiveShadow = true;
+      g.add(foot);
+
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.32,
+        roughness: 0.06,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 32, 1, true), glassMat);
+      tube.position.y = 0.06 + height / 2;
+      g.add(tube);
+
+      // 管口加厚玻璃环
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(radius, 0.015, 10, 32),
+        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.15 })
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.06 + height;
+      g.add(rim);
+
+      // 透明刻度贴图层
+      const scaleMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius + 0.004, radius + 0.004, height, 32, 1, true, -Math.PI * 0.45, Math.PI * 0.9),
+        new THREE.MeshBasicMaterial({
+          map: makeCylinderScaleTexture(scaleLabel),
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        })
+      );
+      scaleMesh.position.y = 0.06 + height / 2;
+      scaleMesh.rotation.y = Math.PI * 0.05;
+      g.add(scaleMesh);
+
+      // 内部水柱
+      let liquidMesh = null;
+      if (hasLiquid) {
+        const liqGeo = new THREE.CylinderGeometry(radius * 0.88, radius * 0.88, 1.0, 28);
+        const liqMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.72,
+          roughness: 0.15
+        });
+        liquidMesh = new THREE.Mesh(liqGeo, liqMat);
+        liquidMesh.position.y = 0.06;
+        g.add(liquidMesh);
+      }
+
+      scene.add(g);
+      return { group: g, liquidMesh, maxWaterH: height * 0.82, baseY: 0.065 };
+    }
+
+    // 左侧补水量筒（100 mL）
+    const mainCylinder = createGraduatedCylinder(-2.85, -0.45, 0.20, 1.45, '100mL 补水量筒', true);
+    // A/B 实时余水对照量柱（分别置于 A/B 盘左后方，方便一眼对比剩余 mL）
+    const gaugeA = createGraduatedCylinder(-2.22, -0.82, 0.13, 1.05, 'A盘余水(mL)', true);
+    const gaugeB = createGraduatedCylinder(0.45, -0.82, 0.13, 1.05, 'B盘余水(mL)', true);
+
+    // ---------------------------------------------------------
+    // 立式红色液柱温度计（居中偏后，刻度 0°C–50°C）
+    // ---------------------------------------------------------
+    const thermoGroup = new THREE.Group();
+    thermoGroup.position.set(-0.28, 0, -1.32);
+    scene.add(thermoGroup);
+
+    const thermoFoot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.07, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.3 })
+    );
+    thermoFoot.position.y = 0.035;
+    thermoFoot.castShadow = true;
+    thermoFoot.receiveShadow = true;
+    thermoGroup.add(thermoFoot);
+
+    const thermoBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 1.56, 0.05),
+      [
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 }),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 }),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 }),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 }),
+        new THREE.MeshStandardMaterial({ map: makeThermometerScaleTexture(), roughness: 0.45 }),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 })
+      ]
+    );
+    thermoBoard.position.set(0, 0.85, 0);
+    thermoBoard.castShadow = true;
+    thermoBoard.receiveShadow = true;
+    thermoGroup.add(thermoBoard);
+
+    // 玻璃毛细管与底部红液球
+    const glassTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.028, 1.24, 18),
+      new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.45, roughness: 0.08 })
+    );
+    glassTube.position.set(0, 0.84, 0.042);
+    thermoGroup.add(glassTube);
+
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.25, emissive: 0x7f1d1d, emissiveIntensity: 0.18 });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.058, 20, 20), redMat);
+    bulb.position.set(0, 0.20, 0.044);
+    thermoGroup.add(bulb);
+
+    // 红液柱（0°C 对应底部 y=0.28，50°C 对应顶部 y=1.39，高度差 1.11）
+    const thermoColGeo = new THREE.CylinderGeometry(0.016, 0.016, 1.0, 14);
+    const thermoCol = new THREE.Mesh(thermoColGeo, redMat);
+    thermoCol.position.set(0, 0.28, 0.044);
+    thermoGroup.add(thermoCol);
+
+    // ---------------------------------------------------------
+    // 可旋转扇叶小台扇（对准 B 盘）
+    // ---------------------------------------------------------
+    const fanGroup = new THREE.Group();
+    fanGroup.position.set(2.58, 0, -0.35);
+    // 让台扇面向 B 盘 (1.05, 0.28)
+    fanGroup.lookAt(1.05, 0, 0.28);
+    scene.add(fanGroup);
+
+    const fanPlastic = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.08 });
+    const fanAccent = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.15 });
+    const fanDark = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.4 });
+
+    const fanBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.10, 32), fanPlastic);
+    fanBase.position.y = 0.05;
+    fanBase.castShadow = true;
+    fanBase.receiveShadow = true;
+    fanGroup.add(fanBase);
+
+    const fanNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.68, 20), fanPlastic);
+    fanNeck.position.set(0, 0.42, -0.06);
+    fanNeck.castShadow = true;
+    fanGroup.add(fanNeck);
+
+    // 扇头组（略微向下俯角对准浅盘 B 水面）
+    const fanHead = new THREE.Group();
+    fanHead.position.set(0, 0.78, 0.02);
+    fanHead.rotation.x = 0.22; // 微微俯视 B 盘水面
+    fanGroup.add(fanHead);
+
+    const motorBody = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.32, 24), fanPlastic);
+    motorBody.rotation.x = Math.PI / 2;
+    motorBody.position.z = -0.10;
+    motorBody.castShadow = true;
+    fanHead.add(motorBody);
+
+    // 防护网罩外环
+    const cageRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.022, 12, 36), fanDark);
+    cageRing.position.z = 0.10;
+    cageRing.castShadow = true;
+    fanHead.add(cageRing);
+
+    const cageRingInner = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.012, 8, 28), fanDark);
+    cageRingInner.position.z = 0.16;
+    fanHead.add(cageRingInner);
+
+    // 旋转扇叶组件
+    const rotorGroup = new THREE.Group();
+    rotorGroup.position.z = 0.10;
+    fanHead.add(rotorGroup);
+
+    const spinnerHub = new THREE.Mesh(new THREE.SphereGeometry(0.085, 20, 16), fanAccent);
+    spinnerHub.scale.set(1, 1, 0.7);
+    rotorGroup.add(spinnerHub);
+
+    for (let i = 0; i < 4; i++) {
+      const bladeWrap = new THREE.Group();
+      bladeWrap.rotation.z = (i * Math.PI) / 2;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.016), fanAccent);
+      blade.position.y = 0.23;
+      blade.rotation.y = 0.36; // 真实迎风桨叶倾角
+      blade.castShadow = true;
+      bladeWrap.add(blade);
+      rotorGroup.add(bladeWrap);
+    }
+
+    // 吹风气流指示线（台扇朝向 B 盘）
+    const windStreaks = [];
+    const windDir = new THREE.Vector3(1.05 - 2.58, -0.35, 0.28 - (-0.35)).normalize();
+    for (let i = 0; i < 6; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
+      const streak = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.34, 8), mat);
+      // 让圆柱沿 windDir 方向对齐
+      streak.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), windDir);
+      scene.add(streak);
+      windStreaks.push({
+        mesh: streak,
+        mat,
+        phase: i / 6,
+        offsetY: ((i % 3) - 1) * 0.11,
+        offsetZ: ((Math.floor(i / 3)) - 0.5) * 0.26
+      });
+    }
+
+    // =========================================================
+    // 4. 水蒸气上升微粒系统（A 盘 vs B 盘）
+    // =========================================================
+    const vaporTex = makeVaporParticleTexture();
+
+    function createVaporPool(count, centerX, centerZ) {
+      const particles = [];
+      const positions = new Float32Array(count * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+      const mat = new THREE.PointsMaterial({
+        size: 0.15,
+        map: vaporTex,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        blending: THREE.NormalBlending
+      });
+
+      const points = new THREE.Points(geo, mat);
+      scene.add(points);
+
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.random()) * 0.72;
+        particles.push({
+          x: centerX + Math.cos(angle) * r,
+          y: 0.15 + Math.random() * 1.15,
+          z: centerZ + Math.sin(angle) * r,
+          life: Math.random(),
+          speed: 0.45 + Math.random() * 0.35,
+          wobble: Math.random() * Math.PI * 2
+        });
+      }
+      return { particles, positions, geo, mat, centerX, centerZ };
+    }
+
+    const vaporPoolA = createVaporPool(70, -1.35, 0.28);
+    const vaporPoolB = createVaporPool(130, 1.05, 0.28);
+
+    // =========================================================
+    // 5. 实验状态、蒸发模型与控件联动
+    // =========================================================
+    const state = {
+      fanLevel: 1, // 0: 关闭, 1: 弱风, 2: 强风
+      tempC: 25,
+      simMinutes: 0,
+      autoPlay: false,
+      fanAngle: 0,
+      refillAnim: 0, // >0 表示正在倒水复位动画
+      clockTime: 0
+    };
+
+    const FAN_NAMES = ['关闭', '弱风', '强风'];
+    const FAN_FACTORS = [1.0, 1.85, 2.95];
+
+    function getEvaporationData() {
+      const tempFactor = 0.45 + 0.045 * (state.tempC - 15);
+      const baseRate = 0.42 * tempFactor; // mL/min
+      const rateA = baseRate;
+      const rateB = baseRate * FAN_FACTORS[state.fanLevel];
+
+      const remainA = Math.max(0, 100 - rateA * state.simMinutes);
+      const remainB = Math.max(0, 100 - rateB * state.simMinutes);
+      return { remainA, remainB, rateA, rateB };
+    }
+
+    function updateCylinderWater(cylObj, mlValue) {
+      const ratio = Math.max(0, Math.min(1, mlValue / 100));
+      if (ratio <= 0.002) {
+        cylObj.liquidMesh.visible = false;
+        return;
+      }
+      cylObj.liquidMesh.visible = true;
+      const h = Math.max(0.015, ratio * cylObj.maxWaterH);
+      cylObj.liquidMesh.scale.y = h;
+      cylObj.liquidMesh.position.y = cylObj.baseY + h / 2;
+    }
+
+    function updateDishWater(dishObj, mlValue) {
+      const ratio = Math.max(0, Math.min(1, mlValue / 100));
+      if (ratio <= 0.004) {
+        dishObj.waterMesh.visible = false;
+        return;
+      }
+      dishObj.waterMesh.visible = true;
+      const maxH = 0.165;
+      const h = Math.max(0.008, ratio * maxH);
+      // 水位变浅时微缩边缘贴合斜壁，避免穿模
+      const radScale = ratio < 0.18 ? 0.55 + (ratio / 0.18) * 0.38 : 0.93 + ratio * 0.07;
+      dishObj.waterMesh.scale.set(radScale, h, radScale);
+      dishObj.waterMesh.position.y = 0.052 + h / 2;
+      dishObj.waterMat.opacity = 0.35 + ratio * 0.30;
+    }
+
+    function updateThermometer() {
+      // 0°C -> 50°C 映射到底部 y=0.28 顶部 y=1.39 (总高度 1.11)
+      const ratio = Math.max(0.05, Math.min(1, state.tempC / 50));
+      const h = ratio * 1.11;
+      thermoCol.scale.y = h;
+      thermoCol.position.y = 0.28 + h / 2;
+    }
+
+    const obsEnvEl = document.getElementById('obs-env');
+    const obsTimeEl = document.getElementById('obs-time');
+    const obsAEl = document.getElementById('obs-a');
+    const obsBEl = document.getElementById('obs-b');
+    const obsVaporEl = document.getElementById('obs-vapor');
+
+    const sliderTemp = document.getElementById('slider-temp');
+    const labelTemp = document.getElementById('label-temp');
+    const sliderTime = document.getElementById('slider-time');
+    const labelTime = document.getElementById('label-time');
+    const btnAuto = document.getElementById('btn-auto');
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function syncVisualsAndHUD() {
+      const { remainA, remainB } = getEvaporationData();
+
+      updateDishWater(dishA, remainA);
+      updateDishWater(dishB, remainB);
+      updateCylinderWater(gaugeA, remainA);
+      updateCylinderWater(gaugeB, remainB);
+      // 主补水量筒：倒水动画期间液面先下降再回补，平常保持 100 mL 满刻度参照
+      const mainMl = state.refillAnim > 0 ? 100 - Math.sin(state.refillAnim * Math.PI) * 55 : 100;
+      updateCylinderWater(mainCylinder, mainMl);
+      updateThermometer();
+
+      obsEnvEl.textContent = `${state.tempC} °C / ${FAN_NAMES[state.fanLevel]}`;
+      obsTimeEl.textContent = `${state.simMinutes.toFixed(1)} 分钟`;
+      obsAEl.textContent = `${remainA.toFixed(1)} mL`;
+      obsBEl.textContent = `${remainB.toFixed(1)} mL`;
+
+      if (remainA <= 0.5 && remainB <= 0.5) {
+        obsVaporEl.textContent = '两盘水均已全部散失';
+      } else if (remainB <= 0.5) {
+        obsVaporEl.textContent = 'B盘已干涸，A盘仍有微粒上升';
+      } else if (state.fanLevel === 0) {
+        obsVaporEl.textContent = '两盘上方微粒密度接近';
+      } else if (state.fanLevel === 1) {
+        obsVaporEl.textContent = 'B盘上方微粒比A盘更密集';
+      } else {
+        obsVaporEl.textContent = 'B盘上方大量微粒被风吹散';
+      }
+    }
+
+    // 控件事件绑定
+    document.querySelectorAll('#fan-seg .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#fan-seg .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.fanLevel = parseInt(btn.dataset.fan, 10);
+        syncVisualsAndHUD();
+      });
+    });
+
+    sliderTemp.addEventListener('input', () => {
+      state.tempC = parseInt(sliderTemp.value, 10);
+      labelTemp.textContent = `${state.tempC}°C`;
+      syncVisualsAndHUD();
+    });
+
+    sliderTime.addEventListener('input', () => {
+      state.simMinutes = parseFloat(sliderTime.value);
+      labelTime.textContent = `${state.simMinutes.toFixed(1)}分`;
+      syncVisualsAndHUD();
+    });
+
+    function setAutoPlay(on) {
+      state.autoPlay = on;
+      btnAuto.textContent = on ? '⏸ 暂停计时' : '▶ 自动计时';
+      btnAuto.className = on ? 'btn btn-running' : 'btn btn-primary';
+    }
+
+    btnAuto.addEventListener('click', () => {
+      if (!state.autoPlay && state.simMinutes >= 60) {
+        state.simMinutes = 0;
+        sliderTime.value = '0';
+        labelTime.textContent = '0.0分';
+      }
+      setAutoPlay(!state.autoPlay);
+    });
+
+    document.getElementById('btn-refill').addEventListener('click', () => {
+      setAutoPlay(false);
+      state.simMinutes = 0;
+      sliderTime.value = '0';
+      labelTime.textContent = '0.0分';
+      state.refillAnim = 1.0;
+      syncVisualsAndHUD();
+      showToast('已向两盘倒回等量 100 mL 水');
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+    document.getElementById('btn-reset-view').addEventListener('click', resetView);
+
+    function recordObservation() {
+      const { remainA, remainB } = getEvaporationData();
+      const condition = `温度 ${state.tempC}°C，B盘风扇${FAN_NAMES[state.fanLevel]}，模拟时间 ${state.simMinutes.toFixed(1)} 分钟`;
+      const observation = `A盘（静置）剩余 ${remainA.toFixed(1)} mL，B盘（吹风）剩余 ${remainB.toFixed(1)} mL；${obsVaporEl.textContent}`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前实验现象');
+    }
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    // =========================================================
+    // 6. 粒子与动画主循环
+    // =========================================================
+    function updateVaporPool(pool, dt, remainMl, rateMlPerMin, windLevel) {
+      const activeCount = remainMl <= 0.2 ? 0 : Math.min(pool.particles.length, Math.round(14 + rateMlPerMin * 52));
+      pool.mat.opacity = remainMl <= 0.2 ? 0 : Math.min(0.85, 0.35 + rateMlPerMin * 0.25);
+
+      const pos = pool.positions;
+      for (let i = 0; i < pool.particles.length; i++) {
+        const p = pool.particles[i];
+        if (i >= activeCount) {
+          pos[i * 3] = 0;
+          pos[i * 3 + 1] = -10;
+          pos[i * 3 + 2] = 0;
+          continue;
+        }
+
+        const riseSpeed = p.speed * (0.65 + (state.tempC - 15) * 0.03) * (1 + windLevel * 0.22);
+        p.life += dt * riseSpeed * 0.72;
+        if (p.life >= 1) {
+          p.life = 0;
+          const angle = Math.random() * Math.PI * 2;
+          const r = Math.sqrt(Math.random()) * 0.68;
+          p.x = pool.centerX + Math.cos(angle) * r;
+          p.y = 0.14;
+          p.z = pool.centerZ + Math.sin(angle) * r;
+        } else {
+          p.y += dt * riseSpeed;
+          // 吹风时向左侧与前方产生柔和飘移
+          p.x += (Math.sin(state.clockTime * 2.2 + p.wobble) * 0.08 - windLevel * 0.38) * dt;
+          p.z += (Math.cos(state.clockTime * 1.9 + p.wobble) * 0.06 + windLevel * 0.14) * dt;
+        }
+
+        pos[i * 3] = p.x;
+        pos[i * 3 + 1] = p.y;
+        pos[i * 3 + 2] = p.z;
+      }
+      pool.geo.attributes.position.needsUpdate = true;
+    }
+
+    syncVisualsAndHUD();
+
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      state.clockTime += dt;
+
+      // 自动计时推进（约 1 秒推进 4 分钟模拟时间，60 分钟约 15 秒演示完毕）
+      if (state.autoPlay) {
+        state.simMinutes = Math.min(60, state.simMinutes + dt * 4.0);
+        sliderTime.value = state.simMinutes.toFixed(1);
+        labelTime.textContent = `${state.simMinutes.toFixed(1)}分`;
+        if (state.simMinutes >= 60) {
+          setAutoPlay(false);
+        }
+        syncVisualsAndHUD();
+      }
+
+      // 倒回等量水动画
+      if (state.refillAnim > 0) {
+        state.refillAnim = Math.max(0, state.refillAnim - dt * 1.8);
+        syncVisualsAndHUD();
+      }
+
+      // 台扇扇叶旋转与气流线动画
+      const spinSpeed = state.fanLevel === 0 ? 0 : state.fanLevel === 1 ? 10 : 22;
+      if (spinSpeed > 0) {
+        state.fanAngle += spinSpeed * dt;
+        rotorGroup.rotation.z = -state.fanAngle;
+      }
+
+      for (const s of windStreaks) {
+        if (state.fanLevel === 0) {
+          s.mat.opacity = 0;
+        } else {
+          s.phase = (s.phase + dt * (state.fanLevel === 1 ? 1.1 : 2.1)) % 1;
+          const t = s.phase;
+          const startX = 2.38;
+          const startY = 0.72 + s.offsetY;
+          const startZ = -0.25 + s.offsetZ;
+          s.mesh.position.set(
+            startX + windDir.x * t * 1.45,
+            startY + windDir.y * t * 1.45,
+            startZ + windDir.z * t * 1.45
+          );
+          const fade = Math.sin(t * Math.PI);
+          s.mat.opacity = fade * (state.fanLevel === 1 ? 0.25 : 0.45);
+        }
+      }
+
+      // 水蒸气微粒更新
+      const { remainA, remainB, rateA, rateB } = getEvaporationData();
+      updateVaporPool(vaporPoolA, dt, remainA, rateA, 0);
+      updateVaporPool(vaporPoolB, dt, remainB, rateB, state.fanLevel);
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

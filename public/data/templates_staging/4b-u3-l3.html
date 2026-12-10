@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>比较不同的土壤 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 315px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      min-width: 245px;
+      max-width: 295px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; display: flex; align-items: center; gap: 5px; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; font-variant-numeric: tabular-nums; }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .status-pill.active {
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+    .status-pill.done {
+      background: #dcfce7;
+      color: #15803d;
+    }
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 10px;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      max-width: calc(100% - 24px);
+      z-index: 10;
+    }
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .ctrl-btn:hover {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+    .ctrl-btn:active { transform: translateY(0); }
+    .ctrl-btn.primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .ctrl-btn.primary:hover {
+      background: #0369a1;
+      border-color: #0369a1;
+    }
+    .ctrl-btn.primary:disabled {
+      background: #94a3b8;
+      border-color: #94a3b8;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .ctrl-btn.active-toggle {
+      background: #e0f2fe;
+      border-color: #38bdf8;
+      color: #0369a1;
+    }
+    .slider-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .slider-wrap input[type="range"] {
+      width: 115px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .slider-val {
+      min-width: 40px;
+      text-align: right;
+      color: #0369a1;
+      font-variant-numeric: tabular-nums;
+    }
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #ffffff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 680px) {
+      .hud-left { max-width: 200px; padding: 9px 11px; }
+      .hud-right { min-width: 185px; padding: 9px 11px; }
+      .hud-title { font-size: 14.5px; }
+      .slider-wrap input[type="range"] { width: 85px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">四年级下 · 第三单元 岩石与土壤</div>
+    <div class="hud-title">《比较不同的土壤》</div>
+    <div class="hud-tip">拖动旋转视角，滚轮缩放；点击倒水并调节时间对比三类土壤渗水现象。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>实时观测读数</span>
+      <span id="status-pill" class="status-pill">待倒入等量水</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">渗水计时</span>
+      <span id="obs-time" class="obs-val">0.0 s / 60 s</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label"><span class="dot" style="background:#d9a05b"></span>① 砂质土滤出</span>
+      <span id="obs-sandy" class="obs-val">0.0 mL</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label"><span class="dot" style="background:#7c4732"></span>② 黏质土滤出</span>
+      <span id="obs-clay" class="obs-val">0.0 mL</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label"><span class="dot" style="background:#9c6b43"></span>③ 壤土滤出</span>
+      <span id="obs-loam" class="obs-val">0.0 mL</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">漏斗液面</span>
+      <span id="obs-surface" class="obs-val">未加水 (干燥)</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <button id="btn-pour" class="ctrl-btn primary">💧 同时倒入等量水 (100mL)</button>
+    <label class="slider-wrap">
+      <span>渗水时间</span>
+      <input id="time-slider" type="range" min="0" max="60" step="0.5" value="0" />
+      <span id="time-label" class="slider-val">0.0s</span>
+    </label>
+    <button id="btn-auto" class="ctrl-btn active-toggle">▶ 自动计时: 开</button>
+    <button id="btn-micro" class="ctrl-btn">🔍 土壤颗粒透视比较</button>
+    <button id="btn-reset-soil" class="ctrl-btn">🧹 重置干燥土样</button>
+    <button id="btn-reset-view" class="ctrl-btn">🔄 重置视角</button>
+    <button id="btn-record" class="ctrl-btn">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 60);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 6, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 6.8, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 18;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0008;
+    scene.add(dirLight);
+
+    // 程序化 CanvasTexture 工具
+    function createTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e7dccb';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // 柔和木纹
+      for (let i = 0; i < 95; i++) {
+        const y = (i / 95) * 512;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(182, 152, 118, 0.14)' : 'rgba(255, 250, 240, 0.18)';
+        ctx.lineWidth = 1.5 + (i % 3);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= 512; x += 32) {
+          ctx.lineTo(x, y + Math.sin(x * 0.025 + i) * 3.5);
+        }
+        ctx.stroke();
+      }
+      // 淡雅实验台定位网格线
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 512; g += 64) {
+        ctx.beginPath();
+        ctx.moveTo(g, 0);
+        ctx.lineTo(g, 512);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, g);
+        ctx.lineTo(512, g);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.5);
+      return tex;
+    }
+
+    function createSoilTexture(type) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      if (type === 'sandy') {
+        ctx.fillStyle = '#d7ad6b';
+        ctx.fillRect(0, 0, 256, 256);
+        const palette = ['#ecc888', '#b8833e', '#f3dcb0', '#9f6e33', '#c89b55'];
+        for (let i = 0; i < 2400; i++) {
+          const x = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * 256;
+          const y = (Math.sin(i * 78.233) * 19341.123 % 1 + 1) % 1 * 256;
+          const r = 1.6 + (i % 4) * 0.9;
+          ctx.fillStyle = palette[i % palette.length];
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (type === 'clay') {
+        ctx.fillStyle = '#73422e';
+        ctx.fillRect(0, 0, 256, 256);
+        const palette = ['#653826', '#824d38', '#593020', '#794633'];
+        for (let i = 0; i < 3200; i++) {
+          const x = (Math.sin(i * 19.17) * 31415.92 % 1 + 1) % 1 * 256;
+          const y = (Math.sin(i * 53.71) * 27182.81 % 1 + 1) % 1 * 256;
+          ctx.fillStyle = palette[i % palette.length];
+          ctx.fillRect(x, y, 1.4, 1.4);
+        }
+      } else {
+        ctx.fillStyle = '#976942';
+        ctx.fillRect(0, 0, 256, 256);
+        const palette = ['#b68456', '#764b2c', '#cba06e', '#653f24', '#8b5e3b'];
+        for (let i = 0; i < 2200; i++) {
+          const x = (Math.sin(i * 27.13) * 41234.56 % 1 + 1) % 1 * 256;
+          const y = (Math.sin(i * 61.37) * 18423.11 % 1 + 1) % 1 * 256;
+          const r = 0.8 + (i % 3) * 0.9;
+          ctx.fillStyle = palette[i % palette.length];
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createFilterPaperTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 128; i += 8) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0); ctx.lineTo(i, 128); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i); ctx.lineTo(128, i); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createCylinderScaleTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 512);
+
+      // 量筒正面刻度区域 (100mL 在顶部 58px 处, 0mL 在底部 468px 处)
+      const topY = 58;
+      const bottomY = 468;
+      const span = bottomY - topY;
+
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.font = 'bold 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+
+      for (let ml = 0; ml <= 100; ml += 5) {
+        const y = bottomY - (ml / 100) * span;
+        const isMajor = ml % 20 === 0;
+        const isMid = ml % 10 === 0;
+        const len = isMajor ? 46 : isMid ? 30 : 16;
+        ctx.lineWidth = isMajor ? 3 : 1.6;
+        ctx.beginPath();
+        ctx.moveTo(78, y);
+        ctx.lineTo(78 + len, y);
+        ctx.stroke();
+
+        if (isMajor && ml > 0) {
+          ctx.fillText(String(ml), 132, y);
+        }
+      }
+      ctx.font = 'bold 18px "PingFang SC", sans-serif';
+      ctx.fillText('mL', 132, topY - 26);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createLabelTexture(title, subtitle, accentColor) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 256, 96);
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(0, 0, 256, 14);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 252, 92);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 30px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 128, 52);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '20px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(subtitle, 128, 80);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 实验台面 (y = 0)
+    const tableGeo = new THREE.BoxGeometry(7.6, 0.24, 5.0);
+    const tableMat = new THREE.MeshStandardMaterial({
+      map: createTableTexture(),
+      roughness: 0.72,
+      metalness: 0.04
+    });
+    const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // 实验参数配置：砂质土(78mL), 黏质土(18mL), 壤土(48mL)
+    const SOIL_SPECS = [
+      {
+        key: 'sandy',
+        name: '① 砂质土',
+        subtitle: '颗粒粗大 · 疏松',
+        x: -1.35,
+        color: '#d9a05b',
+        dryTint: 0xffffff,
+        wetTint: 0xc29e74,
+        waterTint: 0x7dd3fc,
+        maxFiltrate: 78,
+        tau: 9.5,         // 快速渗水时间常数
+        topDrainSec: 16,  // 顶部积水在16s内基本渗净
+        dripRate: 1.0,
+        particleRadius: 0.046,
+        particleColor: 0xd9a25f,
+        particleCount: 38
+      },
+      {
+        key: 'clay',
+        name: '② 黏质土',
+        subtitle: '颗粒细密 · 紧实',
+        x: 0,
+        color: '#7c4732',
+        dryTint: 0xffffff,
+        wetTint: 0xc9b5ad,
+        waterTint: 0x60a5fa,
+        maxFiltrate: 18,
+        tau: 36,          // 极慢渗水
+        topDrainSec: 130, // 60s时仍有较多积水
+        dripRate: 0.22,
+        particleRadius: 0.017,
+        particleColor: 0x7a4632,
+        particleCount: 185
+      },
+      {
+        key: 'loam',
+        name: '③ 壤土',
+        subtitle: '粗细均匀 · 适中',
+        x: 1.35,
+        color: '#9c6b43',
+        dryTint: 0xffffff,
+        wetTint: 0xc4aa92,
+        waterTint: 0x70b8f0,
+        maxFiltrate: 48,
+        tau: 20,          // 适中渗水
+        topDrainSec: 40,
+        dripRate: 0.56,
+        particleRadius: 0.029,
+        particleColor: 0x996740,
+        particleCount: 78
+      }
+    ];
+
+    // 三联金属铁架台
+    const standGroup = new THREE.Group();
+    const metalDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.72 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.85 });
+
+    // 厚实铸铁底座 (y = 0 ~ 0.06)
+    const basePlate = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.06, 1.05), metalDarkMat);
+    basePlate.position.set(0, 0.03, -0.22);
+    basePlate.castShadow = true;
+    basePlate.receiveShadow = true;
+    standGroup.add(basePlate);
+
+    // 两侧与后方双立柱 (x = -1.78, +1.78, z = -0.58)
+    [-1.78, 1.78].forEach((px) => {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.92, 16), chromeMat);
+      rod.position.set(px, 0.06 + 0.96, -0.58);
+      rod.castShadow = true;
+      standGroup.add(rod);
+
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.06, 16), metalDarkMat);
+      collar.position.set(px, 0.08, -0.58);
+      standGroup.add(collar);
+    });
+
+    // 后方横梁 (y = 1.50, z = -0.58)
+    const crossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 3.66, 16), chromeMat);
+    crossBar.rotation.z = Math.PI / 2;
+    crossBar.position.set(0, 1.50, -0.58);
+    crossBar.castShadow = true;
+    standGroup.add(crossBar);
+
+    // 3 个铁圈夹具 (托住漏斗 y = 1.50, z = 0)
+    SOIL_SPECS.forEach((spec) => {
+      const clampBox = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.09), metalDarkMat);
+      clampBox.position.set(spec.x, 1.50, -0.58);
+      standGroup.add(clampBox);
+
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.30, 12), chromeMat);
+      arm.rotation.x = Math.PI / 2;
+      arm.position.set(spec.x, 1.50, -0.43);
+      arm.castShadow = true;
+      standGroup.add(arm);
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.02, 14, 36), metalDarkMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(spec.x, 1.50, 0);
+      ring.castShadow = true;
+      standGroup.add(ring);
+    });
+    scene.add(standGroup);
+
+    // 小烧杯待置前托台 (台面前方右侧略偏或正前方低台，稳妥托住3个小烧杯)
+    const trayMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45, metalness: 0.08 });
+    const beakerTray = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.04, 0.56), trayMat);
+    beakerTray.position.set(0, 0.02, 1.05);
+    beakerTray.receiveShadow = true;
+    beakerTray.castShadow = true;
+    scene.add(beakerTray);
+
+    // 玻璃与液体材质
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe6f4ff,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.08,
+      metalness: 0.05,
+      transmission: 0.6,
+      ior: 1.48,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const glassSolidMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.46,
+      roughness: 0.1,
+      metalness: 0.05,
+      side: THREE.DoubleSide
+    });
+    const scaleTex = createCylinderScaleTexture();
+    const filterTex = createFilterPaperTexture();
+
+    const units = [];
+    const dropParticles = [];
+    const pourStreams = [];
+
+    SOIL_SPECS.forEach((spec, idx) => {
+      const unitGroup = new THREE.Group();
+      unitGroup.position.set(spec.x, 0, 0);
+      scene.add(unitGroup);
+
+      // 1. 透明漏斗 (锥体 y=1.12~1.84, 颈管 y=0.76~1.12)
+      const funnelCone = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.46, 0.06, 0.72, 32, 1, true),
+        glassMat
+      );
+      funnelCone.position.set(0, 1.48, 0);
+      funnelCone.castShadow = true;
+      unitGroup.add(funnelCone);
+
+      const funnelRim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.46, 0.015, 12, 36),
+        glassSolidMat
+      );
+      funnelRim.rotation.x = Math.PI / 2;
+      funnelRim.position.set(0, 1.84, 0);
+      unitGroup.add(funnelRim);
+
+      const funnelStem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.052, 0.044, 0.36, 20, 1, true),
+        glassMat
+      );
+      funnelStem.position.set(0, 0.94, 0);
+      unitGroup.add(funnelStem);
+
+      // 滤网/滤纸垫层
+      const filterMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.065, 0.07, 24),
+        new THREE.MeshStandardMaterial({ map: filterTex, roughness: 0.9 })
+      );
+      filterMesh.position.set(0, 1.18, 0);
+      unitGroup.add(filterMesh);
+
+      // 2. 等量土壤柱体 (y = 1.21 ~ 1.57)
+      const soilTex = createSoilTexture(spec.key);
+      const soilMat = new THREE.MeshStandardMaterial({
+        map: soilTex,
+        color: spec.dryTint,
+        roughness: spec.key === 'clay' ? 0.85 : 0.96,
+        metalness: 0.02
+      });
+      const soilBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.325, 0.125, 0.36, 28),
+        soilMat
+      );
+      soilBody.position.set(0, 1.39, 0);
+      soilBody.castShadow = true;
+      soilBody.receiveShadow = true;
+      unitGroup.add(soilBody);
+
+      // 土壤表面轻微颗粒起伏（砂质土明显粗砂点缀）
+      if (spec.key === 'sandy') {
+        const grainMat = new THREE.MeshStandardMaterial({ color: 0xc9934c, roughness: 0.95 });
+        for (let g = 0; g < 22; g++) {
+          const ang = (g * 2.399) % (Math.PI * 2);
+          const rad = 0.05 + ((g * 0.13) % 0.23);
+          const grain = new THREE.Mesh(new THREE.DodecahedronGeometry(0.016, 0), grainMat);
+          grain.position.set(Math.cos(ang) * rad, 1.572, Math.sin(ang) * rad);
+          unitGroup.add(grain);
+        }
+      }
+
+      // 3. 漏斗内土壤上方积水层 (y = 1.57 upward)
+      const topWaterMat = new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.62,
+        roughness: 0.08,
+        transmission: 0.4,
+        side: THREE.DoubleSide
+      });
+      const topWater = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.41, 0.325, 0.17, 28),
+        topWaterMat
+      );
+      topWater.position.set(0, 1.57 + 0.085, 0);
+      topWater.visible = false;
+      unitGroup.add(topWater);
+
+      // 4. 正下方量筒 (底座 y=0~0.04, 筒身 y=0.04~0.92)
+      const cylBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25, 0.27, 0.04, 6),
+        glassSolidMat
+      );
+      cylBase.position.set(0, 0.02, 0);
+      cylBase.castShadow = true;
+      cylBase.receiveShadow = true;
+      unitGroup.add(cylBase);
+
+      const cylWall = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.185, 0.185, 0.88, 28, 1, true),
+        glassMat
+      );
+      cylWall.position.set(0, 0.48, 0);
+      cylWall.castShadow = true;
+      unitGroup.add(cylWall);
+
+      const cylRim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.185, 0.01, 10, 32),
+        glassSolidMat
+      );
+      cylRim.rotation.x = Math.PI / 2;
+      cylRim.position.set(0, 0.92, 0);
+      unitGroup.add(cylRim);
+
+      // 刻度贴图套筒 (略大于筒壁避免 z-fighting)
+      const scaleMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.188, 0.188, 0.88, 28, 1, true, -Math.PI * 0.45, Math.PI * 0.9),
+        new THREE.MeshBasicMaterial({
+          map: scaleTex,
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        })
+      );
+      scaleMesh.position.set(0, 0.48, 0);
+      unitGroup.add(scaleMesh);
+
+      // 量筒内滤出液柱 (0~100mL 对应高度 0 ~ 0.72)
+      const filtrateMat = new THREE.MeshPhysicalMaterial({
+        color: spec.waterTint,
+        transparent: true,
+        opacity: 0.74,
+        roughness: 0.1,
+        metalness: 0.02
+      });
+      const filtrateMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.172, 0.172, 1, 24),
+        filtrateMat
+      );
+      filtrateMesh.position.set(0, 0.045, 0);
+      filtrateMesh.scale.set(1, 0.001, 1);
+      filtrateMesh.visible = false;
+      unitGroup.add(filtrateMesh);
+
+      // 5. 前方斜置铭牌
+      const labelMat = new THREE.MeshStandardMaterial({
+        map: createLabelTexture(spec.name, spec.subtitle, spec.color),
+        roughness: 0.55
+      });
+      const labelStand = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.25, 0.03), labelMat);
+      labelStand.position.set(0, 0.125, 0.50);
+      labelStand.rotation.x = -0.35;
+      labelStand.castShadow = true;
+      unitGroup.add(labelStand);
+
+      // 6. 100mL 待倒水小烧杯 (放置在前方托台 z = 1.05, y = 0.04 起)
+      const beakerGroup = new THREE.Group();
+      const beakerRestPos = new THREE.Vector3(0, 0.04, 1.05);
+      beakerGroup.position.copy(beakerRestPos);
+
+      const beakerGlass = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.15, 0.34, 24, 1, true),
+        glassMat
+      );
+      beakerGlass.position.y = 0.17;
+      beakerGlass.castShadow = true;
+      beakerGroup.add(beakerGlass);
+
+      const beakerBottom = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.15, 0.015, 24),
+        glassSolidMat
+      );
+      beakerBottom.position.y = 0.008;
+      beakerGroup.add(beakerBottom);
+
+      const beakerWater = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.142, 0.138, 0.26, 22),
+        new THREE.MeshPhysicalMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.72,
+          roughness: 0.08
+        })
+      );
+      beakerWater.position.y = 0.145;
+      beakerGroup.add(beakerWater);
+      unitGroup.add(beakerGroup);
+
+      // 倾倒水流柱 (仅倒水动画时显示)
+      const streamMat = new THREE.MeshPhysicalMaterial({
+        color: 0x60c5fa,
+        transparent: true,
+        opacity: 0.78,
+        roughness: 0.05
+      });
+      const streamMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.032, 0.45, 12),
+        streamMat
+      );
+      streamMesh.position.set(0, 1.88, 0.08);
+      streamMesh.rotation.x = -0.22;
+      streamMesh.visible = false;
+      unitGroup.add(streamMesh);
+      pourStreams.push(streamMesh);
+
+      units.push({
+        spec,
+        unitGroup,
+        soilMat,
+        topWater,
+        filtrateMesh,
+        beakerGroup,
+        beakerWater,
+        beakerRestPos,
+        streamMesh,
+        dripTimer: idx * 0.25
+      });
+    });
+
+    // 滴落水滴粒子池
+    const dropGeo = new THREE.SphereGeometry(0.022, 10, 10);
+    const dropMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.85,
+      roughness: 0.05
+    });
+    for (let i = 0; i < 36; i++) {
+      const m = new THREE.Mesh(dropGeo, dropMat);
+      m.visible = false;
+      scene.add(m);
+      dropParticles.push({ mesh: m, active: false, vy: 0, targetY: 0.1 });
+    }
+
+    function spawnDrop(x, startY, targetY) {
+      const p = dropParticles.find((d) => !d.active);
+      if (!p) return;
+      p.active = true;
+      p.vy = -0.35;
+      p.targetY = targetY;
+      p.mesh.position.set(x + (Math.random() - 0.5) * 0.02, startY, (Math.random() - 0.5) * 0.02);
+      p.mesh.scale.set(0.85, 1.35, 0.85);
+      p.mesh.visible = true;
+    }
+
+    // 土壤颗粒微观透视比较模型 (可切换显示在后上方或前方两侧清晰展示)
+    const microGroup = new THREE.Group();
+    microGroup.position.set(0, 2.38, -0.15);
+    microGroup.visible = false;
+    scene.add(microGroup);
+
+    const microBoxMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf0f9ff,
+      transparent: true,
+      opacity: 0.26,
+      roughness: 0.15,
+      side: THREE.DoubleSide
+    });
+    const microFrameMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4, metalness: 0.2 });
+
+    SOIL_SPECS.forEach((spec) => {
+      const boxGroup = new THREE.Group();
+      boxGroup.position.set(spec.x, 0, 0);
+
+      // 透明放大视窗盒
+      const boxW = 0.72, boxH = 0.52, boxD = 0.42;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(boxW, boxH, boxD), microBoxMat);
+      boxGroup.add(box);
+
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(boxW, boxH, boxD)),
+        new THREE.LineBasicMaterial({ color: 0x0284c7 })
+      );
+      boxGroup.add(edges);
+
+      // 顶部标签牌
+      const titlePlate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.16, 0.02),
+        new THREE.MeshStandardMaterial({
+          map: createLabelTexture(spec.name + '颗粒', spec.key === 'sandy' ? '大颗粒 · 大孔隙' : spec.key === 'clay' ? '微粒 · 极小孔隙' : '粗细混搭 · 适中', spec.color),
+          roughness: 0.5
+        })
+      );
+      titlePlate.position.set(0, boxH / 2 + 0.10, 0);
+      boxGroup.add(titlePlate);
+
+      // 内部 3D 颗粒填充 (直观对比颗粒大小与孔隙间隙)
+      const pMat = new THREE.MeshStandardMaterial({ color: spec.particleColor, roughness: 0.88 });
+      const cols = spec.key === 'sandy' ? 4 : spec.key === 'clay' ? 8 : 5;
+      const rows = spec.key === 'sandy' ? 3 : spec.key === 'clay' ? 6 : 4;
+      const deps = spec.key === 'sandy' ? 3 : spec.key === 'clay' ? 4 : 3;
+      let idx = 0;
+      for (let ix = 0; ix < cols; ix++) {
+        for (let iy = 0; iy < rows; iy++) {
+          for (let iz = 0; iz < deps; iz++) {
+            idx++;
+            const jitterX = Math.sin(idx * 17.3) * spec.particleRadius * 0.35;
+            const jitterY = Math.cos(idx * 23.1) * spec.particleRadius * 0.25;
+            const jitterZ = Math.sin(idx * 11.7) * spec.particleRadius * 0.35;
+            const r = spec.key === 'loam'
+              ? spec.particleRadius * (idx % 3 === 0 ? 1.32 : 0.72)
+              : spec.particleRadius;
+            const sphere = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), pMat);
+            const px = -boxW * 0.36 + (ix / Math.max(1, cols - 1)) * (boxW * 0.72) + jitterX;
+            const py = -boxH * 0.34 + (iy / Math.max(1, rows - 1)) * (boxH * 0.68) + jitterY;
+            const pz = -boxD * 0.28 + (iz / Math.max(1, deps - 1)) * (boxD * 0.56) + jitterZ;
+            sphere.position.set(px, py, pz);
+            boxGroup.add(sphere);
+          }
+        }
+      }
+
+      // 蓝色孔隙水通道示意细线 (砂质土粗大，黏质土极细少)
+      if (spec.key !== 'clay') {
+        const poreMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6 });
+        const count = spec.key === 'sandy' ? 4 : 2;
+        for (let c = 0; c < count; c++) {
+          const line = new THREE.Mesh(
+            new THREE.CylinderGeometry(spec.key === 'sandy' ? 0.012 : 0.007, spec.key === 'sandy' ? 0.012 : 0.007, boxH * 0.85, 8),
+            poreMat
+          );
+          line.position.set(-0.2 + c * 0.14, 0, 0.06);
+          boxGroup.add(line);
+        }
+      }
+
+      // 底座连接支架连到下方漏斗边缘，避免悬空感
+      const stemPost = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.58, 10), microFrameMat);
+      stemPost.position.set(0, -boxH / 2 - 0.29, -0.43);
+      boxGroup.add(stemPost);
+
+      microGroup.add(boxGroup);
+    });
+
+    // 实验状态管理
+    let hasPoured = false;
+    let isPouring = false;
+    let pourAnimProgress = 0;
+    let simTime = 0; // 0 ~ 60s
+    let autoPlay = true;
+    let showMicro = false;
+
+    const btnPour = document.getElementById('btn-pour');
+    const timeSlider = document.getElementById('time-slider');
+    const timeLabel = document.getElementById('time-label');
+    const btnAuto = document.getElementById('btn-auto');
+    const btnMicro = document.getElementById('btn-micro');
+    const btnResetSoil = document.getElementById('btn-reset-soil');
+    const btnResetView = document.getElementById('btn-reset-view');
+    const btnRecord = document.getElementById('btn-record');
+
+    const statusPill = document.getElementById('status-pill');
+    const obsTime = document.getElementById('obs-time');
+    const obsSandy = document.getElementById('obs-sandy');
+    const obsClay = document.getElementById('obs-clay');
+    const obsLoam = document.getElementById('obs-loam');
+    const obsSurface = document.getElementById('obs-surface');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function computeFiltrate(spec, t) {
+      if (!hasPoured || t <= 0) return 0;
+      // 指数渐近模型，t=60 时分别逼近 78 / 18 / 48 mL
+      const norm = (1 - Math.exp(-t / spec.tau)) / (1 - Math.exp(-60 / spec.tau));
+      return spec.maxFiltrate * norm;
+    }
+
+    function computeTopWaterRatio(spec, t) {
+      if (!hasPoured) return 0;
+      const remain = Math.max(0, 1 - t / spec.topDrainSec);
+      return remain;
+    }
+
+    function updateVisualState() {
+      const t = simTime;
+      const sandyVal = computeFiltrate(SOIL_SPECS[0], t);
+      const clayVal = computeFiltrate(SOIL_SPECS[1], t);
+      const loamVal = computeFiltrate(SOIL_SPECS[2], t);
+
+      units.forEach((u) => {
+        const spec = u.spec;
+        const val = computeFiltrate(spec, t);
+        const topRatio = computeTopWaterRatio(spec, t);
+
+        // 土壤湿润变深
+        if (hasPoured) {
+          u.soilMat.color.setHex(spec.wetTint);
+        } else {
+          u.soilMat.color.setHex(spec.dryTint);
+        }
+
+        // 漏斗顶部积水显示
+        if (hasPoured && topRatio > 0.02 && (!isPouring || pourAnimProgress > 0.35)) {
+          u.topWater.visible = true;
+          const hScale = Math.max(0.05, topRatio);
+          u.topWater.scale.set(1 - (1 - hScale) * 0.14, hScale, 1 - (1 - hScale) * 0.14);
+          u.topWater.position.y = 1.57 + 0.085 * hScale;
+        } else {
+          u.topWater.visible = false;
+        }
+
+        // 量筒内滤出液柱高度 (100mL -> 0.72m)
+        if (val > 0.2) {
+          u.filtrateMesh.visible = true;
+          const h = (val / 100) * 0.72;
+          u.filtrateMesh.scale.set(1, h, 1);
+          u.filtrateMesh.position.y = 0.045 + h / 2;
+        } else {
+          u.filtrateMesh.visible = false;
+        }
+      });
+
+      // 更新 HUD 读数（不提前剧透结论）
+      obsTime.textContent = `${t.toFixed(1)} s / 60 s`;
+      timeLabel.textContent = `${t.toFixed(1)}s`;
+      timeSlider.value = String(t);
+
+      obsSandy.textContent = `${sandyVal.toFixed(1)} mL`;
+      obsClay.textContent = `${clayVal.toFixed(1)} mL`;
+      obsLoam.textContent = `${loamVal.toFixed(1)} mL`;
+
+      if (!hasPoured && !isPouring) {
+        statusPill.textContent = '待倒入等量水';
+        statusPill.className = 'status-pill';
+        obsSurface.textContent = '未加水 (干燥)';
+      } else if (isPouring) {
+        statusPill.textContent = '正在倒入 100mL 水';
+        statusPill.className = 'status-pill active';
+        obsSurface.textContent = '三只漏斗同步注水中';
+      } else if (t >= 60) {
+        statusPill.textContent = '60 秒观测完成';
+        statusPill.className = 'status-pill done';
+        obsSurface.textContent = '砂/壤漏斗已排空 · 黏质土仍积水';
+      } else {
+        statusPill.textContent = autoPlay ? '渗水计时中' : '已暂停计时';
+        statusPill.className = 'status-pill active';
+        const sTop = computeTopWaterRatio(SOIL_SPECS[0], t);
+        const lTop = computeTopWaterRatio(SOIL_SPECS[2], t);
+        if (sTop <= 0.05 && lTop > 0.1) {
+          obsSurface.textContent = '砂质土已渗净 · 黏/壤尚有积水';
+        } else if (sTop <= 0.05 && lTop <= 0.1) {
+          obsSurface.textContent = '砂/壤已渗净 · 黏质土仍留积水';
+        } else {
+          obsSurface.textContent = '三者表面均有水层下渗';
+        }
+      }
+    }
+
+    function startPour() {
+      if (isPouring || hasPoured) return;
+      isPouring = true;
+      pourAnimProgress = 0;
+      btnPour.disabled = true;
+      simTime = 0;
+    }
+
+    function resetSoil() {
+      hasPoured = false;
+      isPouring = false;
+      pourAnimProgress = 0;
+      simTime = 0;
+      btnPour.disabled = false;
+      units.forEach((u) => {
+        u.beakerGroup.position.copy(u.beakerRestPos);
+        u.beakerGroup.rotation.set(0, 0, 0);
+        u.beakerWater.visible = true;
+        u.beakerWater.scale.set(1, 1, 1);
+        u.beakerWater.position.y = 0.145;
+        u.streamMesh.visible = false;
+      });
+      dropParticles.forEach((d) => {
+        d.active = false;
+        d.mesh.visible = false;
+      });
+      updateVisualState();
+    }
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const sandyVal = computeFiltrate(SOIL_SPECS[0], simTime).toFixed(1);
+      const clayVal = computeFiltrate(SOIL_SPECS[1], simTime).toFixed(1);
+      const loamVal = computeFiltrate(SOIL_SPECS[2], simTime).toFixed(1);
+      const condition = hasPoured
+        ? `向等量三类土壤各倒入100mL水，渗水时间 ${simTime.toFixed(1)}s`
+        : '尚未倒水（干燥土样对照）';
+      const observation = hasPoured
+        ? `砂质土滤出 ${sandyVal}mL，壤土滤出 ${loamVal}mL，黏质土滤出 ${clayVal}mL；${obsSurface.textContent}`
+        : '三类土壤颗粒粗细不同：砂质土粗疏、黏质土致密细腻、壤土适中';
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前渗水实验现象');
+    }
+
+    btnPour.addEventListener('click', startPour);
+    timeSlider.addEventListener('input', (e) => {
+      if (!hasPoured && !isPouring) {
+        hasPoured = true;
+        btnPour.disabled = true;
+        units.forEach((u) => {
+          u.beakerWater.visible = false;
+        });
+      }
+      simTime = parseFloat(e.target.value);
+      updateVisualState();
+    });
+
+    btnAuto.addEventListener('click', () => {
+      autoPlay = !autoPlay;
+      btnAuto.textContent = autoPlay ? '▶ 自动计时: 开' : '⏸ 自动计时: 关';
+      btnAuto.classList.toggle('active-toggle', autoPlay);
+      updateVisualState();
+    });
+
+    btnMicro.addEventListener('click', () => {
+      showMicro = !showMicro;
+      microGroup.visible = showMicro;
+      btnMicro.classList.toggle('active-toggle', showMicro);
+    });
+
+    btnResetSoil.addEventListener('click', resetSoil);
+    btnResetView.addEventListener('click', resetView);
+    btnRecord.addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 主动画循环
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // 倒水动作演出
+      if (isPouring) {
+        pourAnimProgress += dt * 0.55; // 约 1.8 秒完成倒水
+        const p = Math.min(pourAnimProgress, 1);
+
+        units.forEach((u) => {
+          if (p < 0.3) {
+            // 抬升至漏斗上方
+            const k = p / 0.3;
+            u.beakerGroup.position.lerpVectors(u.beakerRestPos, new THREE.Vector3(0, 2.08, 0.28), k);
+            u.beakerGroup.rotation.x = 0;
+            u.streamMesh.visible = false;
+          } else if (p < 0.78) {
+            // 倾斜倾倒水流
+            const k = (p - 0.3) / 0.48;
+            u.beakerGroup.position.set(0, 2.08, 0.28);
+            u.beakerGroup.rotation.x = -0.92 * Math.sin(Math.min(1, k * 1.4) * Math.PI * 0.5);
+            u.streamMesh.visible = true;
+            const waterLeft = Math.max(0.02, 1 - k);
+            u.beakerWater.scale.set(1, waterLeft, 1);
+            u.beakerWater.position.y = 0.015 + 0.13 * waterLeft;
+            if (k > 0.35) hasPoured = true;
+          } else {
+            // 落回托台
+            const k = (p - 0.78) / 0.22;
+            u.beakerWater.visible = false;
+            u.streamMesh.visible = false;
+            u.beakerGroup.position.lerpVectors(new THREE.Vector3(0, 2.08, 0.28), u.beakerRestPos, k);
+            u.beakerGroup.rotation.x = -0.92 * (1 - k);
+          }
+        });
+
+        if (p >= 1) {
+          isPouring = false;
+          hasPoured = true;
+          units.forEach((u) => {
+            u.beakerGroup.position.copy(u.beakerRestPos);
+            u.beakerGroup.rotation.set(0, 0, 0);
+          });
+        }
+        updateVisualState();
+      }
+
+      // 自动渗水计时与滴水粒子
+      if (hasPoured && !isPouring && autoPlay && simTime < 60) {
+        simTime = Math.min(60, simTime + dt * 2.4); // 约25秒真实时间走完60s实验刻度
+        updateVisualState();
+      }
+
+      // 滴落水滴生成
+      if (hasPoured && simTime < 59.5) {
+        units.forEach((u) => {
+          const spec = u.spec;
+          const remainingRatio = Math.max(0.05, 1 - simTime / (spec.tau * 3.1));
+          const interval = (0.14 / spec.dripRate) / remainingRatio;
+          u.dripTimer += dt;
+          if (u.dripTimer >= interval && (autoPlay || isPouring || simTime < 58)) {
+            u.dripTimer = 0;
+            const curWaterY = 0.045 + (computeFiltrate(spec, simTime) / 100) * 0.72;
+            spawnDrop(spec.x, 0.76, curWaterY);
+          }
+        });
+      }
+
+      // 更新水滴粒子下落
+      dropParticles.forEach((p) => {
+        if (!p.active) return;
+        p.vy -= 4.8 * dt;
+        p.mesh.position.y += p.vy * dt;
+        if (p.mesh.position.y <= p.targetY) {
+          p.active = false;
+          p.mesh.visible = false;
+        }
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    updateVisualState();
+    animate();
+  </script>
+</body>
+</html>
