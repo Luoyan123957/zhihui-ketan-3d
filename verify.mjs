@@ -253,8 +253,10 @@ async function testThreeScenesContract() {
 }
 
 function testFaultInquiry() {
-  assert.equal(Object.values(FAULT_CASES).flat().length, 7);
-  assert.deepEqual(Object.values(FAULTS).map((group) => Object.keys(group).length), [3, 3, 3, 2]);
+  assert.equal(Object.values(FAULT_CASES).flat().length, 9);
+  assert.deepEqual(Object.values(FAULTS).map((group) => Object.keys(group).length), [5, 4, 3, 2]);
+  assert.deepEqual(Object.entries(FAULTS.pendulum).filter(([, entry]) => !entry.omitFromTrialMenu).map(([id]) => id),
+    ['mixed_variables', 'push_release', 'half_as_one']);
   for (const [engine, cases] of [...Object.entries(FAULT_CASES), ['optics', REFLECTION_CASES]]) {
     for (const mystery of cases) {
       const fault = FAULTS[engine][mystery.fault];
@@ -275,6 +277,9 @@ function testFaultInquiry() {
   }
   assert.deepEqual(findFaultCommand('circuit', '演示一下电池装反会怎样'), { faultType: 'reverse_battery' });
   assert.deepEqual(findFaultCommand('pendulum', '模拟摆锤推一把释放的误差'), { faultType: 'push_release' });
+  assert.deepEqual(findFaultCommand('pendulum', '演示同时改摆长和摆重'), { faultType: 'mixed_variables' });
+  assert.deepEqual(findFaultCommand('circuit', '模拟开关接触不良'), { faultType: 'loose_switch' });
+  assert.deepEqual(findFaultCommand('circuit', '看看灯丝怎么烧断了'), { faultType: 'broken_filament' });
   assert.deepEqual(findFaultCommand('mechanics', '模拟测力计没归零'), { faultType: 'unzeroed_gauge' });
   assert.deepEqual(findFaultCommand('mechanics', '恢复标准'), { resetFault: true });
 
@@ -284,7 +289,7 @@ function testFaultInquiry() {
 
   function measurePendulum(faultType) {
     const setup = pendulumFaultParameters(30, faultType);
-    const periodSec = 2 * Math.PI * Math.sqrt(setup.effectiveLengthCm / 100 / 9.8) * setup.periodScale;
+    const periodSec = 2 * Math.PI * Math.sqrt(setup.effectiveLengthCm / 100 / 9.8);
     const state = { ...setup, periodSec, swingCount: 0, timerElapsed: 0 };
     let next = periodSec / 2;
     for (let frame = 1; frame <= 900; frame++) {
@@ -296,9 +301,9 @@ function testFaultInquiry() {
   const normal = measurePendulum('none');
   assert.equal(normal.swingCount, 13.5);
   assert.equal(measurePendulum('half_as_one').swingCount, normal.swingCount * 2);
-  const pushed = measurePendulum('push_release');
-  assert.equal(pushed.amplitude, 0.62);
-  assert.ok(Math.abs(pushed.periodSec / normal.periodSec - 1.12) < 1e-9 && pushed.swingCount < normal.swingCount);
+  const mixed = measurePendulum('mixed_variables');
+  assert.equal(mixed.effectiveLengthCm, 18);
+  assert.ok(mixed.swingCount > normal.swingCount);
   const knot = measurePendulum('shortened_knot');
   assert.equal(knot.effectiveLengthCm, 22);
   assert.equal(knot.swingCount, 15.5);
@@ -323,7 +328,7 @@ function testFaultInquiry() {
     inquiryCases: [{ fault, phenomenon: FAULT_CASES.circuit[0].phenomenon, cause: FAULT_CASES.circuit[0].suspects[1], fixed: true }]
   });
   assert.ok(report.includes('## 双向错因探究与破案复盘') && report.includes(fault.correction) && report.includes('已重演'));
-  console.log('✔ 四个引擎故障计算、七案盲猜与修正指令、实时 AI 防泄题及 Markdown 复盘校验通过');
+  console.log('✔ 四个引擎故障计算、九案盲猜与修正指令、实时 AI 防泄题及 Markdown 复盘校验通过');
 }
 
 function testSandboxAndMarkdown() {
@@ -524,8 +529,8 @@ function testPrintableLesson() {
       const coreConcept = getCoreConceptById(lesson.coreConceptId);
       const direction = getFallbackDirections(lesson, coreConcept).find((item) => item.recommended);
       const notes = buildLessonNotes(lesson, direction);
-      const count = (engine === 'mechanics' && direction.initialPreset.mode === 'inclined_plane')
-        || engine === 'circuit' || engine === 'pendulum' ? 3
+      const count = engine === 'circuit' ? 5 : engine === 'pendulum' ? 4
+        : engine === 'mechanics' && direction.initialPreset.mode === 'inclined_plane' ? 3
         : engine === 'optics' && direction.initialPreset.mode !== 'shadow' ? 1 : 2;
       assert.equal(notes.length, count, lesson.title);
       assert.ok(notes.every((note) => note.question.endsWith('？') && note.correction), lesson.title);

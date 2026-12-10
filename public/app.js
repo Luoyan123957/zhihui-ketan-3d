@@ -1057,7 +1057,11 @@ async function mountSculptedScene(engine, dir, ctx, run, opts, initialView) {
         syncFaultCameraButton();
       }
     },
-    onTimerComplete: (state) => addAgentTrace('计时完成', '15 秒实测 ' + state.swingCount + ' 次' + (isMysteryInspection() ? '' : '，已记表'), 'ok'),
+    onTimerComplete: (state) => {
+      const result = state.comparisonCounts ? `左摆 ${state.comparisonCounts[0]} 次 · 右摆 ${state.comparisonCounts[1]} 次`
+        : state.faultType === 'push_release' ? `撞架 ${state.collisionCount} 次，本轮测量无效` : `实测 ${state.swingCount} 次`;
+      addAgentTrace('计时完成', `15 秒 · ${result}${isMysteryInspection() ? '' : '，已记表'}`, 'ok');
+    },
     onStateChange: (state) => {
       syncTrialNotice(state);
       if (state.faultType !== displayedFault) {
@@ -1204,7 +1208,7 @@ function renderInquiry() {
   inquiryUi.panel.classList.remove('hidden');
   if (inquiry.mode === 'trial') {
     inquiryUi.panel.innerHTML = `<h3>选一个错误操作</h3>
-      <div class="inquiry-actions">${Object.entries(currentFaults()).map(([id, fault]) =>
+      <div class="inquiry-actions">${Object.entries(currentFaults()).filter(([, fault]) => !fault.omitFromTrialMenu).map(([id, fault]) =>
         `<button type="button" class="seg-btn" data-inquiry-fault="${id}" aria-pressed="false">${escapeHtml(fault.label)}</button>`).join('')}</div>
       <div id="trialRecordControls" class="inquiry-actions hidden">
         <button type="button" class="btn small secondary" data-inquiry-action="record">记入试错对照</button>
@@ -1307,7 +1311,8 @@ function changeInquiryMode(mode, animateCamera = false) {
   if (mode === 'mystery') {
     openMystery(0, animateCamera);
   } else {
-    applyInquiryControl({ ...inquiry.standard, resetFault: true, stopTimer: true, revealVisuals: false });
+    const compareMode = appState.activeEngine === 'pendulum' && mode === 'trial' ? { compareMode: 'none' } : {};
+    applyInquiryControl({ ...inquiry.standard, ...compareMode, resetFault: true, stopTimer: true, revealVisuals: false });
     if (wasCloseup) appState.activeScene.resetCamera();
     if (mode === 'standard') inquiry.standard = null;
     renderInquiry();
@@ -1435,18 +1440,28 @@ function renderPendulumHud(s) {
   const pct = Math.min(100, Math.round((s.timerElapsed / s.timerDuration) * 100));
   const recordBtn = document.getElementById('pendRecordBtn');
   if (recordBtn) recordBtn.disabled = !s.canRecord;
+  const investigating = isMysteryInspection();
+  const time = s.timerElapsed.toFixed(1);
+  const pushed = s.faultType === 'push_release';
+  const wrongCount = s.faultType === 'half_as_one' && !investigating;
+  const comparison = s.comparisonCounts && appState.sceneModule.PENDULUM_COMPARISONS[s.compareMode];
+  const counts = comparison ? `左 ${s.comparisonCounts[0]} 次 · 右 ${s.comparisonCounts[1]} 次`
+    : pushed && !investigating ? `撞架 ${s.collisionCount} 次${s.stopped ? ' · 已停摆' : ''}`
+    : wrongCount ? `标准 ${s.swingCount / 2} · 错数 ${s.swingCount} 次` : `${s.swingCount} 次`;
   els.stageHud.innerHTML = `
-    <div class="hud-box prep-hud">
+    ${comparison ? `<div class="hud-box prep-hud"><strong>${comparison.label}</strong>
+      <div>${comparison.sides.join(' / ')}</div>
+      <div>${s.compareMode === 'mass' ? '摆绳等长，比较摆重' : '摆条等长，比较悬点到重心的距离'}</div></div>` : `<div class="hud-box prep-hud">
       <div><strong>单摆实时参数</strong><span class="hud-instruction">（T = 2π√(L/g)）</span></div>
-      <div class="hud-metric">模型周期 T = ${s.periodSec.toFixed(2)} s</div>
-      <div>摆长 <b>${s.lengthCm} cm</b> · ${escapeHtml(s.massLabel)} · ${escapeHtml(s.gravityLabel)}</div>
-      ${s.faultType === 'push_release' && !isMysteryInspection() ? '<div>⚠️ 摆幅过大产生明显误差</div>' : ''}
-    </div>
+      ${pushed ? '' : `<div class="hud-metric">模型周期 T = ${s.periodSec.toFixed(2)} s</div>`}
+      <div>摆长 <b>${s.faultType === 'mixed_variables' && !investigating ? s.effectiveLengthCm : s.lengthCm} cm</b> · ${escapeHtml(s.massLabel)} · ${escapeHtml(s.gravityLabel)}</div>
+      ${pushed && !investigating ? '<div>⚠️ 撞架后这轮计时作废</div>' : ''}
+    </div>`}
     <div class="hud-box">
-      <div><strong>15 秒标准计时器</strong>（${s.speed}x 速度）</div>
-      <div class="hud-instruction">点击 3D 摆锤开始或重计</div>
-      <div class="hud-metric prep-hud">${s.timerElapsed.toFixed(1)}s / 15.0s · 已摆 ${s.swingCount} 次</div>
-      <div class="hud-metric board-only">⏱️ ${s.timerElapsed.toFixed(1)}s · ${s.swingCount} 次</div>
+      <div><strong>15 秒计时器</strong>（${s.speed}x 速度）</div>
+      <div class="hud-instruction">${wrongCount ? '去程 0.5，回到出发端才满 1 次' : '点击 3D 摆锤开始或重计'}</div>
+      <div class="hud-metric prep-hud">${time}s / 15.0s · ${counts}</div>
+      <div class="hud-metric board-only">⏱️ ${time}s · ${counts}</div>
       <div style="height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:4px;">
         <div class="pendulum-progress-fill" style="transform:scaleX(${pct / 100});"></div>
       </div>
@@ -1455,13 +1470,19 @@ function renderPendulumHud(s) {
 
 function renderPendulumDeck() {
   const s = appState.activeScene.getState();
+  const comparing = s.compareMode !== 'none';
   els.controlDeck.innerHTML = `
-    <div class="deck-group">
+    ${!appState.inquiry || appState.inquiry.mode === 'standard' ? `<div class="deck-group">
+      <button type="button" class="seg-btn" id="pendCompareBtn" aria-pressed="${comparing}">${comparing ? '返回单摆' : '⚖️ 双摆同屏对比'}</button>
+      ${comparing ? Object.entries(appState.sceneModule.PENDULUM_COMPARISONS).map(([id, item]) =>
+        `<button type="button" class="seg-btn ${s.compareMode === id ? 'active' : ''}" data-pend-compare="${id}" aria-pressed="${s.compareMode === id}">${item.label}</button>`).join('') : ''}
+    </div>` : ''}
+    <div class="deck-group${comparing ? ' hidden' : ''}">
       <span class="deck-label">摆长:</span>
       <input id="pendLenSlider" aria-label="摆长" class="deck-slider" type="range" min="15" max="60" step="1" value="${s.lengthCm}" />
       <span id="pendLenVal" class="deck-val">${s.lengthCm} cm</span>
     </div>
-    <div class="deck-group">
+    <div class="deck-group${comparing ? ' hidden' : ''}">
       <span class="deck-label">摆重:</span>
       <button type="button" class="seg-btn ${s.mass === 'light' ? 'active' : ''}" data-pmass="light">轻</button>
       <button type="button" class="seg-btn ${s.mass === 'medium' ? 'active' : ''}" data-pmass="medium">中</button>
@@ -1474,12 +1495,23 @@ function renderPendulumDeck() {
     </div>
     <div class="deck-group">
       <button type="button" id="pendSpeedBtn" class="seg-btn ${s.speed === 2 ? 'active' : ''}">${s.speed}x 速度</button>
-      <button type="button" id="pendTimerBtn" class="btn small primary">▶ 开始 15 秒标准计时</button>
+      <button type="button" id="pendTimerBtn" class="btn small primary">${comparing ? '▶ 同步释放 · 计时 15 秒' : '▶ 开始 15 秒标准计时'}</button>
       <button type="button" id="pendRecordBtn" ${s.canRecord ? '' : 'disabled'} class="btn small secondary">📝 记入实验表</button>
     </div>`;
 
   const slider = document.getElementById('pendLenSlider');
   const valEl = document.getElementById('pendLenVal');
+  document.getElementById('pendCompareBtn')?.addEventListener('click', () => {
+    applyInquiryControl({ compareMode: comparing ? 'none' : 'mass' });
+    document.getElementById('pendCompareBtn').focus({ preventScroll: true });
+  });
+  els.controlDeck.querySelectorAll('[data-pend-compare]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (button.dataset.pendCompare === s.compareMode) return;
+      applyInquiryControl({ compareMode: button.dataset.pendCompare });
+      els.controlDeck.querySelector('[data-pend-compare].active').focus({ preventScroll: true });
+    });
+  });
   slider.addEventListener('input', () => {
     const val = Number(slider.value);
     valEl.textContent = `${val} cm`;
@@ -1523,7 +1555,7 @@ function renderCircuitHud(s) {
     <div class="${boxCls}">
       <div><strong>${investigating ? '观察电路' : '电路状态：' + escapeHtml(s.modeLabel)}</strong></div>
       <div class="hud-metric" style="color:${s.isShortAlarm ? '#fff' : (s.isLit ? '#d97706' : '#64748b')}">
-        ${s.isShortAlarm ? '🚨 正负极短路警报！' : (s.isLit ? `💡 灯泡已点亮 (${s.batteries * 1.5}V)` : '⚫ 灯泡未亮')}
+        ${s.isShortAlarm ? `🚨 短路警报 · ${s.temperatureC} °C（模拟）` : (s.isLit ? `💡 灯泡已点亮 (${s.batteries * 1.5}V)` : '⚫ 灯泡未亮')}
       </div>
       <div>${investigating ? `${s.batteries} 节电池 · 开关${s.switchClosed ? '闭合' : '断开'}，可旋转或放大观察` : escapeHtml(s.statusText)}</div>
       ${s.mode === 'test' ? '<div>测试样品：' + (appState.sceneModule.TEST_MATERIALS[s.material]?.name || '未放入') + ' · 开关' + (s.switchClosed ? '闭合' : '断开') + '</div>' : ''}
@@ -2488,6 +2520,7 @@ function renderRecordsTable() {
   const count = records.length;
   recordsTabCount.textContent = `(${count})`;
   boardComparisonBtn.textContent = `📊 实测对比 (${count})`;
+  boardComparisonBtn.dataset.count = count;
   boardComparisonEmpty.classList.toggle('hidden', count > 0);
   boardComparisonRows.closest('.board-comparison-scroll').classList.toggle('hidden', count === 0);
   boardClearRecordsBtn.disabled = count === 0;
@@ -3000,7 +3033,7 @@ function setWhiteboardMode(active, focus = true) {
     readouts.append(els.stageHud, cameraTools);
     els.whiteboardControls.append(inquiryUi.panel, stageControls);
     inquiryUi.notice.tabIndex = 0;
-    setDockExpanded(true);
+    setDockExpanded(!window.matchMedia('(max-width: 640px)').matches);
     if (appState.step !== 3) loading = goToStep(3);
     window.scrollTo(0, 0);
   } else {

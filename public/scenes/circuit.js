@@ -45,10 +45,14 @@ export function createScene(container, callbacks = {}) {
   const { apply: revealFault, update: updateFaultVisuals, resetCamera, focusFault, dispose: disposeFaultVisuals } = createFaultVisuals(rig, {
     reverse_battery: { point: [-1.75, 0.59, -0.15], view: [0.14, 1.63, 1.15], radius: 0.27, aim: 0.13, badgeY: 0.58,
       label: '⚡ + ⚔ + 正极相对，电压抵消！' },
-    fault: { point: [1.43, 0.21, 0.12], view: [0.88, 0.83, 1.43], radius: 0.26, aim: 0.42, badgeY: 0.78,
-      label: '❌ 未接通侧壁金属点，电流绕过灯丝！' },
-    short: { point: [-1.36, 0.47, -0.21], view: [-0.19, 1.91, 1.74], radius: 0.65, aim: 0.16, badgeY: 0.63,
-      label: '🚨 短路危险！电池急剧发烫！' }
+    fault: { point: [1.78, 0.17, -0.15], view: [1.26, 1.02, 1.82], radius: 0.19, aim: 0.03, badgeY: 0.69,
+      label: '❌ 两线同接锡点，电流绕过灯丝！' },
+    short: { point: [-1.36, 0.47, -0.21], view: [-0.19, 1.91, 2.08], radius: 0.65, aim: 0.31, badgeY: 0.96,
+      label: '🚨 短路危险！电池急剧发烫！' },
+    broken_filament: { point: [1.78, 0.70, -0.13], view: [0.51, 0.42, 1.36], radius: 0.13, aim: 0.03, badgeY: 0.43,
+      label: '灯丝断开，电流无法通过' },
+    loose_switch: { point: [0.57, 0.28, 0.92], view: [0.39, 0.77, 1.42], radius: 0.18, aim: 0.04, badgeY: 0.46,
+      label: '闸刀未贴稳，触点时合时离' }
   }, callbacks.onFaultViewChange, '✅ 已修正：形成完整闭合回路！');
 
   const state = {
@@ -57,8 +61,13 @@ export function createScene(container, callbacks = {}) {
     batteries: 1,   // 1 | 2
     switchClosed: true,
     showFlow: true,
-    material: "none"
+    material: 'none',
+    temperatureC: 25,
+    switchContact: false
   };
+  let shortStarted = 0;
+  let looseStarted = 0;
+  let showCutaway = false;
 
   createLabTable(scene, { width: 6.2, depth: 4.2, material: new THREE.MeshStandardMaterial({
     map: createWoodTexture('#435771', '#22324a'),
@@ -96,6 +105,7 @@ export function createScene(container, callbacks = {}) {
       new THREE.CylinderGeometry(0.22, 0.22, 1.08, 24),
       new THREE.MeshStandardMaterial({ map: batteryTex, roughness: 0.38, metalness: 0.25 })
     );
+    body.name = 'battery-jacket';
     body.rotation.z = Math.PI / 2;
     body.castShadow = true;
     g.add(body);
@@ -143,6 +153,47 @@ export function createScene(container, callbacks = {}) {
     ring.visible = false;
     return ring;
   });
+  const heatHaze = new THREE.Group();
+  heatHaze.name = 'short-heat-haze';
+  heatHaze.visible = false;
+  scene.add(heatHaze);
+  const hazeTexture = createGlowTexture();
+  for (let i = 0; i < 9; i++) {
+    heatHaze.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: hazeTexture, color: 0xff9864,
+      opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending })));
+  }
+  const thermometerFace = document.createElement('canvas');
+  thermometerFace.width = 512;
+  thermometerFace.height = 128;
+  const thermometerInk = thermometerFace.getContext('2d');
+  const thermometerTexture = new THREE.CanvasTexture(thermometerFace);
+  thermometerTexture.colorSpace = THREE.SRGBColorSpace;
+  const thermometer = new THREE.Sprite(new THREE.SpriteMaterial({ map: thermometerTexture, depthTest: false, depthWrite: false, toneMapped: false }));
+  thermometer.name = 'short-temperature-reading';
+  thermometer.position.set(-2.22, 1.24, 0.23);
+  thermometer.scale.set(1.44, 0.36, 1);
+  thermometer.renderOrder = 998;
+  thermometer.visible = false;
+  scene.add(thermometer);
+
+  function paintThermometer() {
+    thermometerInk.clearRect(0, 0, 512, 128);
+    thermometerInk.fillStyle = '#731b28';
+    thermometerInk.strokeStyle = '#fb7185';
+    thermometerInk.lineWidth = 5;
+    thermometerInk.beginPath();
+    thermometerInk.roundRect(5, 7, 502, 114, 25);
+    thermometerInk.fill();
+    thermometerInk.stroke();
+    thermometerInk.fillStyle = '#fff';
+    thermometerInk.textAlign = 'center';
+    thermometerInk.font = 'bold 57px sans-serif';
+    thermometerInk.fillText(`${state.temperatureC} °C`, 256, 65);
+    thermometerInk.font = '27px "Microsoft YaHei", sans-serif';
+    thermometerInk.fillText('电池发热预警 · 模拟', 256, 101);
+    thermometerTexture.needsUpdate = true;
+  }
+  paintThermometer();
 
   // 3D 单刀开关（前景中间，支持鼠标直接点击切换）
   const switchGroup = new THREE.Group();
@@ -162,9 +213,11 @@ export function createScene(container, callbacks = {}) {
   postL.position.set(-0.42, 0.2, 0);
   const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 16), brassMat);
   postR.position.set(0.42, 0.2, 0);
+  postR.name = 'switch-fixed-contact';
   switchGroup.add(postL, postR);
 
   const bladePivot = new THREE.Group();
+  bladePivot.name = 'switch-moving-contact';
   bladePivot.position.set(-0.42, 0.26, 0);
   switchGroup.add(bladePivot);
 
@@ -178,6 +231,13 @@ export function createScene(container, callbacks = {}) {
   handleKnob.rotation.z = Math.PI / 2;
   handleKnob.position.set(0.92, 0.03, 0);
   bladePivot.add(bladeBar, handleKnob);
+  const contactFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: createGlowTexture(), color: 0xffbc66,
+    opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  contactFlash.position.set(0.42, 0.28, 0.027);
+  contactFlash.scale.setScalar(0.19);
+  contactFlash.name = 'switch-contact-flash';
+  contactFlash.visible = false;
+  switchGroup.add(contactFlash);
 
   // 开关点击热区（不可见包围盒便于 Raycaster 命中）
   const switchHitbox = new THREE.Mesh(
@@ -196,6 +256,7 @@ export function createScene(container, callbacks = {}) {
     new THREE.CylinderGeometry(0.56, 0.62, 0.18, 28),
     new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 })
   );
+  socketBase.name = 'bulb-socket';
   socketBase.position.y = 0.09;
   socketBase.castShadow = true;
   bulbGroup.add(socketBase);
@@ -204,6 +265,7 @@ export function createScene(container, callbacks = {}) {
     new THREE.CylinderGeometry(0.24, 0.24, 0.26, 20),
     new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.85, roughness: 0.28 })
   );
+  screwCollar.name = 'bulb-metal-collar';
   screwCollar.position.y = 0.28;
   bulbGroup.add(screwCollar);
   const bottomContact = new THREE.Mesh(new THREE.SphereGeometry(0.095, 18, 12),
@@ -226,7 +288,15 @@ export function createScene(container, callbacks = {}) {
     new THREE.Vector3(0.07, 0.42, 0)
   ]);
   const filament = new THREE.Mesh(new THREE.TubeGeometry(filamentCurve, 24, 0.016, 8, false), filamentMat);
-  bulbGroup.add(filament);
+  filament.name = 'intact-filament';
+  const brokenFilament = new THREE.Group();
+  brokenFilament.name = 'broken-filament';
+  for (const [from, to] of [[0, 0.29], [0.71, 1]]) {
+    const points = Array.from({ length: 9 }, (_, i) => filamentCurve.getPoint(THREE.MathUtils.lerp(from, to, i / 8)));
+    const brokenWire = new THREE.CatmullRomCurve3(points);
+    brokenFilament.add(new THREE.Mesh(new THREE.TubeGeometry(brokenWire, 16, 0.016, 8, false), filamentMat));
+  }
+  bulbGroup.add(filament, brokenFilament);
 
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -286,13 +356,29 @@ export function createScene(container, callbacks = {}) {
     return { curve, mesh };
   }
 
-  const wireRed = makeWire(wireRedPoints, 0xef4444);
+  makeWire(wireRedPoints, 0xef4444);
   const wireBlue = makeWire(wireBluePoints, 0x3b82f6);
   const wireGreen = makeWire(wireGreenPoints, 0x10b981);
+  const tinJunction = new THREE.Vector3(bulbGroup.position.x, bottomContact.position.y, bulbGroup.position.z);
   const wireAtBottom = makeWire([
     wireBluePoints[0], new THREE.Vector3(2.49, 0.16, 0.57),
-    new THREE.Vector3(2.52, 0.20, -0.64), new THREE.Vector3(1.91, 0.20, -0.68)
+    new THREE.Vector3(2.52, 0.18, -0.47), tinJunction
   ], 0x3b82f6);
+  const tinReturn = makeWire([tinJunction, ...wireGreenPoints], 0x10b981);
+  const bypassLayer = new THREE.Group();
+  bypassLayer.name = 'tin-point-bypass';
+  scene.add(bypassLayer);
+  const bypassMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, depthTest: false, depthWrite: false, toneMapped: false });
+  for (const points of [[wireAtBottom.curve.getPointAt(0.75), wireAtBottom.curve.getPointAt(0.9), tinJunction],
+    [tinJunction, wireGreenPoints[0], tinReturn.curve.getPointAt(0.30)]]) {
+    const path = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, 0.018, 8, false), bypassMat);
+    path.renderOrder = 997;
+    bypassLayer.add(path);
+  }
+  const bypassCurve = new THREE.CurvePath();
+  bypassCurve.add(new THREE.CatmullRomCurve3([...wireRedPoints, new THREE.Vector3(0.15, 0.26, 0.92), wireBluePoints[0]]));
+  bypassCurve.add(wireAtBottom.curve);
+  bypassCurve.add(tinReturn.curve);
   const sideContact = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 12), brassMat);
   sideContact.position.copy(wireBluePoints.at(-1));
   scene.add(sideContact);
@@ -398,14 +484,29 @@ export function createScene(container, callbacks = {}) {
 
   function isLampLit() {
     return circuitSupply(state.batteries, state.faultType).effectiveVoltage > 0 && state.switchClosed
+      && state.faultType !== 'broken_filament' && (state.faultType !== 'loose_switch' || state.switchContact)
       && (state.mode === 'closed' || (state.mode === 'test' && Boolean(TEST_MATERIALS[state.material]?.conducts)));
+  }
+
+  function syncBulbMaterials() {
+    const wrongContact = state.faultType === 'fault' && showCutaway;
+    bypassLayer.visible = wrongContact;
+    for (const [material, opacity] of [[socketBase.material, wrongContact || principle?.visible ? 0.24 : 1],
+      [screwCollar.material, wrongContact ? 0.30 : 1]]) {
+      const transparent = opacity < 1;
+      if (transparent !== material.transparent) material.needsUpdate = true;
+      material.transparent = transparent;
+      material.opacity = opacity;
+      material.depthWrite = !transparent;
+    }
   }
 
   function syncCircuitState() {
     if (pathLine) pathLine.visible = principle.visible && isLampLit();
     const testing = state.mode === 'test';
     testSlot.visible = testReturnLeft.mesh.visible = testReturnRight.mesh.visible = testing;
-    wireGreen.mesh.visible = !testing;
+    wireGreen.mesh.visible = !testing && state.faultType !== 'fault';
+    tinReturn.mesh.visible = state.faultType === 'fault';
     for (const [name, sample] of Object.entries(specimens)) sample.visible = name === state.material;
     const twoCells = state.batteries === 2;
     const { reversed, secondCellAngle } = circuitSupply(state.batteries, state.faultType);
@@ -424,6 +525,9 @@ export function createScene(container, callbacks = {}) {
     wireBlue.mesh.visible = !wireAtBottom.mesh.visible;
     faultMarker.visible = state.mode === 'fault' && !wireAtBottom.mesh.visible;
     wireBlue.mesh.position.y = faultMarker.visible ? 0.14 : 0;
+    filament.visible = state.faultType !== 'broken_filament';
+    brokenFilament.visible = !filament.visible;
+    syncBulbMaterials();
 
     if (state.mode === 'open') {
       state.switchClosed = false;
@@ -437,7 +541,7 @@ export function createScene(container, callbacks = {}) {
 
   function updateLamp() {
     const isLit = isLampLit() && !repair;
-    const brightness = isLit ? (state.batteries === 2 ? 1.0 : 0.56) : 0;
+    const brightness = isLit ? (state.faultType === 'loose_switch' ? 0.22 : state.batteries === 2 ? 1.0 : 0.56) : 0;
 
     const closeStudy = Boolean(principle?.visible);
     filamentMat.emissiveIntensity = brightness * (closeStudy ? 1.85 : 4.5);
@@ -458,7 +562,8 @@ export function createScene(container, callbacks = {}) {
     if (typeof callbacks.onRecordExperiment === 'function') {
       callbacks.onRecordExperiment({
         condition: `${state.batteries} 节电池 · ${modeLabel}${state.mode === 'test' ? ' · ' + TEST_MATERIALS[state.material].name : ''}`,
-        observation: state.mode === 'test' ? `${lightDesc}；${isLit ? '有电子流' : '无电子流'}` : `${lightDesc}；${statusText}`,
+        observation: state.mode === 'test' ? `${lightDesc}；${isLit ? '有电子流' : '无电子流'}`
+          : state.mode === 'short' ? `${lightDesc}；电池模拟温度 ${state.temperatureC} °C` : `${lightDesc}；${statusText}`,
         conclusion: state.mode === 'test' ? '待多组对照后归纳' : state.mode === 'short'
           ? '短路会瞬间产生大电流危害电池，严禁连接正负极！'
           : (effectiveVoltage === 0 ? '同规格电池反向串联，电动势抵消' : isLit ? '闭合回路且电源充足时电流通过灯丝发光' : '灯丝两端未形成有效通路')
@@ -469,6 +574,7 @@ export function createScene(container, callbacks = {}) {
 
   function applyControl(cmd = {}) {
     const previousFault = state.faultType;
+    const wasShort = state.mode === 'short';
     if ((cmd.resetFault || cmd.faultType === 'none') && state.faultType !== 'none') {
       state.faultType = 'none';
       state.mode = 'closed';
@@ -500,14 +606,23 @@ export function createScene(container, callbacks = {}) {
     }
     if (Object.hasOwn(FAULTS.circuit, cmd.faultType)) {
       state.faultType = cmd.faultType;
-      state.mode = cmd.faultType === 'reverse_battery' ? 'closed' : cmd.faultType;
+      state.mode = ['short', 'fault'].includes(cmd.faultType) ? cmd.faultType : 'closed';
       state.switchClosed = true;
       if (cmd.faultType === 'reverse_battery' || cmd.faultType === 'fault') state.batteries = 2;
       state.showFlow = true;
     }
     if (previousFault !== state.faultType) {
+      looseStarted = performance.now();
+      state.switchContact = false;
+      showCutaway = false;
       repair = cmd.revealVisuals && previousFault !== 'none' && isLampLit()
         ? { fault: previousFault, started: performance.now() } : null;
+    }
+    if (typeof cmd.revealVisuals === 'boolean') showCutaway = cmd.revealVisuals;
+    if (state.mode === 'short' ? !wasShort || cmd.faultType === 'short' || cmd.mode === 'short' : wasShort) {
+      shortStarted = performance.now();
+      state.temperatureC = 25;
+      paintThermometer();
     }
     syncCircuitState();
     revealFault(cmd, previousFault, state.faultType);
@@ -555,9 +670,18 @@ export function createScene(container, callbacks = {}) {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
     lastNow = now;
 
-    // 开关闸刀平滑旋转（闭合 0 rad，抬起 0.58 rad）
-    const targetBladeRot = state.switchClosed ? 0 : 0.58;
+    const loose = state.faultType === 'loose_switch' && state.switchClosed;
+    const flickerAge = (now - looseStarted) % 1780;
+    const touches = loose && (flickerAge >= 950 && flickerAge < 1080 || flickerAge >= 1180 && flickerAge < 1350);
+    const targetBladeRot = !state.switchClosed ? 0.58 : loose && !touches ? 0.13 : 0;
     bladePivot.rotation.z += (targetBladeRot - bladePivot.rotation.z) * Math.min(1, dt * 14);
+    const conducting = touches && bladePivot.rotation.z < 0.046;
+    contactFlash.visible = conducting;
+    if (conducting !== state.switchContact) {
+      state.switchContact = conducting;
+      updateLamp();
+      callbacks.onStateChange?.(getState());
+    }
 
     if (repair) {
       const t = THREE.MathUtils.smoothstep(now - repair.started, 0, 480);
@@ -574,18 +698,21 @@ export function createScene(container, callbacks = {}) {
       } else if (repair.fault === 'short') {
         shortWire.visible = t < 1;
         shortWire.position.y = t * 0.9;
+      } else if (repair.fault === 'loose_switch') {
+        bladePivot.rotation.z = 0.13 * (1 - t);
       }
       if (t === 1) { repair = null; syncCircuitState(); }
     }
     const activeLoop = isLampLit() && !repair;
     const isShort = state.mode === 'short';
+    const bypassing = state.faultType === 'fault' && state.switchClosed && showCutaway;
 
     const stopped = state.faultType === 'reverse_battery';
-    if (state.showFlow && (activeLoop || isShort || stopped)) {
+    if (state.showFlow && (activeLoop || isShort || stopped || bypassing)) {
       electronGroup.visible = true;
-      const curve = isShort ? shortCurve : loopCurve;
+      const curve = isShort ? shortCurve : bypassing ? bypassCurve : loopCurve;
       const speed = stopped ? 0 : isShort ? 0.85 : (state.batteries === 2 ? 0.42 : 0.24);
-      electronMat.color.setHex(isShort ? 0xef4444 : (state.batteries === 2 ? 0xfacc15 : 0x38bdf8));
+      electronMat.color.setHex(isShort ? 0xef4444 : bypassing || state.batteries === 2 ? 0xfacc15 : 0x38bdf8);
       for (const e of electrons) {
         if (speed) e.t = (e.t - dt * speed + 1) % 1;
         curve.getPointAt(e.t, e.mesh.position);
@@ -603,8 +730,25 @@ export function createScene(container, callbacks = {}) {
       ring.children.forEach((mesh) => { mesh.material.opacity *= 1 - rise; });
     }
 
-    // 短路红光脉冲闪烁与安全警报效果
+    thermometer.visible = heatHaze.visible = isShort;
+    let heat = 0;
     if (isShort) {
+      // A bounded classroom illustration, not a prediction of a real battery's temperature.
+      const seconds = Math.max(0, now - shortStarted) / 1000;
+      heat = 1 - Math.exp(-seconds / 2.3);
+      const temperatureC = Math.round(25 + 43 * heat);
+      if (state.temperatureC !== temperatureC) {
+        state.temperatureC = temperatureC;
+        paintThermometer();
+        callbacks.onStateChange?.(getState());
+      }
+      heatHaze.children.forEach((wisp, i) => {
+        const rise = (seconds / 1.75 + i / heatHaze.children.length) % 1;
+        wisp.position.set(-1.75 + (i % 3 - 1) * 0.32 + Math.sin(rise * 10 + i) * 0.13,
+          0.6 + rise * 1.07, -0.15 + (Math.floor(i / 3) - 1) * 0.18);
+        wisp.scale.set(0.19 + rise * 0.26, 0.36 + rise * 0.42, 1);
+        wisp.material.opacity = (0.06 + heat * 0.19) * Math.sin(rise * Math.PI);
+      });
       const pulse = 0.5 + 0.5 * Math.sin(now * 0.012);
       shortLight.intensity = 1.6 + pulse * 3.8;
       shortRingMat.opacity = 0.35 + pulse * 0.6;
@@ -612,6 +756,12 @@ export function createScene(container, callbacks = {}) {
     } else {
       shortLight.intensity = 0;
       shortRingMat.opacity = 0;
+    }
+    for (const cell of [cell1, cell2]) {
+      const jacket = cell.children[0].material;
+      jacket.color.setRGB(1, 1 - heat * 0.61, 1 - heat * 0.68);
+      jacket.emissive.setHex(0xff301c);
+      jacket.emissiveIntensity = isShort ? 0.12 + heat * 0.47 : 0;
     }
 
     if (state.mode === 'fault') {
@@ -631,9 +781,7 @@ export function createScene(container, callbacks = {}) {
       if (!principle) return;
       principle.visible = visible;
       pathLine.visible = visible && isLampLit();
-      socketBase.material.transparent = visible;
-      socketBase.material.opacity = visible ? 0.27 : 1;
-      socketBase.material.depthWrite = !visible;
+      syncBulbMaterials();
       updateLamp();
     },
     focusAnatomy: () => rig.focusCamera([3.28, 1.93, 2.68], [1.31, 0.6, -0.03]),

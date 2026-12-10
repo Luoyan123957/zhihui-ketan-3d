@@ -530,6 +530,25 @@ with sync_playwright() as pw:
     expect(comparison).to_be_focused()
     expect(embed_page.locator('#boardComparison')).to_be_hidden()
 
+    for width,height in [(320,640),(390,844),(640,900)]:
+        embed_page.set_viewport_size({'width':width,'height':height})
+        embed_page.goto(circuit_url)
+        expect(embed_page.locator('#threeContainer canvas')).to_be_visible()
+        expect(embed_page.locator('#toggleDockBtn')).to_have_attribute('aria-expanded','false')
+        expect(embed_page.locator('#whiteboardControls')).to_be_hidden()
+        assert embed_page.evaluate("""() => {
+            const bounds = (selector) => document.querySelector(selector).getBoundingClientRect();
+            return bounds('#threeContainer canvas').height >= innerHeight * .99 &&
+                bounds('#whiteboardDock').top - bounds('#whiteboardTop').bottom >= innerHeight * .65 &&
+                bounds('#whiteboardDock').right <= innerWidth &&
+                document.documentElement.scrollHeight === innerHeight;
+        }"""), (width,height)
+        embed_page.locator('#toggleDockBtn').click()
+        expect(embed_page.locator('#whiteboardControls [data-inquiry-guess]').first).to_be_visible()
+        assert embed_page.locator('#whiteboardControls').evaluate("e => getComputedStyle(e).overflowY === 'auto' && e.clientHeight <= Math.ceil(innerHeight * .4)")
+        assert embed_page.evaluate('document.documentElement.scrollHeight === innerHeight')
+    embed_page.set_viewport_size({'width':1280,'height':720})
+
     class SlidesPage(BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
@@ -616,13 +635,13 @@ with sync_playwright() as pw:
     choose('4b-u2-l1','circuit')
     expect(page.locator('#lessonPlanTab')).to_have_attribute('aria-selected','true')
     expect(page.locator('#lessonPlanPanel')).to_be_visible()
-    expect(page.locator('#lessonPlanPanel [data-prep-rehearse]')).to_have_count(3)
+    expect(page.locator('#lessonPlanPanel [data-prep-rehearse]')).to_have_count(5)
     expect(page.locator('#copilotPanel')).to_be_hidden()
     with page.expect_download() as early_plan:
         page.locator('#prepExportBtn').click()
     early_html=Path(early_plan.value.path()).read_text(encoding='utf-8')
     assert early_plan.value.suggested_filename.startswith('小科智教_') and early_plan.value.suggested_filename.endswith('_备课教案.html')
-    assert '🎬 智能体课堂 3D 演练剧本' in early_html and '<table class="playbook-table">' in early_html and '本轮尚无试错或破案记录' in early_html and early_html.count('<article class="note">')==3
+    assert '🎬 智能体课堂 3D 演练剧本' in early_html and '<table class="playbook-table">' in early_html and '本轮尚无试错或破案记录' in early_html and early_html.count('<article class="note">')==5
     page.locator('#stageEmbedBtn').click()
     expect(modal).to_be_visible()
     expect(modal.locator('#pptStageCaptureTip')).to_be_visible()
@@ -698,8 +717,22 @@ with sync_playwright() as pw:
     waitstate('s.isShortAlarm && !s.isLit')
     expect(page.locator('#stageHud')).to_contain_text('短路警报')
     assert page.evaluate("labScenes.at(-1).children.some(x=>x.isPointLight && x.color.getHex()===0xef4444)")
+    waitstate('s.temperatureC>=42 && s.temperatureC<=68')
+    page.wait_for_function("""() => {
+        const scene=labScenes.at(-1);
+        return scene.getObjectByName('short-temperature-reading').visible &&
+            scene.getObjectByName('short-heat-haze').children.some(wisp=>wisp.position.y>1 && wisp.material.opacity>0.05) &&
+            scene.getObjectByName('battery-jacket').material.emissiveIntensity>.25;
+    }""")
+    action('record')
+    expect(page.locator(rows).last).to_contain_text('电池模拟温度')
     fault('fault')
     waitstate('!s.isLit')
+    page.wait_for_function("""() => {
+        const scene=labScenes.at(-1);
+        return labCamera.position.distanceTo(labTarget) < 2.5 && scene.getObjectByName('tin-point-bypass').visible &&
+            scene.getObjectByName('bulb-metal-collar').material.opacity < 0.5 && !scene.getObjectByName('short-heat-haze').visible;
+    }""")
     mode('mystery')
     page.wait_for_function('labCamera.position.distanceTo(labTarget)>6')
     expect(page.locator('#inquiryNotice')).not_to_contain_text('装反')
@@ -734,6 +767,7 @@ with sync_playwright() as pw:
     page.wait_for_function('labCamera.position.distanceTo(labTarget)>6')
     action('next')
     waitstate('s.faultType==="fault" && !s.isLit && s.batteries===2 && s.switchClosed')
+    assert page.evaluate("!labScenes.at(-1).getObjectByName('tin-point-bypass').visible")
     wrong(1,'导线未接通灯泡侧壁金属连接点')
     correct(0)
     waitstate('s.isLit')
@@ -750,7 +784,7 @@ with sync_playwright() as pw:
         report=browser.new_page()
         report.goto(report_path.as_uri())
         expect(report.locator('header')).to_contain_text('2022 年版')
-        expect(report.locator('.note')).to_have_count(3)
+        expect(report.locator('.note')).to_have_count(5)
         expect(report.locator('.records tbody tr').first).to_be_visible()
         assert report.get_by_role('link',name='打开课中白板').get_attribute('href')==BASE+'?lesson=4b-u2-l1&mode=whiteboard'
         assert report.get_by_role('link',name='打开 PPT / 希沃白板嵌入版').get_attribute('href')==BASE+'?lesson=4b-u2-l1&mode=whiteboard&embed=1'
@@ -758,15 +792,84 @@ with sync_playwright() as pw:
         report.emulate_media(media='print')
         expect(report.locator('.toolbar')).to_be_hidden()
         report.close()
+    action('next')
+    waitstate('s.faultType==="broken_filament" && !s.isLit')
+    assert page.evaluate("""() => {
+        const scene=labScenes.at(-1), gap=scene.getObjectByName('broken-filament');
+        return gap.visible && gap.children.length===2 &&
+            gap.children[0].geometry.parameters.path.getPoint(1).distanceTo(gap.children[1].geometry.parameters.path.getPoint(0))>.1 &&
+            !scene.getObjectByName('intact-filament').visible && !scene.getObjectByName('fault-focus-ring').visible;
+    }""")
+    wrong(2,'玻璃泡里的灯丝断了')
+    correct(1)
+    waitstate('s.isLit')
+    assert page.evaluate("labScenes.at(-1).getObjectByName('intact-filament').visible")
+    action('next')
+    waitstate('s.faultType==="loose_switch" && s.switchClosed')
+    page.wait_for_function("labScenes.at(-1).getObjectByName('switch-moving-contact').rotation.z > .10")
+    page.wait_for_function("labScenes.at(-1).getObjectByName('switch-contact-flash').visible && qa.activeScene.getState().isLit")
+    page.wait_for_function("!labScenes.at(-1).getObjectByName('switch-contact-flash').visible && !qa.activeScene.getState().isLit")
+    assert page.evaluate("!labScenes.at(-1).getObjectByName('fault-focus-ring').visible")
+    wrong(1,'开关闸刀没有压稳触点')
+    correct(0)
+    waitstate('s.isLit && s.faultType==="none"')
     print('备课标签页、特写演练、A4 本地教案、实测数据及可点击直达链接通过',flush=True)
 
     choose('5a-u3-l3','pendulum')
     page.evaluate('qa.activeScene.applyControl({lengthCm:30,speed:2})')
+    page.locator('#pendCompareBtn').click()
+    waitstate('s.compareMode==="mass"')
+    page.locator('#pendTimerBtn').click()
+    waitstate('s.timerElapsed>0.6 && s.comparisonCounts[0]===s.comparisonCounts[1]')
+    assert page.evaluate("""() => {
+        const scene=labScenes.at(-1), left=scene.getObjectByName('left-comparison-pendulum'), right=scene.getObjectByName('right-comparison-pendulum');
+        return left.rotation.z===right.rotation.z && left.children[0].scale.y===right.children[0].scale.y &&
+            left.children[2].children.length===2 && right.children[2].children.length===4;
+    }""")
+    waitstate('s.canRecord && s.comparisonCounts.join() === "13.5,13.5"',timeout=20000)
+    expect(page.locator(rows).last).to_contain_text('左摆 13.5 次 · 右摆 13.5 次')
+    page.locator('[data-pend-compare="center"]').click()
+    waitstate('s.compareMode==="center"')
+    assert page.evaluate("""() => {
+        const scene=labScenes.at(-1), left=scene.getObjectByName('left-comparison-pendulum'), right=scene.getObjectByName('right-comparison-pendulum');
+        return left.children[1].visible && right.children[1].visible && left.children[1].scale.y===right.children[1].scale.y &&
+            right.children[2].position.y === left.children[2].position.y / 2;
+    }""")
+    page.locator('#pendTimerBtn').click()
+    waitstate('s.canRecord && s.comparisonCounts[1] > s.comparisonCounts[0]',timeout=20000)
+    expect(page.locator(rows).last).to_contain_text('重心对照')
     mode('trial')
+    expect(page.locator('[data-inquiry-fault]')).to_have_count(3)
+    fault('mixed_variables')
+    waitstate('s.effectiveLengthCm===18 && s.effectiveMass==="heavy" && s.compareMode==="none"')
+    page.wait_for_function("labScenes.at(-1).getObjectByName('standard-pendulum-reference').visible")
+    expect(page.locator('#inquiryNotice')).to_contain_text('标准参考摆')
+    page.wait_for_function("labScenes.at(-1).getObjectByName('控制变量失效：同时改变两个条件，结论作废').visible")
+    page.evaluate("""() => {
+        window.impactSamples=[];
+        function sample() {
+            const state=qa.activeScene.getState();
+            if(state.faultType==='push_release') {
+                const scene=labScenes.at(-1);
+                const bob=scene.getObjectByName('single-experiment-pendulum').children.at(-1);
+                impactSamples.push([bob.getWorldPosition(labCamera.position.clone()).toArray(),state.collisionCount,
+                    scene.getObjectByName('pendulum-stand-impact').visible]);
+                if(state.stopped) return;
+            }
+            requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+    }""")
     fault('push_release')
-    waitstate('s.amplitude===0.62 && s.timerRunning')
+    waitstate('s.collisionCount>0 && s.timerRunning')
     page.wait_for_function("labScenes.at(-1).getObjectByName('swing-angle-sectors').visible")
-    near(state()['periodSec']/(2*math.pi*math.sqrt(.30/9.8)),1.12)
+    waitstate('s.stopped && s.collisionCount>0',timeout=16000)
+    samples=page.evaluate('impactSamples')
+    assert max(abs(position[2]) for position,_,_ in samples) > .06 and any(pulse for _,_,pulse in samples), samples
+    bounce=next(i for i,(_,count,_) in enumerate(samples) if count)
+    assert min(position[0] for position,_,_ in samples[:bounce+2]) < -.5 and samples[bounce+4][0][0]>samples[bounce][0][0],samples[:bounce+5]
+    waitstate('s.canRecord',timeout=20000)
+    expect(page.locator(rows).last).to_contain_text('本轮计时无效')
     def pendulum_geometry():
         return page.evaluate("""() => {
             const pivot=labScenes.at(-1).children.find(x => x.isGroup && x.children.some(y=>y.geometry?.type==='TorusKnotGeometry'));
@@ -775,17 +878,20 @@ with sync_playwright() as pw:
     fault('half_as_one')
     page.wait_for_function("labScenes.at(-1).getObjectByName('wrong-left-count').visible")
     page.wait_for_function("labScenes.at(-1).getObjectByName('wrong-right-count').visible")
+    page.wait_for_function("labScenes.at(-1).getObjectByName('return-half-count').visible")
+    page.wait_for_function("labScenes.at(-1).getObjectByName('outbound-half-count').visible")
     waitstate('s.canRecord && s.swingCount===27',timeout=18000)
     expect(page.locator(rows).last).to_contain_text('15 秒实测 27 次')
     expect(page.locator(rows).last).to_contain_text('[试错对照]')
+    expect(page.locator('#stageHud')).to_contain_text('标准 13.5 · 错数 27 次')
     length_before=pendulum_geometry()[1]
-    fault('shortened_knot')
+    page.locator('[data-prep-rehearse="shortened_knot"]').click()
     assert state()['effectiveLengthCm']==22 and state()['lengthCm']==30
     assert pendulum_geometry()[1]<length_before and pendulum_geometry()[2]
     mode('mystery')
     waitstate('s.faultType==="half_as_one" && s.timerRunning && s.speed===2 && s.timerElapsed>0')
     waitstate('s.swingCount>=3')
-    assert page.evaluate("['wrong-left-count','wrong-right-count'].every(id=>!labScenes.at(-1).getObjectByName(id).visible)")
+    assert page.evaluate("['wrong-left-count','wrong-right-count','return-half-count','outbound-half-count'].every(id=>!labScenes.at(-1).getObjectByName(id).visible)")
     expect(page.locator('#inquiryNotice')).to_contain_text('2x 自动开始')
     waitstate('!s.timerRunning && s.timerElapsed===15 && s.swingCount===27')
     action('replay')

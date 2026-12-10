@@ -19,7 +19,8 @@ export function lessonCases(engine, mode) {
 const trialQuestions = {
   short: '沿着跨接导线找一圈，电流有没有经过灯丝？',
   reverse_battery: '对照电池上的加减号，两节电池在中间分别是哪一极相接？',
-  push_release: '两组摆长相同，释放时的手势和摆角也一样吗？',
+  mixed_variables: '看到两组次数不同，怎样安排下一组实验，才能判断摆重是否影响快慢？',
+  push_release: '被推过的摆锤是怎样碰到立柱的？这轮数据还能和正常松手的那组比吗？',
   steep_rough: '如果只改变斜面的倾角，木块和表面应该怎样设置才能公平比较？'
 };
 
