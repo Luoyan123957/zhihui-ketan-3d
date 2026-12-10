@@ -12,22 +12,22 @@
       "three": "./vendor/three-r160/three.module.min.js",
       "three/addons/controls/OrbitControls.js": "./vendor/three-r160/OrbitControls.js",
       "./data/agent_planner.js": "./data/agent_planner.js?v=abc-templates",
-      "./data/fault_inquiry.js": "./data/fault_inquiry.js?v=textbook-labs",
-      "./data/lesson_plan.js": "./data/lesson_plan.js?v=textbook-labs",
-      "./data/sandbox_presets.js": "./data/sandbox_presets.js?v=abc-templates",
+      "./data/fault_inquiry.js": "./data/fault_inquiry.js?v=classroom-v20",
+      "./data/lesson_plan.js": "./data/lesson_plan.js?v=classroom-v20",
+      "./data/sandbox_presets.js": "./data/sandbox_presets.js?v=classroom-v20",
       "./data/textbook_2022.js": "./data/textbook_2022.js?v=abc-templates",
-      "./scenes/circuit.js": "./scenes/circuit.js?v=textbook-labs",
-      "./scenes/fault_physics.js": "./scenes/fault_physics.js?v=textbook-labs",
+      "./scenes/circuit.js": "./scenes/circuit.js?v=classroom-v20",
+      "./scenes/fault_physics.js": "./scenes/fault_physics.js?v=classroom-v20",
       "./scenes/earth.js": "./scenes/earth.js?v=studio-1",
-      "./scenes/mechanics.js": "./scenes/mechanics.js?v=studio-1",
-      "./scenes/optics.js": "./scenes/optics.js?v=studio-1",
-      "./scenes/pendulum.js": "./scenes/pendulum.js?v=textbook-labs",
-      "./scenes/scene_utils.js": "./scenes/scene_utils.js?v=textbook-labs"
+      "./scenes/mechanics.js": "./scenes/mechanics.js?v=classroom-v20",
+      "./scenes/optics.js": "./scenes/optics.js?v=classroom-v20",
+      "./scenes/pendulum.js": "./scenes/pendulum.js?v=classroom-v20",
+      "./scenes/scene_utils.js": "./scenes/scene_utils.js?v=classroom-v20"
     }
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=textbook-labs" />
+  <link rel="stylesheet" href="./style.css?v=classroom-v20" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -101,9 +101,11 @@
                 <button type="button" class="agent-demo-chip" data-agent-demo="ppt">📊 整套 PPT 课件</button>
                 <button type="button" class="agent-demo-chip" data-agent-demo="worksheet">📄 A4 实验教案单</button>
               </div>
+              <button type="button" id="voicePrepBtn" class="btn secondary hidden" aria-label="语音备课" aria-pressed="false" title="语音备课">🎤</button>
               <button type="button" id="runAgentPrepBtn" class="btn primary" aria-label="发送备课需求" title="发送备课需求">↑</button>
             </div>
           </div>
+          <ul id="lessonSuggestions" class="lesson-suggestions hidden" aria-label="找课建议"></ul>
           <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
         </section>
         <nav class="home-tabs" aria-label="首页视图">
@@ -111,6 +113,7 @@
           <button type="button" data-home-view="catalog">教材目录</button>
         </nav>
         <section id="templateGallery" class="template-gallery" aria-label="实验广场">
+          <div id="recentPrep" class="recent-prep hidden" role="group" aria-label="继续上次备课"></div>
           <div id="templateFilters" class="template-filters" role="group" aria-label="筛选实验模板">
             <button type="button" data-template-filter="all" aria-pressed="true">全部模板</button>
             <button type="button" data-template-filter="flagship" aria-pressed="false">🔥 双向错因旗舰</button>
@@ -255,6 +258,7 @@
                 <h2 id="stageLessonTitle">摆的快慢</h2>
               </div>
               <div class="stage-top-btns">
+                <button type="button" class="btn small secondary board-only" data-sound-toggle aria-pressed="false">🔊</button>
                 <button type="button" id="boardResetBtn" class="btn small secondary board-only">🎯 重置</button>
                 <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
                 <button type="button" id="stageEmbedBtn" class="btn small secondary" aria-haspopup="dialog">📤 导出课件 / 教案</button>
@@ -286,6 +290,7 @@
                 <button type="button" id="anatomyToggleBtn" class="btn small secondary hidden" title="原理标注" aria-label="原理标注" aria-pressed="false">🧩</button>
                 <button type="button" id="faultCameraBtn" class="btn small secondary hidden" title="聚焦错误特写" aria-label="聚焦错误特写" aria-pressed="false">🎥</button>
                 <button type="button" id="resetCameraBtn" class="btn small secondary" title="重置视角" aria-label="重置视角">🎯</button>
+                <button type="button" class="btn small secondary prep-only" data-sound-toggle aria-pressed="false">🔊</button>
                 <button type="button" id="captureSceneBtn" class="btn small secondary hidden">📷 拍 3D 图</button>
               </div>
               <div class="stage-guide">
@@ -312,7 +317,7 @@
             </div>
             <section id="inquiryPanel" class="inquiry-panel hidden" aria-label="双向错因探究操作"></section>
             <div id="whiteboardTop" class="board-only"><div id="whiteboardReadouts"></div></div>
-            <p id="boardKeyHint" class="board-key-hint board-only hidden">翻页笔 ←/→ 切幕 · R 重置</p>
+            <p id="boardKeyHint" class="board-key-hint board-only hidden">翻页笔 ←/→ 切幕 · R 重置 · B 猜想</p>
             <aside id="boardActBanner" class="board-act-banner board-only" inert>
               <button type="button" id="pinActBannerBtn" aria-pressed="false" title="点击固定横幅" aria-describedby="boardActQuestion">
                 <strong id="boardActTitle" aria-live="polite"></strong>
@@ -350,6 +355,7 @@
                   <button type="button" id="boardPlaybookCueBtn" class="btn secondary" aria-expanded="false" aria-controls="boardPlaybookCue">🎬 1/4 幕</button>
                   <button type="button" id="boardPlaybookNextBtn" class="btn secondary" aria-label="下一幕">▶</button>
                 </div>
+                <button type="button" id="boardGuessBtn" class="btn secondary" aria-pressed="false" aria-controls="boardGuessOverlay" aria-label="猜想遮屏" title="猜想遮屏（B）"><span aria-hidden="true">🙈</span><span> 猜想遮屏</span></button>
                 <button type="button" id="boardInkBtn" class="btn secondary" aria-pressed="false" aria-controls="boardInkTools">✏️ 批注</button>
                 <button type="button" id="toggleDockBtn" class="btn secondary" aria-expanded="true" aria-controls="whiteboardControls">🎛️ 收起面板</button>
               </div>
@@ -363,6 +369,10 @@
             </div>
           </div>
 
+          <button type="button" id="boardGuessOverlay" class="board-guess-overlay board-only" inert>
+            <strong>🤔 请先猜想实验现象</strong>
+            <span>再按 B 键或点击画面揭晓结果</span>
+          </button>
           <!-- 右侧智能协同栏（34% 宽度） -->
           <aside class="lab-copilot-col">
             <div class="prep-tabs" role="tablist" aria-label="课前备课工具">
@@ -554,6 +564,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=textbook-labs"></script>
+  <script type="module" src="./app.js?v=classroom-v20"></script>
 </body>
 </html>

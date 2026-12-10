@@ -34,6 +34,20 @@ with sync_playwright() as pw:
     if OFFLINE:
         page.route('**/*',lambda route: route.continue_() if route.request.url.startswith(BASE) else route.abort())
     page.route('**/app.js*',instrument)
+    page.add_init_script('''(() => {
+      window.heardNotes = [];
+      if (!window.AudioContext) return;
+      const create = AudioContext.prototype.createOscillator;
+      AudioContext.prototype.createOscillator = function () {
+        const oscillator = create.call(this);
+        const schedule = oscillator.frequency.setValueAtTime.bind(oscillator.frequency);
+        oscillator.frequency.setValueAtTime = (value, time) => {
+          heardNotes.push(value);
+          return schedule(value, time);
+        };
+        return oscillator;
+      };
+    })()''')
     page.goto(BASE,wait_until='networkidle',timeout=60000)
     assert not any('/scenes/' in url or 'three@' in url or '/vendor/' in url for url in requested),requested
     assert '小科智教' in page.title(), page.title()
@@ -88,6 +102,15 @@ with sync_playwright() as pw:
     page.set_viewport_size({'width':1366,'height':768})
     page.locator('#newAgentPrepBtn').click()
     expect(page.locator('#agentGoalInput')).to_be_focused()
+    expect(page.locator('#recentPrep')).to_be_hidden()
+    for term in ['摆', '灯泡', '斜面', '日食', '反射']:
+        page.locator('#agentGoalInput').fill(term)
+        suggestions = page.locator('#lessonSuggestions button:visible')
+        expect(suggestions.first).to_be_visible()
+        assert 1 <= suggestions.count() <= 5
+        assert all(term in value for value in suggestions.all_text_contents())
+    page.locator('#agentGoalInput').fill('')
+    expect(page.locator('#lessonSuggestions')).to_be_hidden()
     expect(page.locator('.agent-demo-chip:visible')).to_have_count(5)
     assert page.evaluate("""() => {
       const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
@@ -541,6 +564,7 @@ with sync_playwright() as pw:
             return bounds('#threeContainer canvas').height >= innerHeight * .99 &&
                 bounds('#whiteboardDock').top - bounds('#whiteboardTop').bottom >= innerHeight * .65 &&
                 bounds('#whiteboardDock').right <= innerWidth &&
+                bounds('.whiteboard-dock-actions').right <= innerWidth &&
                 document.documentElement.scrollHeight === innerHeight;
         }"""), (width,height)
         embed_page.locator('#toggleDockBtn').click()
@@ -633,6 +657,11 @@ with sync_playwright() as pw:
     print('PPT 直达链接、复制与兜底、16:9 跨域嵌入、全屏和沙盒入口保护通过',flush=True)
 
     choose('4b-u2-l1','circuit')
+    page.locator('[data-cmode="open"]').click()
+    waitstate('!s.switchClosed')
+    page.wait_for_function('heardNotes.includes(820)')
+    page.locator('[data-cmode="closed"]').click()
+    waitstate('s.switchClosed')
     expect(page.locator('#lessonPlanTab')).to_have_attribute('aria-selected','true')
     expect(page.locator('#lessonPlanPanel')).to_be_visible()
     expect(page.locator('#lessonPlanPanel [data-prep-rehearse]')).to_have_count(5)
@@ -718,6 +747,7 @@ with sync_playwright() as pw:
     expect(page.locator('#stageHud')).to_contain_text('短路警报')
     assert page.evaluate("labScenes.at(-1).children.some(x=>x.isPointLight && x.color.getHex()===0xef4444)")
     waitstate('s.temperatureC>=42 && s.temperatureC<=68')
+    page.wait_for_function('heardNotes.includes(175)')
     page.wait_for_function("""() => {
         const scene=labScenes.at(-1);
         return scene.getObjectByName('short-temperature-reading').visible &&
@@ -862,12 +892,15 @@ with sync_playwright() as pw:
     }""")
     fault('push_release')
     waitstate('s.collisionCount>0 && s.timerRunning')
+    page.wait_for_function('heardNotes.includes(220)')
     page.wait_for_function("labScenes.at(-1).getObjectByName('swing-angle-sectors').visible")
     waitstate('s.stopped && s.collisionCount>0',timeout=16000)
     samples=page.evaluate('impactSamples')
     assert max(abs(position[2]) for position,_,_ in samples) > .06 and any(pulse for _,_,pulse in samples), samples
     bounce=next(i for i,(_,count,_) in enumerate(samples) if count)
-    assert min(position[0] for position,_,_ in samples[:bounce+2]) < -.5 and samples[bounce+4][0][0]>samples[bounce][0][0],samples[:bounce+5]
+    # Rendered frames can straddle the exact contact substep.
+    assert min(position[0] for position,_,_ in samples[:bounce+2]) < -.45
+    assert max(position[0] for position,_,_ in samples[bounce+1:bounce+8]) > samples[bounce][0][0]+.08
     waitstate('s.canRecord',timeout=20000)
     expect(page.locator(rows).last).to_contain_text('本轮计时无效')
     def pendulum_geometry():
@@ -923,6 +956,8 @@ with sync_playwright() as pw:
     near(state()['gaugeReading']-state()['inclinedForce'],0.8)
     expect(page.locator(rows).last).to_contain_text('3.93 N')
     fault('jerky_pull')
+    waitstate('s.running && s.pullAngle>20')
+    expect(page.locator('#stageHud .hud-box')).to_have_attribute('style',re.compile('--unstable-reading'))
     waitstate('s.canRecord')
     assert state()['peakReading']-state()['inclinedForce']>1
     expect(page.locator(rows).last).to_contain_text('非匀速拉力峰值')
@@ -974,6 +1009,19 @@ with sync_playwright() as pw:
     dock_fits()
     page.locator('#whiteboardBtn').click()
     expect(page.locator('#recordsTabCount')).to_have_text('(1)')
+    page.locator('#sceneExtensionBtn').click()
+    waitstate('s.mode==="slope_compare" && s.slopes.length===2')
+    assert page.evaluate("labScenes.at(-1).getObjectByName('slope-comparison').visible")
+    slopes=state()['slopes']
+    assert (slopes[0]['angle'],slopes[1]['angle'])==(15,45)
+    near(slopes[0]['length']*math.sin(math.radians(15)),slopes[1]['length']*math.sin(math.radians(45)))
+    assert slopes[0]['force']<slopes[1]['force'] and slopes[0]['length']>slopes[1]['length']
+    page.locator('#mechanicsStart').click()
+    waitstate('s.running && s.slopes[1].traveled===s.slopes[1].length && s.slopes[0].traveled<s.slopes[0].length')
+    waitstate('s.canRecord && s.slopes.every(slope => slope.traveled===slope.length)')
+    expect(page.locator(rows).last).to_contain_text('15° 缓坡 vs 45° 陡坡')
+    page.locator('#sceneExtensionBtn').click()
+    waitstate('s.mode==="inclined_plane"')
 
     for id, submode in [('3b-u1-l3','cart'),('4a-u3-l1','cart'),('6a-u3-l3','lever')]:
         choose(id,'mechanics')
@@ -1026,6 +1074,35 @@ with sync_playwright() as pw:
     waitstate('s.mode==="reflect" && s.hit')
     reflection_in_frame()
     assert page.evaluate("labScenes.at(-1).getObjectByName('reflection-target-lamp').material.color.getHex()===0x45ff9a")
+    mode('trial')
+    fault('diffuse_paper')
+    assert not state()['hit']
+    assert page.evaluate('''() => {
+        const scene=labScenes.at(-1), group=scene.getObjectByName('diffuse-reflection-rays');
+        return scene.getObjectByName('diffuse-white-paper').visible && group.visible
+          && group.children.filter(ray => ray.visible).length>=8
+          && group.children[0].quaternion.angleTo(group.children.at(-1).quaternion)>.8;
+    }''')
+    mode('mystery')
+    action('next')
+    waitstate('s.faultType==="diffuse_paper" && !s.hit')
+    assert page.evaluate("!labScenes.at(-1).getObjectByName('fault-focus-ring').visible")
+    wrong(1,'粗糙白纸')
+    correct(0)
+    waitstate('s.hit')
+    mode('standard')
+    page.locator('#sceneExtensionBtn').click()
+    waitstate('s.mode==="periscope" && s.mirrorBounces===2 && s.hit')
+    assert page.evaluate("labScenes.at(-1).getObjectByName('periscope-obstruction').visible")
+    page.locator('[data-scene-field="secondMirrorAngle"]').fill('55')
+    waitstate('s.mirrorBounces===2 && !s.hit')
+    page.locator('[data-scene-field="secondMirrorAngle"]').fill('45')
+    waitstate('s.hit')
+    page.locator('#newSceneRecord').click()
+    expect(page.locator(rows).last).to_contain_text('2 次反射')
+    notes=page.evaluate('heardNotes')
+    assert {820, 220, 175, 659.25, 880}.issubset(notes), set(notes)
+    print('斜向拉力、等高双坡、白纸漫反射、潜望镜与四类 Web Audio 音效通过',flush=True)
 
     choose('5a-u1-l2','optics')
     waitstate('s.hit')
@@ -1316,6 +1393,7 @@ with sync_playwright() as pw:
     expect(page.locator('#stageLessonTitle')).to_have_text('探究降落伞下降快慢')
     expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(3)
     assert not errors,errors
+    assert page.evaluate("JSON.parse(localStorage.getItem('xiaoke-prep:recent')).length") == 3
     print('智能体一键备课、双端剧本联动、白板互排浮层及非内置课例保留通过',flush=True)
 
     draft=browser.new_page(viewport={'width':1280,'height':720})
@@ -1323,9 +1401,24 @@ with sync_playwright() as pw:
     draft.on('console',lambda m: errors.append(m.text) if m.type=='error' else None)
     if OFFLINE:
         draft.route('**/*',lambda route: route.continue_() if route.request.url.startswith(BASE) else route.abort())
+    draft.add_init_script('''(() => {
+      window.SpeechRecognition = class {
+        start() {
+          if (this.lang !== 'zh-CN') throw Error('Wrong language');
+          setTimeout(() => this.onresult({results:[[{transcript:'灯泡'}]]}), 80);
+        }
+        stop() { this.onend(); }
+        abort() { this.onend(); }
+      };
+    })()''')
     draft.goto(BASE)
-    circuit_tile=draft.locator('[data-template-id="4b-u2-l2"] .cover-open')
-    circuit_tile.click()
+    draft.locator('#voicePrepBtn').click()
+    expect(draft.locator('#voicePrepBtn')).to_have_attribute('aria-pressed','true')
+    expect(draft.locator('#agentGoalInput')).to_have_value('灯泡')
+    draft.locator('#voicePrepBtn').click()
+    expect(draft.locator('#voicePrepBtn')).to_have_attribute('aria-pressed','false')
+    draft.locator('#agentGoalInput').fill('简易电路')
+    draft.locator('#lessonSuggestions [data-suggested-lesson="4b-u2-l2"]').click()
     expect(draft.locator('.stage-viewport #resetCameraBtn')).to_be_visible()
     expect(draft.locator('.stage-guide')).to_be_visible()
     draft.locator('#dismissStageGuideBtn').click()
@@ -1346,8 +1439,13 @@ with sync_playwright() as pw:
     first.locator('summary').click()
     first.locator('[data-act-field="title"]').fill('从灯泡观察开始')
     draft.locator('#circuitRecordBtn').click()
+    draft.locator('.stage-camera-tools [data-sound-toggle]').click()
+    expect(draft.locator('.stage-camera-tools [data-sound-toggle]')).to_have_text('🔇')
     draft.reload()
-    circuit_tile.click()
+    resume=draft.locator('#recentPrep [data-resume-prep]').first
+    expect(resume).to_contain_text('简易电路（已改剧本 · 1 条记录）')
+    resume.click()
+    expect(draft.locator('.stage-camera-tools [data-sound-toggle]')).to_have_text('🔇')
     expect(first.locator('h4')).to_have_text('第 1 幕 · 从灯泡观察开始')
     expect(added.locator('h4')).to_have_text('第 5 幕 · 小组交换证据')
     expect(draft.locator('#recordsTabCount')).to_have_text('(1)')
@@ -1370,6 +1468,23 @@ with sync_playwright() as pw:
     expect(draft.locator('#captureSceneBtn')).to_be_hidden()
     expect(draft.locator('#boardKeyHint')).to_be_visible()
     whiteboard(draft)
+    expect(draft.locator('.stage-top-btns [data-sound-toggle]')).to_have_text('🔇')
+    draft.locator('.stage-top-btns [data-sound-toggle]').click()
+    expect(draft.locator('.stage-top-btns [data-sound-toggle]')).to_have_text('🔊')
+    overlay=draft.locator('#boardGuessOverlay')
+    draft.keyboard.press('b')
+    expect(overlay).to_be_focused()
+    draft.wait_for_function("getComputedStyle(document.querySelector('#boardGuessOverlay')).opacity === '1'")
+    assert overlay.bounding_box() == dict(x=0,y=0,width=1280,height=720)
+    expect(overlay).to_contain_text('请先猜想实验现象')
+    expect(draft.locator('#whiteboardDock')).to_have_attribute('inert','')
+    draft.keyboard.press('b')
+    expect(overlay).to_be_hidden()
+    draft.locator('#boardGuessBtn').click()
+    expect(overlay).to_be_visible()
+    overlay.click()
+    expect(overlay).to_be_hidden()
+    expect(draft.locator('#boardGuessBtn')).to_be_focused()
     draft.locator('#toggleDockBtn').click()
     expect(draft.locator('#stageHud .hud-metric').first).to_be_visible()
     assert float(draft.locator('#stageHud .hud-metric').first.evaluate('(e) => parseFloat(getComputedStyle(e).fontSize)')) >= 24

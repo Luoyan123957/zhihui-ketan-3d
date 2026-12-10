@@ -574,6 +574,7 @@ export function createScene(container, callbacks = {}) {
 
   function applyControl(cmd = {}) {
     const previousFault = state.faultType;
+    const wasClosed = state.switchClosed;
     const wasShort = state.mode === 'short';
     if ((cmd.resetFault || cmd.faultType === 'none') && state.faultType !== 'none') {
       state.faultType = 'none';
@@ -625,6 +626,7 @@ export function createScene(container, callbacks = {}) {
       paintThermometer();
     }
     syncCircuitState();
+    if (state.switchClosed !== wasClosed) callbacks.onSound?.('switch');
     revealFault(cmd, previousFault, state.faultType);
     if (cmd.record) {
       recordCurrent('AI记录');
@@ -737,6 +739,7 @@ export function createScene(container, callbacks = {}) {
       const seconds = Math.max(0, now - shortStarted) / 1000;
       heat = 1 - Math.exp(-seconds / 2.3);
       const temperatureC = Math.round(25 + 43 * heat);
+      if (state.temperatureC < 38 && temperatureC >= 38) callbacks.onSound?.('short');
       if (state.temperatureC !== temperatureC) {
         state.temperatureC = temperatureC;
         paintThermometer();

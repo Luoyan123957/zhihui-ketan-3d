@@ -223,7 +223,7 @@ function buildFaultTrialControl(engine, mode, faultId) {
   }
   if (engine === 'optics') {
     if (mode === 'reflect') {
-      return sanitizeControl(engine, { mode: 'reflect', mirrorAngle: 27, laserAngle: 0 });
+      return sanitizeControl(engine, { mode: 'reflect', mirrorAngle: faultId === 'diffuse_paper' ? 45 : 27, laserAngle: 0 });
     }
     return sanitizeControl(engine, { mode: 'straight', offset: 0.52, laserAngle: 0 });
   }

@@ -416,6 +416,7 @@ export function createScene(container, callbacks = {}) {
       if (incoming < 0) {
         pushVelocity.addScaledVector(contactNormal, -1.58 * incoming);
         state.collisionCount++;
+        callbacks.onSound?.('impact');
         impactAt = now;
       }
       pushVelocity.addScaledVector(pushDirection, -pushDirection.dot(pushVelocity));

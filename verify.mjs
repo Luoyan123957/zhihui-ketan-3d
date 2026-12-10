@@ -254,7 +254,7 @@ async function testThreeScenesContract() {
 
 function testFaultInquiry() {
   assert.equal(Object.values(FAULT_CASES).flat().length, 9);
-  assert.deepEqual(Object.values(FAULTS).map((group) => Object.keys(group).length), [5, 4, 3, 2]);
+  assert.deepEqual(Object.values(FAULTS).map((group) => Object.keys(group).length), [5, 4, 3, 3]);
   assert.deepEqual(Object.entries(FAULTS.pendulum).filter(([, entry]) => !entry.omitFromTrialMenu).map(([id]) => id),
     ['mixed_variables', 'push_release', 'half_as_one']);
   for (const [engine, cases] of [...Object.entries(FAULT_CASES), ['optics', REFLECTION_CASES]]) {
@@ -310,9 +310,12 @@ function testFaultInquiry() {
 
   assert.equal(gaugeIndication(0, 'unzeroed_gauge'), 0.8);
   assert.ok(Math.abs(gaugeIndication(3.13, 'unzeroed_gauge') - 3.93) < 1e-9);
-  const jerky = inclineSample('jerky_pull', 3.13, 1 / 16, 2, 2.7, 0.5);
-  const steady = inclineSample('none', 3.13, 1 / 16, 2, 2.7, 0.5);
-  assert.ok(jerky.progress < steady.progress && jerky.force - steady.force > 1 && jerky.force - steady.force < 1.2);
+  const jerky = inclineSample('jerky_pull', 3.13, 1 / 40, 2, 2.7, 0.5);
+  const steady = inclineSample('none', 3.13, 1 / 40, 2, 2.7, 0.5);
+  assert.ok(jerky.progress < steady.progress && jerky.force - steady.force > 1 && jerky.pullAngle === 36);
+  assert.equal(steady.pullAngle, undefined);
+  assert.equal(findFaultCommand('mechanics', '模拟测力计斜着向上拉').faultType, 'jerky_pull');
+  assert.equal(findFaultCommand('optics', '演示粗糙白纸漫反射').faultType, 'diffuse_paper');
 
   const cards = [0, OPTICS_FAULT_SETTINGS.misaligned_card.offset, 0].map((z, x) => ({ position: { x, z } }));
   const levelRay = () => ({ z: 0 });
@@ -531,7 +534,7 @@ function testPrintableLesson() {
       const notes = buildLessonNotes(lesson, direction);
       const count = engine === 'circuit' ? 5 : engine === 'pendulum' ? 4
         : engine === 'mechanics' && direction.initialPreset.mode === 'inclined_plane' ? 3
-        : engine === 'optics' && direction.initialPreset.mode !== 'shadow' ? 1 : 2;
+        : engine === 'optics' && direction.initialPreset.mode === 'straight' ? 1 : 2;
       assert.equal(notes.length, count, lesson.title);
       assert.ok(notes.every((note) => note.question.endsWith('？') && note.correction), lesson.title);
     }
@@ -675,6 +678,7 @@ async function testServerHttpAndSecurity() {
       '/data/lesson_plan.js',
       '/data/fault_inquiry.js',
       '/scenes/fault_physics.js',
+      '/scenes/sound_fx.js',
       '/vendor/three-r160/three.module.min.js',
       '/vendor/three-r160/OrbitControls.js',
       '/scenes/scene_utils.js',
