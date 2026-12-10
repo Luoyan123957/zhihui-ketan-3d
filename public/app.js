@@ -17,7 +17,7 @@ import {
   SANDBOX_SYSTEM_PROMPT,
   buildSandboxUserPrompt,
   buildRepairPrompt
-} from './data/sandbox_presets.js?v=classroom-v20';
+} from './data/sandbox_presets.js';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS } from './data/agent_planner.js';
@@ -1589,9 +1589,9 @@ function renderPendulumHud(s) {
     : pushed && !investigating ? `撞架 ${s.collisionCount} 次${s.stopped ? ' · 已停摆' : ''}`
     : wrongCount ? `标准 ${s.swingCount / 2} · 错数 ${s.swingCount} 次` : `${s.swingCount} 次`;
   els.stageHud.innerHTML = `
-    ${comparison ? `<div class="hud-box prep-hud"><strong>${comparison.label}</strong>
+    ${comparison ? `<div class="hud-box prep-hud pendulum-parameter-box"><strong>${comparison.label}</strong>
       <div>${comparison.sides.join(' / ')}</div>
-      <div>${s.compareMode === 'mass' ? '摆绳等长，比较摆重' : '摆条等长，比较悬点到重心的距离'}</div></div>` : `<div class="hud-box prep-hud">
+      <div>${s.compareMode === 'mass' ? '摆绳等长，比较摆重' : '摆条等长，比较悬点到重心的距离'}</div></div>` : `<div class="hud-box prep-hud pendulum-parameter-box">
       <div><strong>单摆实时参数</strong><span class="hud-instruction">（T = 2π√(L/g)）</span></div>
       ${pushed ? '' : `<div class="hud-metric">模型周期 T = ${s.periodSec.toFixed(2)} s</div>`}
       <div>摆长 <b>${s.faultType === 'mixed_variables' && !investigating ? s.effectiveLengthCm : s.lengthCm} cm</b> · ${escapeHtml(s.massLabel)} · ${escapeHtml(s.gravityLabel)}</div>
@@ -1787,13 +1787,14 @@ function syncCircuitDeckButtons(s) {
 function renderEarthHud(s) {
   const info = s.layerInfo || appState.sceneModule.EARTH_LAYERS_INFO.none;
   els.stageHud.innerHTML = `
-    <div class="hud-box dark">
+    <div class="hud-box dark earth-readout">
       <div><strong>当前剖切角度：${s.cutAngle}°</strong> · ${s.autoRotate ? '自转中' : '已暂停自转'}</div>
       <div class="hud-metric">${escapeHtml(info.name)}</div>
       <div><b>厚度：</b>${escapeHtml(info.thickness)}</div>
-      <div><b>温度：</b>${escapeHtml(info.temp)}</div>
-      <div><b>状态：</b>${escapeHtml(info.stateDesc)}</div>
-      <div style="margin-top:4px;color:#bae6fd;">💡 ${escapeHtml(info.tip)}</div>
+      ${s.highlightLayer === 'none' ? '' : `
+        <div><b>温度：</b>${escapeHtml(info.temp)}</div>
+        <div><b>状态：</b>${escapeHtml(info.stateDesc)}</div>
+      `}
     </div>`;
 }
 
@@ -1858,11 +1859,12 @@ const OPTICS_CONTROLS = {
   straight: [['offset', '2 号挡板偏移', -8, 8, 0.1, ' cm', 10], ['laserAngle', '激光方向', -12, 12, 1, '°']],
   reflect: [['mirrorAngle', '镜面旋转', -60, 60, 1, '°'], ['laserAngle', '激光方向', -12, 12, 1, '°']],
   periscope: [['secondMirrorAngle', '下镜角度', 25, 65, 1, '°']],
-  shadow: [['sunAltitude', '太阳高度', 30, 80, 1, '°'], ['sunAzimuth', '太阳方位', 0, 359, 1, '°']]
+  shadow: [['sunAltitude', '太阳高度', 30, 80, 1, '°'], ['sunAzimuth', '太阳方位（东南 → 正南 → 西南）', 135, 225, 1, '°']]
 };
 const MECHANICS_CONTROLS = {
   inclined_plane: [['angle', '倾角', 15, 60, 1, '°']],
-  lever: [['pivot', '支点位置', -1.4, 1.4, 0.1, ' 格'], ['leftWeights', '左钩码', 0, 5, 1, ' 个'], ['rightWeights', '右钩码', 0, 5, 1, ' 个']],
+  lever: [['pivot', '支点位置', -2.8, 2.8, 0.2, ' 格', 2], ['leftSlot', '左挂点', 1, 4, 1, ' 格'],
+    ['leftWeights', '左钩码', 0, 5, 1, ' 个'], ['rightSlot', '右挂点', 1, 4, 1, ' 格'], ['rightWeights', '右钩码', 0, 5, 1, ' 个']],
   cart: [['pullForce', '牵引力', 0.2, 3, 0.1, ' N']]
 };
 
@@ -1933,6 +1935,10 @@ function syncNewSceneControls(s) {
   }
 
   const { formatHudMetrics } = appState.sceneModule;
+  const comparingForces = s.mode === 'inclined_plane';
+  const outOfRange = comparingForces && s.gaugeReading > 5;
+  const forceMetric = comparingForces ? `斜面拉力 ${formatHudMetrics([s.gaugeReading, ' N', 2])}` : '';
+  const weightMetric = comparingForces ? `竖直物重 ${s.directForce.toFixed(2)} N（对比）` : '';
   let title, metric, hint;
   if (optics) {
     if (s.mode === 'periscope') {
@@ -1953,7 +1959,7 @@ function syncNewSceneControls(s) {
     } else {
       title = '阳光下的影子';
       metric = `影长 ${formatHudMetrics([s.shadowLength, ' m', 2])} · 影子方位 ${s.shadowAzimuth}°`;
-      hint = '改变太阳的位置，比较立杆影子的方向和长度。';
+      hint = '北半球中纬度示意。改变太阳的位置，比较立杆影子的方向和长度。';
     }
   } else {
     const lever = s.mode === 'lever';
@@ -1972,31 +1978,33 @@ function syncNewSceneControls(s) {
       hint = '使用相同木块和表面，同时拉动，比较拉力及沿坡距离。';
     } else if (lever) {
       title = Math.abs(s.leftMoment - s.rightMoment) < 1e-7 ? '杠杆平衡' : '杠杆倾斜';
-      metric = '左 ' + s.leftMoment.toFixed(2) + ' · 右 ' + s.rightMoment.toFixed(2) + ' kg·m';
-      hint = '力矩指标为质量 × 力臂。点击 3D 槽增加钩码，按住 Shift 点击减少。';
+      metric = s.leverComparison;
+      hint = '从支点数到挂点，再乘钩码个数。点击 3D 托盘加钩码，按住 Shift 点击可减少。';
     } else if (cart) {
       title = '小车等距计时 · 2 m';
       metric = s.running || s.canRecord ? '秒表 ' + formatHudMetrics([s.elapsed, ' s', 2]) : '等待发车';
       hint = '保持距离不变，改变牵引力或表面后再发车。';
     } else {
       title = '斜面匀速测力';
-      metric = '当前测力计实时读数 ' + formatHudMetrics([s.gaugeReading, ' N', 2]);
-      hint = s.running || s.canRecord ? '直接提力 ' + s.directForce.toFixed(2) + ' N' : '点击木块或「拉动测力」，结束后自动记表。';
+      metric = outOfRange ? forceMetric + '（超量程）' : s.running || s.canRecord
+        ? forceMetric : '当前测力计实时读数 ' + formatHudMetrics([s.gaugeReading, ' N', 2]);
+      hint = outOfRange ? '5 N 测力计已到量程上限，超出部分为模型计算值。' : '点击木块或「拉动测力」，结束后自动记表。';
       if (s.faultType === 'jerky_pull' && s.canRecord) hint += ' · 本次峰值 ' + s.peakReading.toFixed(2) + ' N';
     }
   }
-  const comparingForces = s.mode === 'inclined_plane' && (s.running || s.canRecord);
   const boardMetric = s.mode === 'slope_compare' && (s.running || s.canRecord)
     ? s.slopes.map(({ angle, force, length }) => '<span>' + angle + '° · ' + force.toFixed(2) + ' N · ' + length.toFixed(2) + ' m</span>').join('')
-    : s.mode === 'inclined_plane' ? `拉力 ${formatHudMetrics([s.gaugeReading, ' N', 2])}`
+    : comparingForces ? `<span>${forceMetric}${outOfRange ? '（超量程）' : ''}</span><span>${weightMetric}</span>`
+    : s.mode === 'lever' ? s.leverComparison.split(' · ').map((line) => `<span>${line}</span>`).join('')
     : s.mode === 'reflect' && s.hit ? '🎯 反射命中' : '';
   const unstable = s.faultType === 'jerky_pull' && s.running && !s.paused;
   const unstableStyle = unstable ? ' style="--unstable-reading:' + (0.57 + 0.43 * Math.min(1,
     Math.abs(s.gaugeReading - s.inclinedForce) / 1.4)).toFixed(2) + '"' : '';
   els.stageHud.innerHTML = `<div class="hud-box"${unstableStyle}><strong>${title}</strong>
     <div class="hud-metric ${boardMetric ? 'prep-hud' : ''}">${metric}</div>
-    ${boardMetric ? `<div class="hud-metric board-only ${s.mode === 'slope_compare' ? 'slope-hud' : ''}">${boardMetric}</div>` : ''}
-    <div class="${comparingForces ? '' : 'hud-instruction'}">${hint}</div></div>`;
+    ${boardMetric ? `<div class="hud-metric board-only ${optics ? '' : 'slope-hud'}">${boardMetric}</div>` : ''}
+    ${weightMetric ? `<div class="prep-hud">${weightMetric}</div>` : ''}
+    <div class="hud-instruction">${hint}</div></div>`;
 }
 
 function showSandboxBlueprint(lesson, message = '') {
@@ -2306,7 +2314,7 @@ function initCopilotGreeting(ctx, dir, engine) {
       '模拟连接点接触不良故障'
     ],
     optics: ['切换到光的反射并把镜面调到 45 度', '挡板偏移 5 厘米', '把太阳高度调到 60 度', '记录当前光路'],
-    mechanics: ['把斜面调到 30 度并拉动测力', '换成粗糙毛巾', '切换杠杆并在左侧放 3 个钩码', '记录当前力矩'],
+    mechanics: ['把斜面调到 30 度并拉动测力', '换成粗糙毛巾', '切换杠杆并在左侧放 3 个钩码', '记录当前格数与钩码个数'],
     earth: [
       '把地球剖开 90 度并讲解地幔',
       '高亮最中心的内核并记入表格',
@@ -2586,8 +2594,8 @@ async function handleCopilotSend(userText) {
 - pendulum: { lengthCm?: 15..60, mass?: "light"|"medium"|"heavy", gravity?: "earth"|"moon", speed?: 1|2, startTimer?: boolean, record?: boolean, reset?: boolean }
 - circuit: { mode?: "closed"|"open"|"short"|"fault"|"test", material?: "copper"|"iron"|"eraser"|"plastic"|"graphite", switchClosed?: boolean, batteries?: 1|2, showFlow?: boolean, record?: boolean, reset?: boolean }
 - earth: { cutAngle?: 0..180, highlightLayer?: "none"|"crust"|"mantle"|"outer_core"|"inner_core", autoRotate?: boolean, record?: boolean, reset?: boolean }
-- optics: { mode?: "straight"|"reflect"|"shadow", offset?: -0.8..0.8（0.1 对应 1 厘米）, mirrorAngle?: -60..60, laserAngle?: -12..12, sunAltitude?: 30..80, sunAzimuth?: 0..359, record?: boolean, reset?: boolean }
-- mechanics: { mode?: "inclined_plane"|"lever"|"cart", angle?: 15..60, surface?: "wood"|"towel", pivot?: -1.4..1.4, leftWeights?: 0..5, rightWeights?: 0..5, pullForce?: 0.2..3, start?: boolean, record?: boolean, reset?: boolean }
+- optics: { mode?: "straight"|"reflect"|"shadow", offset?: -0.8..0.8（0.1 对应 1 厘米）, mirrorAngle?: -60..60, laserAngle?: -12..12, sunAltitude?: 30..80, sunAzimuth?: 135..225, record?: boolean, reset?: boolean }
+- mechanics: { mode?: "inclined_plane"|"lever"|"cart", angle?: 15..60, surface?: "wood"|"towel", pivot?: -1.4..1.4, leftSlot?: 1..4, rightSlot?: 1..4, leftWeights?: 0..5, rightWeights?: 0..5, pullForce?: 0.2..3, start?: boolean, record?: boolean, reset?: boolean }
 - solar_sandbox / ai_sandbox: { speed?: 0..4, paused?: boolean, moonAngle?: 0..360, record?: boolean, focusPlanet?: "sun"|"mercury"|"venus"|"earth"|"mars"|"jupiter"|"saturn"|"uranus"|"neptune", reset?: boolean }
 ${appState.inquiry?.available ? '- 当前实验可用 faultType 进入正向试错，可选值为 ' + Object.keys(currentFaults()).join('、') + '。用 resetFault: true 撤销错误。' : ''}`;
 

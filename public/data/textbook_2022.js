@@ -934,9 +934,9 @@ export const TEXTBOOK_VOLUMES = [
             lessonType: '器材实验类',
             presetEngine: 'mechanics',
             equipmentList: ['带刻度的杠杆尺', '三角支点', '金属钩码'],
-            interactionBlueprint: '左右移动支点并点杠杆两端增减钩码，观察力矩读数、倾斜方向和平衡状态。',
+            interactionBlueprint: '移动支点与挂点，增减两侧钩码，比较格数与钩码个数的乘积，观察杠杆是否平衡。',
             summary: '移动支点位置撬动大石头或钩码，认识省力杠杆、费力杠杆与等臂杠杆。',
-            pedagogyTip: '实操撬棍杠杆尺后，3D 可任意拖动支点位置并实时标注力臂长度与平衡力矩。',
+            pedagogyTip: '先用杠杆尺数一数支点到挂点有几格，再用 3D 对照两侧「格数 × 钩码个数」相等时的现象。',
             keyVariables: ['支点位置', '动力臂/阻力臂']
           }
         ]
@@ -1220,9 +1220,9 @@ export function getFallbackDirections(lesson, coreConcept, gradeBand) {
       ['绿灯不亮，反射光去哪了？', '直接进入第 1 案。沿实验台上的光束追踪反射光斑，选出嫌疑步骤。', { mode, ...mystery }]
     ]);
     if (mode === 'shadow') return build([
-      ['太阳高度与影长实测', '在全景台面调太阳高度与方位，测量影长。', { mode, sunAltitude: 50, sunAzimuth: 35 }],
-      ['俯看方向与影子', '在高处观察立杆、太阳方位和背光侧的影子。', { mode, sunAltitude: 65, sunAzimuth: 90 }],
-      ['傍晚长影挑战', '从偏低的傍晚太阳开始，预测太阳升高后影子如何变化。', { mode, sunAltitude: 30, sunAzimuth: 265 }, '🌇 先记下傍晚的影长和方位，再把太阳升高对照。']
+      ['太阳高度与影长实测', '从东南方的上午太阳开始，测量影长。', { mode, sunAltitude: 50, sunAzimuth: 135 }],
+      ['俯看方向与影子', '从高处观察正南方太阳与正北方影子。', { mode, sunAltitude: 65, sunAzimuth: 180 }],
+      ['下午长影挑战', '从西南方较低的太阳开始，预测太阳升高后影子如何变化。', { mode, sunAltitude: 30, sunAzimuth: 225 }, '🌇 先记下下午的影长和方位，再把太阳升高对照。']
     ]);
     return build([
       ['带孔卡纸全景实测', '调节卡纸与激光笔，测出怎样排列才能点亮标靶。', { mode, offset: 0 }],

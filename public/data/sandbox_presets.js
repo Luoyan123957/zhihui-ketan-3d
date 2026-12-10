@@ -1,3 +1,5 @@
+import { createEarthSurfaceCanvas } from './earth_surface.js';
+
 export const THREE_IMPORTMAP_HTML = `<script type="importmap">
 {
   "imports": {
@@ -43,6 +45,16 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       background: rgba(15, 23, 42, 0.84); border: 1px solid rgba(148, 163, 184, 0.28);
       backdrop-filter: blur(10px); padding: 10px 16px; border-radius: 14px;
     }
+    .scale-note { position: absolute; right: 16px; bottom: 68px; font-size: 12px; color: #edf4ff;
+      background: #0f172acc; border-radius: 6px; padding: 4px 9px; pointer-events: none; }
+    body[data-board="1"] .hud-top { top: 12vh; }
+    body[data-board="1"] .controls-bar { bottom: 10vh; }
+    body[data-board="1"] .scale-note { bottom: calc(10vh + 52px); }
+    @media (max-width: 640px) {
+      body[data-board="1"] .hud-top { right: 10px; left: 10px; top: 14vh; gap: 4px; }
+      body[data-board="1"] .badge-title p, body[data-board="1"] .planet-card p { display: none; }
+      body[data-board="1"] .planet-card { width: auto; max-width: min(47%, 220px); }
+    }
     .controls-bar { width: max-content; max-width: calc(100% - 24px); justify-content: center; }
     [hidden] { display: none !important; }
     #phaseDisk { display: block; margin: 8px auto; width: 76px; height: 76px; }
@@ -71,10 +83,12 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       <div class="meta" id="cardMeta">直径约 139 万千米 · 表面温度约 5500°C</div>
     </div>
   </div>
+  <p class="scale-note" id="scaleNote" hidden>※ 非真实大小与距离比例示意</p>
   <div class="controls-bar">
     <label id="moonControl" hidden>月球轨道位置 <input id="moonAngle" type="range" min="0" max="360" value="40" /> <span id="moonVal">40°</span></label>
     <label id="orbitSpeed">公转速度 <input id="speedSlider" type="range" min="0" max="4" step="0.1" value="1" /> <span id="speedVal">1.0x</span></label>
     <button id="togglePauseBtn">⏸ 暂停公转</button>
+    <button id="focusEclipseSpot" class="secondary" hidden>🔎 看地表影斑</button>
     <button id="resetViewBtn" class="secondary">🔄 重置全景</button>
     <button id="recordPlanetBtn">📝 记入实验表</button>
   </div>
@@ -146,6 +160,13 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       return tex;
     }
 
+    const createEarthSurfaceCanvas = ${createEarthSurfaceCanvas.toString()};
+    function makeEarthTexture() {
+      const tex = new THREE.CanvasTexture(createEarthSurfaceCanvas());
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
     const PLANET_SPECS = [
       { key: 'sun', name: '太阳 (Sun)', tag: '太阳系中心恒星', radius: 2.9, distance: 0, speed: 0, base: '#fbbf24', stripe: '#f97316', desc: '太阳是太阳系唯一发光发热的恒星，用强大引力把八颗行星聚拢在太阳系大家庭中。', meta: '位置：中心 · 表面温度约 5500°C' },
       { key: 'mercury', name: '水星 (Mercury)', tag: '第 1 颗 · 岩质行星', radius: 0.42, distance: 5.2, speed: 1.9, base: '#94a3b8', stripe: '#64748b', desc: '离太阳最近、体积最小的行星，几乎没有大气层，昼夜温差极大，公转速度最快。', meta: '距日约 0.39 AU · 公转周期 88 天' },
@@ -175,7 +196,7 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       const pivot = new THREE.Group();
       scene.add(pivot);
 
-      const tex = makePlanetTexture(spec.base, spec.stripe, spec.key !== 'sun');
+      const tex = spec.key === 'earth' ? makeEarthTexture() : makePlanetTexture(spec.base, spec.stripe, spec.key !== 'sun');
       const mat = spec.key === 'sun'
         ? new THREE.MeshBasicMaterial({ map: tex })
         : new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65, metalness: 0.08 });
@@ -215,17 +236,109 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
     const moonSlider = document.getElementById('moonAngle');
     const phaseDisk = document.getElementById('phaseDisk');
     const moonInfo = { angle: 40, phase: '', eclipse: '' };
-    const moon = new THREE.Mesh(new THREE.SphereGeometry(0.33, 36, 24), new THREE.MeshStandardMaterial({ color: 0xc6c6ce, roughness: 0.94 }));
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.2, 36, 24), new THREE.MeshBasicMaterial({ color: 0xffc65f }));
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.83, 36, 24), new THREE.MeshStandardMaterial({
-      map: makePlanetTexture('#2563eb', '#40a879', true), roughness: 0.76
+    const moonRadius = 0.33;
+    const sunRadius = 1.2;
+    const earthRadius = 0.83;
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(moonRadius, 36, 24), new THREE.MeshStandardMaterial({ color: 0xc6c6ce, roughness: 0.94 }));
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(sunRadius, 48, 24), new THREE.MeshBasicMaterial({ color: 0xffc65f }));
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(earthRadius, 64, 48), new THREE.MeshStandardMaterial({
+      map: makeEarthTexture(), roughness: 0.76
     }));
-    const umbra = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshBasicMaterial({ color: 0x25253c }));
     const orbit = new THREE.Mesh(new THREE.RingGeometry(2.23, 2.25, 80), new THREE.MeshBasicMaterial({ color: 0x5591b7, side: THREE.DoubleSide }));
     orbit.rotation.x = -Math.PI / 2;
     lamp.position.x = -8.7;
-    const resetPosition = lunar ? [-2.2, 5.6, 13.8] : [0, 26, 42];
-    const resetTarget = lunar ? [-2.55, 0, 0] : [0, 0, 0];
+    globe.rotation.y = Math.PI * 0.56;
+    lamp.name = 'eclipse-sun';
+    moon.name = 'eclipse-moon';
+    globe.name = 'eclipse-earth';
+
+    function celestialLabel(text, body, rise) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 96;
+      const ink = canvas.getContext('2d');
+      ink.fillStyle = '#162a48';
+      ink.beginPath();
+      ink.roundRect(22, 8, 212, 80, 22);
+      ink.fill();
+      ink.fillStyle = '#f8fbff';
+      ink.textAlign = 'center';
+      ink.font = 'bold 53px sans-serif';
+      ink.fillText(text, 128, 68);
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false, toneMapped: false, sizeAttenuation: false }));
+      badge.name = text;
+      badge.position.set(0, rise, 0);
+      badge.scale.set(0.105, 0.039375, 1);
+      body.add(badge);
+    }
+
+    const shadowVolumes = [
+      ['lunar-penumbra', true, 0x789bc0, 0.18],
+      ['lunar-umbra', false, 0x344263, 0.50]
+    ].map(([name, outer, color, opacity]) => {
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+        color, opacity, transparent: true, depthWrite: false, toneMapped: false
+      }));
+      mesh.name = name;
+      return { mesh, outer };
+    });
+    const upAxis = new THREE.Vector3(0, 1, 0);
+    const globeSphere = new THREE.Sphere(globe.position, earthRadius);
+    const shadowSpot = new THREE.Mesh(new THREE.SphereGeometry(earthRadius + 0.003, 64, 48), new THREE.ShaderMaterial({
+      uniforms: {
+        sunCenter: { value: lamp.position }, moonCenter: { value: moon.position },
+        sunRadius: { value: sunRadius }, moonRadius: { value: moonRadius }
+      },
+      transparent: true, depthWrite: false,
+      vertexShader: [
+        'varying vec3 surface;',
+        'void main() { surface = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
+      ].join(' '),
+      fragmentShader: [
+        'uniform vec3 sunCenter, moonCenter; uniform float sunRadius, moonRadius; varying vec3 surface;',
+        'void main() {',
+        '  vec3 s = sunCenter - surface; vec3 m = moonCenter - surface;',
+        '  if (dot(s, surface) <= 0.0 || dot(m, s) <= 0.0 || length(m) >= length(s)) discard;',
+        '  float ds = asin(sunRadius / length(s)); float dm = asin(moonRadius / length(m));',
+        '  float separation = acos(clamp(dot(normalize(s), normalize(m)), -1.0, 1.0));',
+        '  float edge = ds + dm; float umbra = dm - ds;',
+        '  if (separation >= edge) discard;',
+        '  float shade = 1.0 - smoothstep(max(0.0, umbra), edge, separation);',
+        '  float alpha = separation <= umbra ? 0.96 : 0.65 * shade * min(1.0, dm * dm / (ds * ds));',
+        '  gl_FragColor = vec4(0.017, 0.024, 0.039, alpha);',
+        '}'
+      ].join(' ')
+    }));
+    shadowSpot.name = 'earth-eclipse-shadow';
+    shadowSpot.renderOrder = 1;
+
+    function updateShadowVolumes() {
+      const axis = moon.position.clone().sub(lamp.position);
+      const distance = axis.length();
+      axis.normalize();
+      const ray = new THREE.Ray(moon.position, axis);
+      const surface = ray.intersectSphere(globeSphere, new THREE.Vector3());
+      const end = surface ? surface.distanceTo(moon.position) : moon.position.distanceTo(globe.position) + earthRadius;
+      for (const { mesh, outer } of shadowVolumes) {
+        // Common tangents to the sphere silhouettes define the shadow boundaries.
+        const slopeSin = (outer ? sunRadius + moonRadius : sunRadius - moonRadius) / distance;
+        const apex = moonRadius / slopeSin;
+        const start = moonRadius * slopeSin * (outer ? -1 : 1);
+        const stop = outer ? end : Math.min(end, apex);
+        const slope = slopeSin / Math.sqrt(1 - slopeSin * slopeSin);
+        const fromRadius = slope * (outer ? apex + start : apex - start);
+        const toRadius = slope * (outer ? apex + stop : apex - stop);
+        mesh.geometry.dispose();
+        mesh.geometry = new THREE.CylinderGeometry(toRadius, fromRadius, stop - start, 48, 1, true);
+        mesh.position.copy(ray.at((start + stop) / 2, new THREE.Vector3()));
+        mesh.quaternion.setFromUnitVectors(upAxis, axis);
+      }
+    }
+
+    const resetPosition = model === 'eclipse' ? [-9.2, 4.25, 10.15] : lunar ? [-2.2, 5.6, 13.8] : [0, 26, 42];
+    const resetTarget = model === 'eclipse' ? [-4.1, 0.35, 0] : lunar ? [-2.55, 0, 0] : [0, 0, 0];
 
     function updateMoon(angle) {
       if (!lunar) return;
@@ -244,14 +357,17 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       const apparentAngle = Math.acos(THREE.MathUtils.clamp(1 - 2 * illuminated, -1, 1));
       const phaseIndex = Math.round(apparentAngle / (Math.PI / 4));
       moonInfo.phase = phases[theta <= Math.PI ? phaseIndex : (8 - phaseIndex) % 8];
-      const moonSize = Math.asin(0.33 / moon.position.length());
-      const sunSize = Math.asin(1.2 / lamp.position.length());
-      moonInfo.eclipse = separation < moonSize - sunSize ? '模型中心观测点可见日全食'
-        : separation < moonSize + sunSize ? '模型中心观测点可见日偏食' : '模型中心观测点未见日食';
-      const ray = new THREE.Ray(moon.position, moon.position.clone().sub(lamp.position).normalize());
-      const spot = ray.intersectSphere(new THREE.Sphere(globe.position, 0.833), new THREE.Vector3());
-      umbra.visible = model === 'eclipse' && spot !== null && separation < moonSize + sunSize;
-      if (umbra.visible) umbra.position.copy(spot).multiplyScalar(0.95);
+      if (model === 'eclipse') {
+        const observer = sunDir.clone().multiplyScalar(earthRadius);
+        const apparentMoon = moon.position.clone().sub(observer);
+        const apparentSun = lamp.position.clone().sub(observer);
+        const offset = apparentMoon.angleTo(apparentSun);
+        const moonSize = Math.asin(moonRadius / apparentMoon.length());
+        const sunSize = Math.asin(sunRadius / apparentSun.length());
+        moonInfo.eclipse = offset < moonSize - sunSize ? '模型中心观测点可见日全食'
+          : offset < moonSize + sunSize ? '模型中心观测点可见日偏食' : '模型中心观测点未见日食';
+        updateShadowVolumes();
+      }
       document.getElementById('cardName').textContent = model === 'eclipse' ? moonInfo.eclipse : moonInfo.phase;
       document.getElementById('cardMeta').textContent = model === 'eclipse'
         ? '日月视方向夹角：' + THREE.MathUtils.radToDeg(separation).toFixed(1) + '°'
@@ -281,19 +397,33 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
     }
 
     if (lunar) {
-      scene.add(lamp, globe, moon, orbit, umbra);
+      scene.add(lamp, globe, moon, orbit);
+      if (model === 'eclipse') {
+        celestialLabel('太阳', lamp, 1.60);
+        celestialLabel('月球', moon, 0.66);
+        celestialLabel('地球', globe, 1.22);
+        scene.add(shadowSpot, ...shadowVolumes.map(({ mesh }) => mesh));
+        document.getElementById('scaleNote').hidden = false;
+        const focusSpot = document.getElementById('focusEclipseSpot');
+        focusSpot.hidden = false;
+        focusSpot.addEventListener('click', () => {
+          controls.target.set(-0.67, -0.10, 0);
+          camera.position.set(-3.65, 1.1, 2.1);
+          controls.update();
+        });
+      }
       sunLight.position.copy(lamp.position);
-      sunLight.intensity = 7;
+      sunLight.intensity = model === 'eclipse' ? 10 : 7;
       document.getElementById('moonControl').hidden = false;
       document.getElementById('orbitSpeed').hidden = true;
       document.getElementById('togglePauseBtn').hidden = true;
       document.getElementById('modelTitle').textContent = model === 'eclipse' ? '日食 · 日地月 3D 模型' : '月相变化 · 日地月 3D 模型';
       document.getElementById('modelHint').textContent = '转动视角，拖滑块改变月球位置 · 模型尺寸和距离经过简化';
       document.getElementById('cardTag').textContent = '从地球观察';
-      document.getElementById('cardDesc').textContent = model === 'eclipse' ? '比较不同位置时，月球会不会遮住太阳。' : '对照月球位置和地球视角下的受光面。';
+      document.getElementById('cardDesc').textContent = model === 'eclipse' ? '深色本影内可见日全食，浅色半影内可见日偏食。转动视角看月影落在哪里。' : '对照月球位置和地球视角下的受光面。';
       phaseDisk.hidden = model !== 'phase';
       moonSlider.addEventListener('input', () => updateMoon(Number(moonSlider.value)));
-      updateMoon(Number(moonSlider.value));
+      updateMoon(model === 'eclipse' ? 0 : Number(moonSlider.value));
     }
     let trackedBody;
     const previousTarget = new THREE.Vector3();
@@ -374,11 +504,11 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       }
       if (Number.isFinite(cmd.moonAngle)) updateMoon(cmd.moonAngle);
       if (lunar && cmd.lunarView === 'near') {
-        controls.target.set(-1.25, 0, 0.8);
-        camera.position.set(-3.8, 6.1, 6.45);
+        controls.target.set(...(model === 'eclipse' ? [-3.7, 0.2, 0.8] : [-1.25, 0, 0.8]));
+        camera.position.set(...(model === 'eclipse' ? [-6.5, 6.1, 10.2] : [-3.8, 6.1, 6.45]));
       } else if (lunar && cmd.lunarView === 'ground') {
-        controls.target.set(0.35, 0, 0);
-        camera.position.set(3.7, 2.4, 7.7);
+        controls.target.set(...(model === 'eclipse' ? [-3.24, 0, 0] : [0.35, 0, 0]));
+        camera.position.set(...(model === 'eclipse' ? [-4.45, 2.8, 12.8] : [3.7, 2.4, 7.7]));
       }
       if (cmd.record) recordCurrent();
     }
@@ -399,13 +529,14 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
       }
     });
 
-    window.addEventListener('resize', () => {
+    const solarData = document.body.dataset;
+    function fitViewport() {
       camera.aspect = window.innerWidth / window.innerHeight;
+      camera.zoom = solarData.board ? 0.74 * Math.min(1, camera.aspect / 1.32) : 1;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    const solarData = document.body.dataset;
+    }
+    window.addEventListener('resize', fitViewport);
     window.addEventListener('keydown', (event) => {
       if (!solarData.board || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
         event.target.closest?.('input, textarea, select, [contenteditable]') ||
@@ -417,6 +548,7 @@ export const SOLAR_SYSTEM_SANDBOX_HTML = `<!DOCTYPE html>
     window.addEventListener('message', (event) => {
       if (event.source === window.parent && event.data?.type === 'SOLAR_BOARD_MODE') {
         solarData.board = event.data.active ? '1' : '';
+        fitViewport();
       }
     });
     if (solarData.preset) applyControl(JSON.parse(decodeURIComponent(solarData.preset)));

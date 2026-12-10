@@ -31,9 +31,14 @@ with sync_playwright() as pw:
     def instrument(r):
         raw=r.fetch()
         r.fulfill(response=raw, body=raw.text()+'\nwindow.qa = appState;')
+    def instrument_solar(r):
+        raw=r.fetch()
+        r.fulfill(response=raw, body=raw.text().replace(
+            'camera.position.set(0, 26, 42);', 'camera.position.set(0, 26, 42); window.qaSolar = { scene, camera };'))
     if OFFLINE:
         page.route('**/*',lambda route: route.continue_() if route.request.url.startswith(BASE) else route.abort())
     page.route('**/app.js*',instrument)
+    page.route('**/data/sandbox_presets.js*',instrument_solar)
     page.add_init_script('''(() => {
       window.heardNotes = [];
       if (!window.AudioContext) return;
@@ -662,6 +667,20 @@ with sync_playwright() as pw:
     page.wait_for_function('heardNotes.includes(820)')
     page.locator('[data-cmode="closed"]').click()
     waitstate('s.switchClosed')
+    assert page.evaluate("""() => {
+        const s=labScenes.at(-1);
+        const wire=name=>s.children.find(x=>x.name===name && x.visible).geometry.parameters.path;
+        const feed=wire('wire-from-positive-cap'), spring=wire('negative-battery-spring'),
+            returning=wire('wire-from-tin-to-negative-spring'), thread=wire('wire-to-bulb-thread');
+        const jacket=s.getObjectByName('battery-jacket').parent;
+        const cap=jacket.children[1], base=jacket.children[3];
+        const center=part=>part.getWorldPosition(part.position.clone());
+        return feed.points[0].distanceTo(center(cap))<=0.04001 &&
+            spring.points[0].distanceTo(center(base))<=0.01201 &&
+            returning.points.at(-1).distanceTo(spring.points.at(-1))<1e-8 &&
+            returning.points[0].distanceTo(center(s.getObjectByName('bulb-bottom-tin-contact')))<1e-8 &&
+            thread.points.at(-1).distanceTo(center(s.getObjectByName('bulb-thread-contact')))<1e-8;
+    }""")
     expect(page.locator('#lessonPlanTab')).to_have_attribute('aria-selected','true')
     expect(page.locator('#lessonPlanPanel')).to_be_visible()
     expect(page.locator('#lessonPlanPanel [data-prep-rehearse]')).to_have_count(5)
@@ -730,7 +749,7 @@ with sync_playwright() as pw:
             const holder=scene.children.find(x=>x.children.filter(y=>y.isGroup && y.position.y===0.38).length===2);
             const [first,second]=holder.children.filter(x=>x.isGroup);
             const capX=cell=>{const cap=cell.children[1]; return cap.getWorldPosition(cap.position.clone()).x};
-            const electrons=scene.children.find(x=>x.isGroup && x.children.length===26);
+            const electrons=scene.getObjectByName('circuit-current-particles');
             return [second.rotation.y, capX(first), capX(second), electrons.visible, electrons.children[0].position.toArray()];
         }""")
     page.wait_for_timeout(150)
@@ -744,6 +763,16 @@ with sync_playwright() as pw:
     expect(page.locator(rows).last).to_contain_text('[试错对照]')
     fault('short')
     waitstate('s.isShortAlarm && !s.isLit')
+    page.wait_for_function("""() => {
+        const s=labScenes.at(-1);
+        const active=name=>s.children.find(x=>x.name===name && x.visible);
+        const jumper=active('battery-short-jumper')?.geometry.parameters.path;
+        const spring=active('negative-battery-spring')?.geometry.parameters.path;
+        return jumper && spring && jumper.points.at(-1).distanceTo(spring.points.at(-1))<1e-8 &&
+            !active('wire-from-positive-cap') && !active('wire-to-bulb-thread') &&
+            !active('wire-from-tin-to-negative-spring') &&
+            s.getObjectByName('circuit-current-particles').children.filter(x=>x.visible).length===52;
+    }""")
     expect(page.locator('#stageHud')).to_contain_text('短路警报')
     assert page.evaluate("labScenes.at(-1).children.some(x=>x.isPointLight && x.color.getHex()===0xef4444)")
     waitstate('s.temperatureC>=42 && s.temperatureC<=68')
@@ -760,7 +789,10 @@ with sync_playwright() as pw:
     waitstate('!s.isLit')
     page.wait_for_function("""() => {
         const scene=labScenes.at(-1);
-        return labCamera.position.distanceTo(labTarget) < 2.5 && scene.getObjectByName('tin-point-bypass').visible &&
+        const blue=scene.getObjectByName('wire-to-bulb-tin-bypass').geometry.parameters.path;
+        const green=scene.children.find(x=>x.name==='wire-from-tin-to-negative-spring' && x.visible).geometry.parameters.path;
+        return blue.points.at(-1).distanceTo(green.points[0]) < 1e-8 &&
+            labCamera.position.distanceTo(labTarget) < 2.5 && scene.getObjectByName('tin-point-bypass').visible &&
             scene.getObjectByName('bulb-metal-collar').material.opacity < 0.5 && !scene.getObjectByName('short-heat-haze').visible;
     }""")
     mode('mystery')
@@ -846,6 +878,20 @@ with sync_playwright() as pw:
     print('备课标签页、特写演练、A4 本地教案、实测数据及可点击直达链接通过',flush=True)
 
     choose('5a-u3-l3','pendulum')
+    for cm in (15, 30, 60):
+        page.evaluate('(lengthCm) => qa.activeScene.applyControl({lengthCm, mass:"medium"})', cm)
+        assert page.evaluate("""cm => {
+            const scene=labScenes.at(-1), ruler=scene.getObjectByName('pendulum-ruler'),
+                bob=scene.getObjectByName('pendulum-bob'), cord=scene.getObjectByName('pendulum-cord'),
+                pointer=scene.getObjectByName('pendulum-length-pointer');
+            const height=ruler.geometry.parameters.height;
+            const y=ruler.position.y + height/2 - height*(36 + 952*cm/65)/1024;
+            const close=(a,b)=>Math.abs(a-b)<1e-8;
+            return close(bob.scale.x, 0.041*1.2) && close(cord.scale.y, cm*0.041-bob.scale.x) &&
+                close(pointer.position.y, y) && close(pointer.position.y, cord.parent.position.y+bob.position.y) &&
+                !!scene.getObjectByName('摆长 '+cm+' cm（悬点→球心）');
+        }""", cm)
+    page.evaluate('qa.activeScene.applyControl({lengthCm:30})')
     page.evaluate('qa.activeScene.applyControl({lengthCm:30,speed:2})')
     page.locator('#pendCompareBtn').click()
     waitstate('s.compareMode==="mass"')
@@ -945,6 +991,7 @@ with sync_playwright() as pw:
 
     choose('6a-u3-l2','mechanics')
     expect(page.locator('#stageHud .hud-metric:visible')).to_have_text('当前测力计实时读数 0.00 N')
+    expect(page.locator('#stageHud')).to_contain_text('竖直物重 4.90 N（对比）')
     chat('模拟测力计没归零')
     waitstate('s.faultType==="unzeroed_gauge" && s.gaugeReading===0.8 && !s.running')
     page.wait_for_function("labScenes.at(-1).getObjectByName('gauge-zero-offset-band').visible && labCamera.position.distanceTo(labTarget)<1.7")
@@ -954,6 +1001,12 @@ with sync_playwright() as pw:
     page.locator('#mechanicsStart').click()
     waitstate('s.canRecord')
     near(state()['gaugeReading']-state()['inclinedForce'],0.8)
+    assert page.evaluate("""() => {
+        const s=labScenes.at(-1), scale=s.getObjectByName('spring-dynamometer'), needle=s.getObjectByName('gauge-needle');
+        const coil=s.getObjectByName('gauge-enclosed-spring'), sleeve=s.getObjectByName('gauge-transparent-sleeve');
+        return scale.position.x+scale.scale.x*1.97 < 4.1 && scale.getObjectByName('gauge-hand-pull-ring').position.x > needle.position.x &&
+            sleeve.material.transparent && needle.position.x<1.585 && Math.abs(coil.position.x+coil.scale.x-needle.position.x)<1e-8;
+    }""")
     expect(page.locator(rows).last).to_contain_text('3.93 N')
     fault('jerky_pull')
     waitstate('s.running && s.pullAngle>20')
@@ -995,6 +1048,11 @@ with sync_playwright() as pw:
     chat('模拟测力计没归零')
     expect(last_ai()).to_contain_text('当前实验未启用')
     waitstate('s.mode==="lever" && s.faultType==="none"')
+    page.evaluate('qa.activeScene.applyControl({pivot:0,leftSlot:2,leftWeights:2,rightSlot:4,rightWeights:1})')
+    expect(page.locator('#stageHud')).to_contain_text('左：2 格 × 2 个 = 4 · 右：4 格 × 1 个 = 4')
+    expect(page.locator('#stageHud')).to_contain_text('杠杆平衡')
+    page.locator('#newSceneRecord').click()
+    expect(page.locator(rows).last).to_contain_text('左：2 格 × 2 个 = 4 · 右：4 格 × 1 个 = 4')
     page.locator('[data-scene-mode="inclined_plane"]').click()
     expect(page.locator('[data-inquiry-mode="standard"]')).to_have_attribute('aria-pressed','true')
     expect(page.locator('#inquiryModes')).to_be_visible()
@@ -1123,13 +1181,38 @@ with sync_playwright() as pw:
     mode('standard')
     page.locator('[data-scene-mode="shadow"]').click()
     expect(page.locator('#inquiryModes')).to_be_hidden()
+    for sun, shadow in ((135,315), (180,0), (225,45)):
+        page.evaluate('(sunAzimuth) => qa.activeScene.applyControl({sunAzimuth})', sun)
+        assert state()['shadowAzimuth']==shadow
+    assert page.evaluate("""() => {
+        const s=labScenes.at(-1), lights=[];
+        s.traverseVisible(x => { if (x.isLight && x.castShadow) lights.push(x.name); });
+        return s.background.isColor && s.background.getHex()===0xc8e8ff && lights.join()==='shadow-sunlight';
+    }""")
 
     choose('5a-u2-l2','earth')
+    expect(page.locator('.stage-science-note')).to_have_text('※ 为便于观察，地壳厚度已放大示意（非真实比例）')
+    assert page.evaluate("""() => {
+        const s=labScenes.at(-1);
+        return ['crust','mantle','outer_core','inner_core'].map(x=>s.getObjectByName('earth-cut-'+x).material.color.getHex()).join()
+            === [0x65534e,0xe97142,0xf6c844,0xfff4dd].join();
+    }""")
     expect(page.locator('#lessonPlanContent .lesson-plan-note')).to_have_count(2)
     expect(page.locator('[data-prep-rehearse]')).to_have_count(0)
     choose('6b-u3-l3','solar_sandbox')
     expect(page.frame_locator('#sandboxFrame').locator('#stage canvas')).to_be_visible(timeout=25000)
     solar=page.frame_locator('#sandboxFrame').locator('#stage canvas')
+    eclipse=page.frame_locator('#sandboxFrame')
+    expect(eclipse.locator('#scaleNote')).to_be_visible()
+    expect(eclipse.locator('#cardName')).to_contain_text('日全食')
+    assert solar.evaluate("""() => {
+        const s=qaSolar.scene;
+        const u=s.getObjectByName('lunar-umbra').geometry.parameters;
+        const p=s.getObjectByName('lunar-penumbra').geometry.parameters;
+        return u.radiusTop>0 && u.radiusTop<u.radiusBottom && p.radiusTop>p.radiusBottom &&
+            s.getObjectByName('earth-eclipse-shadow').material.isShaderMaterial &&
+            ['太阳','月球','地球'].every(name=>s.getObjectByName(name)?.isSprite);
+    }""")
     page.locator('#stageEmbedBtn').click()
     expect(modal.locator('#pptInquiryModes')).to_be_hidden()
     download_pptx(page.locator('#stageLessonTitle').inner_text(),
@@ -1139,6 +1222,8 @@ with sync_playwright() as pw:
     page.locator('#stageWhiteboardBtn').click()
     expect(page.locator('#sandboxFrame')).to_be_visible()
     expect(page.locator('#whiteboardBtn')).to_have_text('退出白板')
+    expect(eclipse.locator('body')).to_have_attribute('data-board','1')
+    assert solar.evaluate('qaSolar.camera.zoom===0.74')
     page.locator('#whiteboardBtn').click()
     if OFFLINE:
         assert all(url.startswith(BASE) for url in requested),requested
@@ -1173,7 +1258,8 @@ with sync_playwright() as pw:
         ('6a-u3-l2', 'mechanics', 's.angle===30 && s.surface==="wood"', 's.faultType==="unzeroed_gauge"', ['坡度角 30° 基准','拉力方向 →','← 摩擦力方向']),
         ('6a-u3-l3', 'mechanics', 's.mode==="lever" && s.pivot===-0.4', 's.mode==="lever" && s.leftWeights===4', ['支点','动力臂','阻力臂']),
         ('4a-u3-l1', 'mechanics', 's.mode==="cart" && s.pullForce===1.6', 's.mode==="cart" && s.surface==="towel"', ['拉力方向 →','← 滚动摩擦']),
-        ('5a-u2-l2', 'earth', 's.cutAngle===105 && s.highlightLayer==="mantle"', 's.cutAngle===160 && s.highlightLayer==="crust" && !s.autoRotate', ['地壳','地幔','外核','内核'])
+        ('5a-u2-l2', 'earth', 's.cutAngle===105 && s.highlightLayer==="mantle"', 's.cutAngle===160 && s.highlightLayer==="crust" && !s.autoRotate',
+         ['地壳（约 17 km）','地幔（约 2900 km）','外核（约 2200 km）','内核（半径约 1220 km）'])
     ]:
         choose(lesson_id, engine)
         if engine not in checked_studios:
@@ -1200,7 +1286,7 @@ with sync_playwright() as pw:
                 return result;
             }""")
             assert checks['width']==1920 and checks['height']==1080 and checks['colors']>25 and checks['preserved'], (engine,checks)
-        visible_labels(labels,False)
+        visible_labels(labels,engine=='earth')
         base=camera()
         change_direction('B')
         waitstate(b_state)
@@ -1220,7 +1306,7 @@ with sync_playwright() as pw:
             visible_labels(labels)
         change_direction('C')
         waitstate(c_state)
-        visible_labels(labels,False)
+        visible_labels(labels,engine=='earth')
         expect(page.locator('#anatomyToggleBtn')).to_be_hidden()
         if 'faultType' in c_state:
             expect(page.locator('[data-inquiry-mode="mystery"]')).to_have_attribute('aria-pressed','true')
@@ -1230,7 +1316,7 @@ with sync_playwright() as pw:
             expect(page.locator('#inquiryNotice')).to_contain_text('月球校准挑战')
         change_direction('A')
         waitstate(f's.engine==="{engine}"')
-        visible_labels(labels,False)
+        visible_labels(labels,engine=='earth')
         expect(page.locator('#anatomyToggleBtn')).to_be_hidden()
 
     choose('6b-u3-l1','solar_sandbox')

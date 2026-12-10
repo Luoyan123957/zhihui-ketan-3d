@@ -105,7 +105,7 @@ const CONTROL_WHITELISTS = {
     defaults: { mode: 'closed', switchClosed: true, batteries: 2, showFlow: true }
   },
   mechanics: {
-    keys: ['mode', 'angle', 'surface', 'leftWeights', 'rightWeights', 'pivot', 'pullForce', 'start', 'resetFault', 'reset'],
+    keys: ['mode', 'angle', 'surface', 'leftSlot', 'rightSlot', 'leftWeights', 'rightWeights', 'pivot', 'pullForce', 'start', 'resetFault', 'reset'],
     defaults: { mode: 'inclined_plane', angle: 30, surface: 'wood' }
   },
   optics: {
@@ -505,7 +505,7 @@ function buildNonFaultPlaybook(lesson, engine, mode) {
         teacherSay: '上午太阳从东方升起、高度较低，注意看立杆影子落在哪个方向、长度是多少？',
         inquiryMode: 'standard',
         faultType: null,
-        control: sanitizeControl('optics', { mode: 'shadow', sunAltitude: 35, sunAzimuth: 95, reset: true }),
+        control: sanitizeControl('optics', { mode: 'shadow', sunAltitude: 35, sunAzimuth: 135, reset: true }),
         stageActionLabel: '🌅 上午阳光影子'
       },
       {
@@ -525,7 +525,7 @@ function buildNonFaultPlaybook(lesson, engine, mode) {
         teacherSay: '下午太阳偏西落下，影子重新拉长并指向东方；请结合三次观察归纳影子方向与长短规律。',
         inquiryMode: 'standard',
         faultType: null,
-        control: sanitizeControl('optics', { mode: 'shadow', sunAltitude: 35, sunAzimuth: 265 }),
+        control: sanitizeControl('optics', { mode: 'shadow', sunAltitude: 35, sunAzimuth: 225 }),
         stageActionLabel: '🌇 下午归位总结'
       }
     ];

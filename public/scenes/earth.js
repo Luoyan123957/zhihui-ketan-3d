@@ -3,7 +3,6 @@ import {
   createExperimentStudio,
   createEarthSurfaceTexture,
   createPrincipleLayer,
-  createMantleTexture,
   bindScenePicking
 } from './scene_utils.js';
 
@@ -66,7 +65,7 @@ export function createScene(container, callbacks = {}) {
   lights.keyLight.shadow.normalBias = 0.025;
 
   const state = {
-    cutAngle: 95, // 0°–180°
+    cutAngle: 90,
     highlightLayer: 'none',
     autoRotate: true
   };
@@ -78,13 +77,12 @@ export function createScene(container, callbacks = {}) {
 
   const RADII = {
     crust: 2.45,
-    mantle: 2.4435,
-    outer_core: 1.32,
-    inner_core: 0.68
+    mantle: 2.35,
+    outer_core: 2.45 * 3480 / 6371,
+    inner_core: 2.45 * 1220 / 6371
   };
 
   const earthTex = createEarthSurfaceTexture();
-  const mantleTex = createMantleTexture();
 
   const materials = {
     crust: new THREE.MeshStandardMaterial({
@@ -94,7 +92,6 @@ export function createScene(container, callbacks = {}) {
       side: THREE.DoubleSide
     }),
     mantle: new THREE.MeshStandardMaterial({
-      map: mantleTex,
       color: 0xf97316,
       emissive: 0x9a3412,
       emissiveIntensity: 0.28,
@@ -134,22 +131,31 @@ export function createScene(container, callbacks = {}) {
   function buildCapFace() {
     const face = new THREE.Group();
     const layers = [
-      { key: 'crust', rIn: RADII.mantle, rOut: RADII.crust, mat: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7, side: THREE.DoubleSide }) },
-      { key: 'mantle', rIn: RADII.outer_core, rOut: RADII.mantle, mat: new THREE.MeshStandardMaterial({ map: mantleTex, roughness: 0.5, emissive: 0x7c2d12, emissiveIntensity: 0.25, side: THREE.DoubleSide }) },
-      { key: 'outer_core', rIn: RADII.inner_core, rOut: RADII.outer_core, mat: new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.35, side: THREE.DoubleSide }) },
-      { key: 'inner_core', rIn: 0, rOut: RADII.inner_core, mat: new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfde047, emissiveIntensity: 0.85, roughness: 0.25, side: THREE.DoubleSide }) }
+      ['crust', RADII.mantle, RADII.crust, 0x65534e],
+      ['mantle', RADII.outer_core, RADII.mantle, 0xe97142],
+      ['outer_core', RADII.inner_core, RADII.outer_core, 0xf6c844],
+      ['inner_core', 0, RADII.inner_core, 0xfff4dd]
     ];
 
     const layerMeshes = {};
-    for (const item of layers) {
-      const geo = item.rIn > 0
-        ? new THREE.RingGeometry(item.rIn, item.rOut, 48, 1, -Math.PI / 2, Math.PI)
-        : new THREE.CircleGeometry(item.rOut, 36, -Math.PI / 2, Math.PI);
-      const mesh = new THREE.Mesh(geo, item.mat);
-      mesh.userData.layerKey = item.key;
-      mesh.receiveShadow = true;
+    for (const [key, inner, outer, color] of layers) {
+      const geo = inner > 0
+        ? new THREE.RingGeometry(inner, outer, 64, 1, -Math.PI / 2, Math.PI)
+        : new THREE.CircleGeometry(outer, 64, -Math.PI / 2, Math.PI);
+      const material = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, toneMapped: false });
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.name = `earth-cut-${key}`;
+      mesh.userData.layerKey = key;
+      mesh.userData.baseColor = color;
       face.add(mesh);
-      layerMeshes[item.key] = mesh;
+      layerMeshes[key] = mesh;
+      if (inner > 0) {
+        const border = new THREE.Mesh(new THREE.RingGeometry(inner, inner + 0.015, 64, 1, -Math.PI / 2, Math.PI),
+          new THREE.MeshBasicMaterial({ color: 0x593e35, side: THREE.DoubleSide, toneMapped: false,
+            polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        border.raycast = () => {};
+        face.add(border);
+      }
     }
     return { group: face, layerMeshes };
   }
@@ -159,12 +165,16 @@ export function createScene(container, callbacks = {}) {
   const capMoving = buildCapFace();
   capMoving.group.rotation.y = Math.PI;
   earthGroup.add(capFixed.group, capMoving.group);
-  const principle = callbacks.anatomy ? createPrincipleLayer(capMoving.group, [
-    ['地壳', [2.42, 0.37, 0.01], [2.91, 0.96, 0.05], 0.68],
-    ['地幔', [1.65, 0.65, 0.01], [1.93, 1.48, 0.05], 0.68],
-    ['外核', [0.9, 0.35, 0.01], [1.04, 1.25, 0.05], 0.68],
-    ['内核', [0.3, 0.1, 0.01], [0.18, 0.85, 0.05], 0.68]
-  ]) : null;
+  const labels = createPrincipleLayer(capFixed.group, [
+    ['地壳（约 17 km）', [2.04, 1.25, 0], [3.08, 1.66, 0], 1.49],
+    ['地幔（约 2900 km）', [1.73, 0.57, 0], [3.08, 0.74, 0], 1.49],
+    ['外核（约 2200 km）', [0.99, -0.12, 0], [3.08, -0.18, 0], 1.49],
+    ['内核（半径约 1220 km）', [0.24, -0.27, 0], [3.08, -1.1, 0], 1.49]
+  ]);
+  const scaleNote = document.createElement('div');
+  scaleNote.className = 'stage-science-note';
+  scaleNote.textContent = '※ 为便于观察，地壳厚度已放大示意（非真实比例）';
+  container.append(scaleNote);
 
   // 微弱大气光晕圈
   const atmo = new THREE.Mesh(
@@ -213,14 +223,15 @@ export function createScene(container, callbacks = {}) {
       if (key === 'crust') {
         materials.crust.emissive.setHex(isSelected ? 0x0284c7 : 0x000000);
       }
-      capFixed.layerMeshes[key].material.emissiveIntensity = eInt;
-      capMoving.layerMeshes[key].material.emissiveIntensity = eInt;
-      if (key === 'crust') {
-        capFixed.layerMeshes[key].material.emissive.setHex(isSelected ? 0x38bdf8 : 0x000000);
-        capMoving.layerMeshes[key].material.emissive.setHex(isSelected ? 0x38bdf8 : 0x000000);
+      for (const { layerMeshes } of [capFixed, capMoving]) {
+        const mesh = layerMeshes[key];
+        mesh.material.color.setHex(mesh.userData.baseColor);
+        if (isSelected) mesh.material.color.lerp(highlightTint, 0.13 + pulse * 0.19);
       }
     }
   }
+
+  const highlightTint = new THREE.Color(0xffffff);
 
   function emitState() {
     if (typeof callbacks.onStateChange === 'function') {
@@ -300,14 +311,15 @@ export function createScene(container, callbacks = {}) {
     applyControl,
     recordCurrent,
     setAnatomyVisible(visible) {
-      if (principle) principle.visible = visible;
+      if (callbacks.anatomy) labels.visible = visible;
     },
-    focusAnatomy: () => focusCamera([-1.32, 0.95, 6.35], [0.65, 0.15, 0]),
+    focusAnatomy: () => focusCamera([-3.65, 1.3, 6.72], [-0.57, 0.19, 0]),
     focusChallenge: () => focusCamera([1.15, 1.15, 3.65], [1.65, 0.3, 0]),
     focusFault: async () => false,
     resetCamera, captureSnapshot, getCameraView,
     dispose() {
       unbindPicking();
+      scaleNote.remove();
       rig.dispose();
     }
   };

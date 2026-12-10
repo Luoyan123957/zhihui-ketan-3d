@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createEarthSurfaceCanvas } from '../data/earth_surface.js';
 
 const easeInOutCubic = (t) => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 
@@ -82,24 +83,39 @@ export function createExperimentStudio(container, options = {}) {
   });
   controls.update();
 
+  const dock = container.closest('#appShell')?.querySelector('#whiteboardDock');
+  let renderWidth = width;
+  let renderHeight = height;
   const resize = () => {
     const w = Math.max(container.clientWidth || 800, 320);
     const h = Math.max(container.clientHeight || 520, 280);
     camera.aspect = w / h;
+    const whiteboard = Boolean(container.closest('.whiteboard-mode'));
     camera.fov = fov;
+    camera.zoom = 1;
     camera.clearViewOffset();
-    if (w <= 640 && w < h && container.closest('.whiteboard-mode')) {
-      // Keep the full bench in frame and lift it away from the touch controls.
-      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * 1.16 / camera.aspect));
-      camera.setViewOffset(w, h, 0, h * 0.08, w, h);
+    if (whiteboard) {
+      const top = h * 0.12;
+      const dockTop = dock?.offsetHeight ? dock.getBoundingClientRect().top - container.getBoundingClientRect().top : h;
+      const bottom = Math.max(h * 0.14, h - dockTop + 8);
+      camera.zoom = Math.max(0.45, (h - top - bottom) / h);
+      if (w <= 640 && w < h) {
+        camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * 1.16 / camera.aspect));
+      }
+      camera.setViewOffset(w, h, 0, (bottom - top) / 2, w, h);
     }
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    if (w !== renderWidth || h !== renderHeight) {
+      renderer.setSize(w, h);
+      renderWidth = w;
+      renderHeight = h;
+    }
   };
 
   resize();
   const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   resizeObserver?.observe(container);
+  if (dock) resizeObserver?.observe(dock);
   window.addEventListener('resize', resize);
 
   const defaultCam = [...cameraPos];
@@ -128,12 +144,13 @@ export function createExperimentStudio(container, options = {}) {
     if (disposed || renderer.getContext().isContextLost()) return '';
     const { x: width, y: height } = renderer.getSize(new THREE.Vector2());
     const pixelRatio = renderer.getPixelRatio();
-    const { aspect, fov: oldFov } = camera;
+    const { aspect, fov: oldFov, zoom } = camera;
     const view = camera.view?.enabled ? { ...camera.view } : null;
     try {
       renderer.setPixelRatio(1);
       renderer.setSize(1920, 1080, false);
       camera.clearViewOffset();
+      camera.zoom = 1;
       camera.aspect = 16 / 9;
       camera.fov = fov;
       if (aspect > camera.aspect) {
@@ -145,6 +162,7 @@ export function createExperimentStudio(container, options = {}) {
     } finally {
       camera.aspect = aspect;
       camera.fov = oldFov;
+      camera.zoom = zoom;
       if (view) camera.setViewOffset(view.fullWidth, view.fullHeight, view.offsetX, view.offsetY, view.width, view.height);
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
@@ -489,7 +507,7 @@ export function createRulerTexture(maxCm = 65) {
   canvas.height = 1024;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#fefce8';
+  ctx.fillStyle = '#fffdf4';
   ctx.fillRect(0, 0, 256, 1024);
   ctx.strokeStyle = '#94a3b8';
   ctx.lineWidth = 4;
@@ -499,8 +517,8 @@ export function createRulerTexture(maxCm = 65) {
   const bottomPad = 36;
   const span = 1024 - topPad - bottomPad;
 
-  ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 26px "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = '#111827';
+  ctx.font = 'bold 36px "Microsoft YaHei", sans-serif';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
 
@@ -508,22 +526,23 @@ export function createRulerTexture(maxCm = 65) {
     const y = topPad + (cm / maxCm) * span;
     const isTen = cm % 10 === 0;
     const isFive = cm % 5 === 0;
-    const tickLen = isTen ? 72 : isFive ? 48 : 26;
+    const tickLen = isTen ? 87 : isFive ? 64 : 26;
 
-    ctx.strokeStyle = isTen ? '#0f172a' : '#475569';
-    ctx.lineWidth = isTen ? 3.5 : 2;
+    ctx.strokeStyle = isFive ? '#111827' : '#64748b';
+    ctx.lineWidth = isTen ? 6 : isFive ? 4 : 2;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(tickLen, y);
     ctx.stroke();
 
-    if (isTen || cm === maxCm) {
+    if (isFive || cm === maxCm) {
       ctx.fillText(`${cm} cm`, 234, y);
     }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.tickSpan = span / canvas.height;
   return tex;
 }
 
@@ -588,103 +607,9 @@ export function createBoardPlaqueTexture(title = '简易电路实验板', sub = 
 }
 
 export function createEarthSurfaceTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-
-  const seaGrad = ctx.createLinearGradient(0, 0, 0, 512);
-  seaGrad.addColorStop(0, '#0ea5e9');
-  seaGrad.addColorStop(0.5, '#0369a1');
-  seaGrad.addColorStop(1, '#0c4a6e');
-  ctx.fillStyle = seaGrad;
-  ctx.fillRect(0, 0, 1024, 512);
-
-  // 绘制几块高辨识度的大陆轮廓（绿色植被 + 棕黄山脉高原）
-  const continents = [
-    [[140, 130], [240, 110], [295, 165], [260, 235], [190, 230], [150, 185]],
-    [[235, 255], [295, 275], [320, 345], [275, 425], [240, 390], [220, 315]],
-    [[450, 115], [560, 105], [645, 140], [630, 195], [530, 200], [465, 175]],
-    [[465, 210], [565, 215], [600, 290], [555, 385], [495, 370], [460, 285]],
-    [[610, 125], [820, 110], [885, 185], [840, 270], [745, 285], [645, 235]],
-    [[780, 315], [875, 310], [900, 375], [835, 405], [775, 370]]
-  ];
-
-  continents.forEach((poly, idx) => {
-    ctx.beginPath();
-    poly.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-    ctx.closePath();
-    ctx.fillStyle = idx % 2 === 0 ? '#22c55e' : '#16a34a';
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#a3e635';
-    ctx.stroke();
-
-    // 内部高原斑块
-    ctx.beginPath();
-    poly.forEach(([x, y], i) => {
-      const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length;
-      const cy = poly.reduce((s, p) => s + p[1], 0) / poly.length;
-      const nx = cx + (x - cx) * 0.45;
-      const ny = cy + (y - cy) * 0.45;
-      if (i === 0) ctx.moveTo(nx, ny);
-      else ctx.lineTo(nx, ny);
-    });
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(202, 138, 4, 0.52)';
-    ctx.fill();
-  });
-
-  // 南北极冰盖
-  ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
-  ctx.fillRect(0, 0, 1024, 34);
-  ctx.fillRect(0, 476, 1024, 36);
-
-  // 轻柔经纬线与云带
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-  ctx.lineWidth = 1.5;
-  for (let x = 0; x < 1024; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 512);
-    ctx.stroke();
-  }
-  for (let y = 64; y < 512; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(1024, y);
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-export function createMantleTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-
-  const grad = ctx.createRadialGradient(256, 256, 30, 256, 256, 256);
-  grad.addColorStop(0, '#facc15');
-  grad.addColorStop(0.45, '#f97316');
-  grad.addColorStop(0.85, '#dc2626');
-  grad.addColorStop(1, '#991b1b');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
-
-  ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
-  for (let i = 0; i < 40; i++) {
-    ctx.beginPath();
-    ctx.arc((i * 83) % 512, (i * 131) % 512, 10 + (i % 18), 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const texture = new THREE.CanvasTexture(createEarthSurfaceCanvas());
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
 export function createGlowTexture(innerColor = 'rgba(254, 240, 138, 1)', outerColor = 'rgba(251, 191, 36, 0)') {

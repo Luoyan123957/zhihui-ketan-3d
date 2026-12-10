@@ -11,7 +11,11 @@ const trackLength = 4.1;
 const distance = 2;
 const travelScale = 1.485;
 const armHalf = 2;
-const ticksPerUnit = 5;
+const ticksPerUnit = 2;
+const inclineGaugeScale = 0.72;
+const gaugeReach = 1.97;
+const inclineStart = 0.48;
+const inclineStop = trackLength - 0.33 - gaugeReach * inclineGaugeScale - 0.16;
 const cartWeightForce = 0.1;
 const maxPullForce = 3;
 const inclineDuration = 2.7;
@@ -35,7 +39,7 @@ export function createScene(container, callbacks = {}) {
   const { scene, camera, renderer, start, captureSnapshot, getCameraView } = rig;
   const state = {
     engine: 'mechanics', mode: 'inclined_plane', faultType: 'none', angle: 30, surface: 'wood', pullForce: 1.4,
-    pivot: 0, leftWeights: 2, rightWeights: 2, running: false, paused: false, elapsed: 0, canRecord: false
+    pivot: 0, leftSlot: 4, rightSlot: 4, leftWeights: 2, rightWeights: 2, running: false, paused: false, elapsed: 0, canRecord: false
   };
 
   const slate = new THREE.MeshStandardMaterial({ color: 0x243447, roughness: 0.6 });
@@ -93,12 +97,17 @@ export function createScene(container, callbacks = {}) {
   const support = box(0.14, 1, 0.25, metal);
   scene.add(support);
   const gauge = new THREE.Group();
-  const gaugeBody = mesh(new THREE.CylinderGeometry(0.17, 0.17, 1.25, 28), cyan.clone(), 1.12, 0, 0);
+  gauge.name = 'spring-dynamometer';
+  gauge.scale.setScalar(inclineGaugeScale);
+  const sleeve = new THREE.MeshStandardMaterial({ color: 0x5dabbf, roughness: 0.25, transparent: true, opacity: 0.28, depthWrite: false });
+  const gaugeBody = mesh(new THREE.CylinderGeometry(0.17, 0.17, 1.25, 28, 1, true), sleeve, 1.12, 0, 0);
+  gaugeBody.castShadow = false;
+  gaugeBody.name = 'gauge-transparent-sleeve';
   gaugeBody.rotation.z = Math.PI / 2;
   const gaugeStart = 0.51;
   const gaugeWidth = 1.24;
-  const zeroX = 0.65;
-  const newtonStep = 0.187;
+  const zeroX = 1.585;
+  const newtonStep = -0.187;
   const gaugeCanvas = document.createElement('canvas');
   gaugeCanvas.width = 1024;
   gaugeCanvas.height = 256;
@@ -125,10 +134,10 @@ export function createScene(container, callbacks = {}) {
     new THREE.MeshBasicMaterial({ color: 0xff2948, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
   casingGlow.position.copy(gaugeWindow.position);
   casingGlow.position.z -= 0.008;
-  const errorWidth = newtonStep * 0.8;
+  const errorWidth = -newtonStep * 0.8;
   const errorBand = mesh(new THREE.PlaneGeometry(errorWidth, 0.146),
     new THREE.MeshBasicMaterial({ color: 0xff2648, transparent: true, opacity: 0.38, depthWrite: false, toneMapped: false }),
-    zeroX + errorWidth / 2, -0.041, 0.18);
+    zeroX - errorWidth / 2, -0.041, 0.18);
   errorBand.name = 'gauge-zero-offset-band';
   const needle = box(0.018, 0.165, 0.016, new THREE.MeshBasicMaterial({ color: 0xe60032, toneMapped: false }), zeroX, -0.046, 0.194);
   needle.name = 'gauge-needle';
@@ -138,8 +147,18 @@ export function createScene(container, callbacks = {}) {
     const t = i / 96;
     springPoints.push(new THREE.Vector3(t, Math.cos(t * 16 * Math.PI) * 0.064, Math.sin(t * 16 * Math.PI) * 0.064));
   }
-  const spring = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints), 120, 0.013, 8, false), metal);
-  gauge.add(spring, needle);
+  const spring = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints), 120, 0.013, 8, false), metal, 1.68);
+  spring.name = 'gauge-enclosed-spring';
+  const pullRing = mesh(new THREE.TorusGeometry(0.09, 0.018, 10, 28), metal, 1.86);
+  pullRing.name = 'gauge-hand-pull-ring';
+  const loadHook = mesh(new THREE.TorusGeometry(0.085, 0.017, 10, 26, Math.PI * 1.65), metal, 0.09);
+  loadHook.rotation.z = 0.4;
+  loadHook.name = 'gauge-load-hook';
+  gauge.add(spring, needle, pullRing, loadHook, box(0.35, 0.025, 0.025, metal, 0.31), box(0.08, 0.028, 0.028, metal, 1.77));
+  const settleAtStop = (progress) => {
+    const brake = Math.max(0, (progress - 0.82) / 0.18);
+    return progress + 0.18 * brake * brake * (1 - brake);
+  };
   track.add(gauge);
 
   const comparison = new THREE.Group();
@@ -160,8 +179,9 @@ export function createScene(container, callbacks = {}) {
     sample.material = color;
     sample.name = 'slope-block-' + angle;
     const scale = gauge.clone();
-    scale.scale.setScalar(0.52);
+    scale.scale.setScalar(index === 0 ? 0.52 : 0.35);
     const pointer = scale.getObjectByName('gauge-needle');
+    const coil = scale.getObjectByName('gauge-enclosed-spring');
     scale.getObjectByName('gauge-zero-offset-band').visible = false;
     ramp.add(board, sample, scale);
     const ruler = box(worldLength, 0.019, 0.032, color, worldLength / 2, 0.013, 0.52);
@@ -172,7 +192,7 @@ export function createScene(container, callbacks = {}) {
     });
     badge.position.set(1.68, rise + 0.65, z);
     comparison.add(ramp, badge, box(0.12, rise, 0.24, metal, 1.94, rise / 2 + 0.19, z));
-    return { angle, length, board, sample, scale, pointer };
+    return { angle, length, board, sample, scale, pointer, coil };
   });
 
   const gaugePoint = (x) => gauge.localToWorld(new THREE.Vector3(x, 0.04, 0.18));
@@ -254,13 +274,29 @@ export function createScene(container, callbacks = {}) {
   arm.add(ruler);
   lever.add(arm);
   scene.add(lever);
-  ruler.add(box(4.45, 0.13, 0.28, wood));
-  for (let i = -10; i <= 10; i++) {
-    ruler.add(box(0.019, i % 5 ? 0.038 : 0.095, 0.011, i === 0 ? orange : slate, i / ticksPerUnit, 0.003, 0.146));
+  ruler.add(box(4.45, 0.29, 0.28, wood));
+  const numbers = document.createElement('canvas');
+  numbers.width = 1024;
+  numbers.height = 64;
+  const ink = numbers.getContext('2d');
+  ink.textAlign = 'center';
+  ink.font = 'bold 38px sans-serif';
+  for (let i = -4; i <= 4; i++) {
+    const x = (i / ticksPerUnit / 4.45 + 0.5) * numbers.width;
+    ink.fillStyle = i ? '#111827' : '#a43617';
+    ink.fillRect(x - 2, 3, 4, 14);
+    ink.fillText(Math.abs(i), x, 55);
   }
+  const slotMap = new THREE.CanvasTexture(numbers);
+  slotMap.colorSpace = THREE.SRGBColorSpace;
+  const slotLabels = mesh(new THREE.PlaneGeometry(4.45, 0.29),
+    new THREE.MeshBasicMaterial({ map: slotMap, transparent: true, toneMapped: false }), 0, 0, 0.142);
+  slotLabels.castShadow = false;
+  slotLabels.name = 'lever-slot-numbers';
+  ruler.add(slotLabels);
   const pans = [-armHalf, armHalf].map((x) => {
     const pan = new THREE.Group();
-    pan.position.set(x, -0.085, 0);
+    pan.position.set(x, -0.14, 0);
     const tray = mesh(new THREE.CylinderGeometry(0.29, 0.24, 0.1, 32), cyan, 0, -0.55);
     pan.add(tray, mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.5, 12), metal, 0, -0.28));
     const weights = Array.from({ length: 5 }, (_, i) => mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.075, 20), weightMat, 0, -0.457 + i * 0.078));
@@ -299,6 +335,10 @@ export function createScene(container, callbacks = {}) {
     }
   }
 
+  const leftTicks = () => state.leftSlot + state.pivot * ticksPerUnit;
+  const rightTicks = () => state.rightSlot - state.pivot * ticksPerUnit;
+  const product = (ticks, count) => `${Number(ticks.toFixed(1))} 格 × ${count} 个 = ${Number((ticks * count).toFixed(1))}`;
+  const leverComparison = () => `左：${product(leftTicks(), state.leftWeights)} · 右：${product(rightTicks(), state.rightWeights)}`;
   const getState = () => ({
     ...state,
     directForce: mass * g,
@@ -311,8 +351,9 @@ export function createScene(container, callbacks = {}) {
       force: computePullForce(angle, SURFACES[state.surface].friction),
       traveled: Math.min(length, state.elapsed * comparisonSpeed)
     })) : null,
-    leftMoment: state.leftWeights * 0.1 * (armHalf + state.pivot),
-    rightMoment: state.rightWeights * 0.1 * (armHalf - state.pivot)
+    leftMoment: state.leftWeights * leftTicks(),
+    rightMoment: state.rightWeights * rightTicks(),
+    leverComparison: leverComparison()
   });
   const emit = () => callbacks.onStateChange?.(getState());
   let traveled = 0;
@@ -335,6 +376,7 @@ export function createScene(container, callbacks = {}) {
 
   function resetView(animate = true) {
     if (state.mode === 'slope_compare') return rig.focusCamera([2.0, 5.2, 8.0], [-0.1, 0.47, 0], animate ? 600 : 0);
+    if (state.mode === 'lever') return rig.focusCamera([0.15, 2.20, 4.55], [0, 0.95, 0], animate ? 600 : 0);
     if (state.mode !== 'cart') {
       return resetCamera(animate);
     }
@@ -348,13 +390,15 @@ export function createScene(container, callbacks = {}) {
     track.visible = incline || cart;
     comparison.visible = state.mode === 'slope_compare';
     if (comparison.visible) {
-      ramps.forEach(({ length, angle, board, sample, scale, pointer }) => {
+      ramps.forEach(({ length, angle, board, sample, scale, pointer, coil }) => {
         board.material = state.surface === 'wood' ? wood : towel;
         const walked = Math.min(length, state.elapsed * comparisonSpeed);
-        sample.position.x = THREE.MathUtils.lerp(0.29, board.geometry.parameters.width - 0.29, walked / length);
+        const end = board.geometry.parameters.width - gaugeReach * scale.scale.x - 0.36;
+        sample.position.x = THREE.MathUtils.lerp(0.29, end, settleAtStop(walked / length));
         scale.position.set(sample.position.x + 0.28, 0.235, 0);
         const force = state.running || state.canRecord ? computePullForce(angle, SURFACES[state.surface].friction) : 0;
-        pointer.position.x = zeroX + force * newtonStep;
+        pointer.position.x = zeroX + Math.min(force, 5) * newtonStep;
+        coil.scale.x = pointer.position.x - coil.position.x;
       });
     }
     setAnatomyVisible(anatomyVisible);
@@ -372,14 +416,15 @@ export function createScene(container, callbacks = {}) {
     support.position.set(-2.1 + contact * Math.cos(track.rotation.z), 0.09 + contact * Math.sin(track.rotation.z) / 2, 0);
     support.scale.y = contact * Math.sin(track.rotation.z) + 0.12;
     const displacement = traveled * travelScale;
-    block.position.x = 0.48 + displacement;
+    block.position.x = inclineStart + displacement;
+    if (incline) block.position.x = THREE.MathUtils.lerp(inclineStart, inclineStop, settleAtStop(traveled / distance));
     const sample = pullSample();
     gaugeReading = gaugeIndication(incline && (state.running || state.canRecord) ? sample.force : 0, state.faultType);
     gauge.rotation.z = repairPose ? THREE.MathUtils.lerp(repairPose.pullAngle, 0, repairProgress) : degToRad(sample.pullAngle ?? 0);
     peakReading = Math.max(peakReading, gaugeReading);
     const needleReading = repairPose ? THREE.MathUtils.lerp(repairPose.reading, gaugeReading, repairProgress) : gaugeReading;
-    spring.scale.x = 0.22 + needleReading * 0.075;
-    needle.position.x = zeroX + Math.min(needleReading, 5.65) * newtonStep;
+    needle.position.x = zeroX + clamp(needleReading, 0, 5) * newtonStep;
+    spring.scale.x = needle.position.x - spring.position.x;
     errorBand.visible = showOffsetBand && state.faultType === 'unzeroed_gauge' && !state.running && !state.canRecord;
     gaugeBody.material.emissive.setHex(0xff243c);
     const pullPulse = state.running && state.faultType === 'jerky_pull'
@@ -404,6 +449,8 @@ export function createScene(container, callbacks = {}) {
     for (const wheel of wheels) wheel.rotation.y = -traveled * 14;
     fulcrum.position.x = arm.position.x = state.pivot;
     ruler.position.x = -state.pivot;
+    pans[0].group.position.x = -state.leftSlot / ticksPerUnit;
+    pans[1].group.position.x = state.rightSlot / ticksPerUnit;
     pans.forEach(({ weights }, i) => {
       weights.forEach((item, n) => { item.visible = n < (i === 0 ? state.leftWeights : state.rightWeights); });
     });
@@ -419,16 +466,15 @@ export function createScene(container, callbacks = {}) {
         observation: s.slopes.map(({ angle, force, length }) => angle + '°：' + force.toFixed(2) + ' N，拉 ' + length.toFixed(2) + ' m').join(' · '),
         conclusion: '同样升高，缓坡拉力较小，拉动距离较长。' };
     } else if (state.mode === 'inclined_plane') {
+      const reading = s.faultType === 'jerky_pull' ? s.peakReading : s.gaugeReading;
       row = { condition: '倾角 ' + s.angle + '° · ' + SURFACES[s.surface].label,
         observation: idleGauge ? '空载读数 ' + s.gaugeReading.toFixed(2) + ' N'
-          : '直接提力 ' + s.directForce.toFixed(2) + ' N · ' + (s.faultType === 'jerky_pull'
-            ? '非匀速拉力峰值 ' + s.peakReading.toFixed(2) + ' N' : '斜面拉力 ' + s.gaugeReading.toFixed(2) + ' N'),
+          : '竖直物重 ' + s.directForce.toFixed(2) + ' N · ' + (s.faultType === 'jerky_pull' ? '非匀速拉力峰值 ' : '斜面拉力 ') +
+            reading.toFixed(2) + ' N' + (reading > 5 ? '（超量程，模型值）' : ''),
         conclusion: '待多组对照后归纳' };
     } else if (state.mode === 'lever') {
-      const leftTicks = Number(((armHalf + s.pivot) * ticksPerUnit).toFixed(1));
-      const rightTicks = Number(((armHalf - s.pivot) * ticksPerUnit).toFixed(1));
       row = { condition: '左 ' + s.leftWeights + ' 个 · 右 ' + s.rightWeights + ' 个 · 支点 ' + s.pivot.toFixed(1),
-        observation: `左 ${s.leftWeights} 个钩码 × ${leftTicks} 格 · 右 ${s.rightWeights} 个钩码 × ${rightTicks} 格`,
+        observation: s.leverComparison,
         conclusion: '待多组对照后归纳' };
     } else {
       row = { condition: '牵引力 ' + s.pullForce.toFixed(1) + ' N · ' + SURFACES[s.surface].label,
@@ -454,9 +500,11 @@ export function createScene(container, callbacks = {}) {
       if (state.mode !== 'inclined_plane') state.faultType = 'none';
     }
     if (Object.hasOwn(SURFACES, cmd.surface)) state.surface = cmd.surface;
-    for (const [key, min, max, precision] of [['angle', 15, 60, 1], ['pivot', -1.4, 1.4, 10], ['leftWeights', 0, 5, 1], ['rightWeights', 0, 5, 1], ['pullForce', 0.2, maxPullForce, 10]]) {
+    for (const [key, min, max, precision] of [['angle', 15, 60, 1], ['pivot', -1.4, 1.4, 10], ['leftSlot', 1, 4, 1], ['rightSlot', 1, 4, 1],
+      ['leftWeights', 0, 5, 1], ['rightWeights', 0, 5, 1], ['pullForce', 0.2, maxPullForce, 10]]) {
       if (Number.isFinite(cmd[key])) state[key] = Math.round(clamp(cmd[key], min, max) * precision) / precision;
     }
+    state.pivot = clamp(state.pivot, -state.leftSlot / ticksPerUnit + 0.1, state.rightSlot / ticksPerUnit - 0.1);
     if (state.faultType === 'steep_rough' && (state.angle !== 55 || state.surface !== 'towel')) state.faultType = 'none';
     if (selectedFault) {
       state.faultType = cmd.faultType;
@@ -478,7 +526,7 @@ export function createScene(container, callbacks = {}) {
       if (!state.paused) movementStart = performance.now() - state.elapsed * 1000;
     }
     if (typeof cmd.revealVisuals === 'boolean') showOffsetBand = cmd.revealVisuals;
-    if (cmd.reset || previousMode !== state.mode && [previousMode, state.mode].some((mode) => mode === 'cart' || mode === 'slope_compare')) resetView();
+    if (cmd.reset || previousMode !== state.mode) resetView();
     sync();
     revealFault(cmd, previousFault, state.faultType);
     if (cmd.record) recordCurrent();
@@ -530,7 +578,7 @@ export function createScene(container, callbacks = {}) {
       const s = getState();
       const delta = s.leftMoment - s.rightMoment;
       // Keep the visible arm within its physical end stops.
-      arm.rotation.z += (clamp(delta * 0.78, -0.25, 0.25) - arm.rotation.z) * 0.12;
+      arm.rotation.z += (clamp(delta * 0.08, -0.25, 0.25) - arm.rotation.z) * 0.12;
       for (const { group } of pans) group.rotation.z = -arm.rotation.z;
     }
     updateFaultVisuals(now);
@@ -539,7 +587,7 @@ export function createScene(container, callbacks = {}) {
     getState, applyControl, recordCurrent, focusFault, resetCamera: resetView, captureSnapshot, getCameraView,
     setAnatomyVisible,
     focusAnatomy() {
-      if (state.mode === 'lever') return rig.focusCamera([0.4, 2.65, 5.2], [0, 1.25, 0]);
+      if (state.mode === 'lever') return rig.focusCamera([-2.4, 2.65, 4.65], [0, 1.25, 0]);
       if (state.mode === 'cart') return rig.focusCamera([1.2, 2.35, 4.56], [-0.78, 0.49, 0]);
       return rig.focusCamera([1.05, 3.25, 4.5], [-0.78, 1.05, 0]);
     },
