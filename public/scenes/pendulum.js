@@ -2,16 +2,15 @@ import * as THREE from 'three';
 import { FAULTS } from '../data/fault_inquiry.js';
 import { advancePendulumCounter, pendulumFaultParameters } from './fault_physics.js';
 import {
-  createRendererAndControls,
-  setupStudioLighting,
+  createExperimentStudio,
+  createLabTable,
   createWoodTexture,
   createRulerTexture,
   createBadgeSprite,
   createPulseRing,
   createFaultVisuals,
   createPrincipleLayer,
-  bindScenePicking,
-  disposeSceneResources
+  bindScenePicking
 } from './scene_utils.js';
 
 export const GRAVITY_MAP = {
@@ -36,17 +35,17 @@ export function computePendulumPeriod(lengthCm, gravityKey = 'earth') {
 }
 
 export function createScene(container, callbacks = {}) {
-  const rig = createRendererAndControls(
+  const rig = createExperimentStudio(
     container,
     {
       cameraPos: callbacks.mysteryLayout ? [-2.05, 3.55, 6.3] : [0.3, 2.75, 5.9],
       targetPos: [0, 1.85, 0],
-      bgColor: 0xeef5fc,
+      initialView: callbacks.initialView,
+      lighting: 'daylight',
       maxDistance: 13
     }
   );
-  const { scene, camera, renderer, controls, destroyResize } = rig;
-  setupStudioLighting(scene);
+  const { scene, camera, renderer, start, captureSnapshot, getCameraView } = rig;
 
   const state = {
     lengthCm: 30,
@@ -64,16 +63,11 @@ export function createScene(container, callbacks = {}) {
   };
 
   // 实验桌与木质底座
-  const deskGeo = new THREE.BoxGeometry(8.5, 0.3, 4.8);
-  const deskMat = new THREE.MeshStandardMaterial({
-    map: createWoodTexture('#dcb483', '#ba854d'),
+  createLabTable(scene, { width: 8.5, height: 0.3, depth: 4.8, material: new THREE.MeshStandardMaterial({
+    map: createWoodTexture('#ebcda6', '#bc905c'),
     roughness: 0.68,
     metalness: 0.04
-  });
-  const desk = new THREE.Mesh(deskGeo, deskMat);
-  desk.position.set(0, -0.15, 0);
-  desk.receiveShadow = true;
-  scene.add(desk);
+  }) });
 
   // 铸铁底座
   const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.72 });
@@ -267,8 +261,6 @@ export function createScene(container, callbacks = {}) {
   let animTime = 0;
   let nextTurnTime = 0;
   let lastNow = performance.now();
-  let rafId = 0;
-  let disposed = false;
   let showReference = false;
   let repairPose;
 
@@ -374,8 +366,6 @@ export function createScene(container, callbacks = {}) {
   }
 
   function animate(now) {
-    if (disposed) return;
-    rafId = requestAnimationFrame(animate);
     const simDt = state.paused ? 0 : Math.max(0, (now - lastNow) / 1000) * state.speed;
     lastNow = now;
     animTime += simDt;
@@ -430,14 +420,12 @@ export function createScene(container, callbacks = {}) {
       badge.material.opacity = 1 - t;
     }
 
-    controls.update();
     updateFaultVisuals(now);
-    renderer.render(scene, camera);
   }
 
   const unbindPicking = bindScenePicking(renderer.domElement, camera, () => [bobMesh], start15sTimer);
   emitHud();
-  rafId = requestAnimationFrame(animate);
+  start(animate);
 
   return {
     getState,
@@ -449,17 +437,12 @@ export function createScene(container, callbacks = {}) {
     },
     focusAnatomy: () => rig.focusCamera([0.1, 2.97, 4.35], [0.55, 2.58, 0]),
     focusChallenge: () => rig.focusCamera([-2.15, 2.9, 4.8], [0, 1.95, 0]),
-    resetCamera,
+    resetCamera, captureSnapshot, getCameraView,
     focusFault,
     dispose() {
-      disposed = true;
-      cancelAnimationFrame(rafId);
       unbindPicking();
       disposeFaultVisuals();
-      controls.dispose();
-      destroyResize();
-      disposeSceneResources(scene, renderer);
-      container.innerHTML = '';
+      rig.dispose();
     }
   };
 }

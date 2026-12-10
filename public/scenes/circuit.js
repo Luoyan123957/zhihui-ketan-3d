@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { FAULTS } from '../data/fault_inquiry.js';
 import { circuitSupply } from './fault_physics.js';
 import {
-  createRendererAndControls,
-  setupStudioLighting,
+  createExperimentStudio,
+  createLabTable,
   createWoodTexture,
   createBatteryTexture,
   createBoardPlaqueTexture,
@@ -11,8 +11,7 @@ import {
   createFaultVisuals,
   createPrincipleLayer,
   createPulseRing,
-  bindScenePicking,
-  disposeSceneResources
+  bindScenePicking
 } from './scene_utils.js';
 
 export const CIRCUIT_MODES = {
@@ -32,16 +31,17 @@ export const TEST_MATERIALS = {
 };
 
 export function createScene(container, callbacks = {}) {
-  const rig = createRendererAndControls(
+  const rig = createExperimentStudio(
     container,
     {
       cameraPos: callbacks.mysteryLayout ? [1.85, 5.25, 6.35] : [0, 4.6, 5.2],
       targetPos: [0, 0.35, 0],
-      bgColor: 0xeef5fc,
+      initialView: callbacks.initialView,
+      lighting: 'darklab',
       maxDistance: 13
     }
   );
-  const { scene, camera, renderer, controls, destroyResize } = rig;
+  const { scene, camera, renderer, start, captureSnapshot, getCameraView } = rig;
   const { apply: revealFault, update: updateFaultVisuals, resetCamera, focusFault, dispose: disposeFaultVisuals } = createFaultVisuals(rig, {
     reverse_battery: { point: [-1.75, 0.59, -0.15], view: [0.14, 1.63, 1.15], radius: 0.27, aim: 0.13, badgeY: 0.58,
       label: '⚡ + ⚔ + 正极相对，电压抵消！' },
@@ -50,7 +50,6 @@ export function createScene(container, callbacks = {}) {
     short: { point: [-1.36, 0.47, -0.21], view: [-0.19, 1.91, 1.74], radius: 0.65, aim: 0.16, badgeY: 0.63,
       label: '🚨 短路危险！电池急剧发烫！' }
   }, callbacks.onFaultViewChange, '✅ 已修正：形成完整闭合回路！');
-  setupStudioLighting(scene);
 
   const state = {
     mode: 'closed', // closed | open | short | fault
@@ -61,19 +60,11 @@ export function createScene(container, callbacks = {}) {
     material: "none"
   };
 
-  // 木质实验底板
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(6.2, 0.24, 4.2),
-    new THREE.MeshStandardMaterial({
-      map: createWoodTexture('#d8a972', '#b17b43'),
-      roughness: 0.72,
-      metalness: 0.04
-    })
-  );
-  board.position.set(0, -0.12, 0);
-  board.receiveShadow = true;
-  board.castShadow = true;
-  scene.add(board);
+  createLabTable(scene, { width: 6.2, depth: 4.2, material: new THREE.MeshStandardMaterial({
+    map: createWoodTexture('#435771', '#22324a'),
+    roughness: 0.72,
+    metalness: 0.04
+  }) });
 
   // 实验板铭牌
   const plaque = new THREE.Mesh(
@@ -558,13 +549,9 @@ export function createScene(container, callbacks = {}) {
 
   syncCircuitState();
 
-  let rafId = 0;
   let lastNow = performance.now();
-  let disposed = false;
 
   function animate(now) {
-    if (disposed) return;
-    rafId = requestAnimationFrame(animate);
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
     lastNow = now;
 
@@ -631,12 +618,10 @@ export function createScene(container, callbacks = {}) {
       faultMarkerMat.opacity = 0.45 + 0.5 * Math.abs(Math.sin(now * 0.006));
     }
 
-    controls.update();
     updateFaultVisuals(now);
-    renderer.render(scene, camera);
   }
 
-  rafId = requestAnimationFrame(animate);
+  start(animate);
 
   return {
     getState,
@@ -652,17 +637,13 @@ export function createScene(container, callbacks = {}) {
       updateLamp();
     },
     focusAnatomy: () => rig.focusCamera([3.28, 1.93, 2.68], [1.31, 0.6, -0.03]),
-    resetCamera,
+    focusChallenge: () => rig.focusCamera([1.85, 5.25, 6.35], [0, 0.35, 0]),
+    resetCamera, captureSnapshot, getCameraView,
     focusFault,
     dispose() {
-      disposed = true;
-      cancelAnimationFrame(rafId);
       unbindPicking();
       disposeFaultVisuals();
-      controls.dispose();
-      destroyResize();
-      disposeSceneResources(scene, renderer);
-      container.innerHTML = '';
+      rig.dispose();
     }
   };
 }

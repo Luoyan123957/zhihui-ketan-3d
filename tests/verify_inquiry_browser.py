@@ -980,6 +980,7 @@ with sync_playwright() as pw:
             return names.every(name => visible.has(name) === expected);
         }""", arg=[names, expected])
 
+    checked_studios=set()
     for lesson_id, engine, b_state, c_state, labels in [
         ('4b-u2-l2', 'circuit', 's.isLit && s.batteries===2', 's.faultType==="reverse_battery"', ['钨丝发光点','侧壁金属点','底端锡点']),
         ('5a-u3-l3', 'pendulum', 's.lengthCm===45 && s.mass==="heavy"', 's.lengthCm===25 && s.gravity==="moon"', ['悬点（摆长起点）','摆锤重心（终点）']),
@@ -992,6 +993,30 @@ with sync_playwright() as pw:
         ('5a-u2-l2', 'earth', 's.cutAngle===105 && s.highlightLayer==="mantle"', 's.cutAngle===160 && s.highlightLayer==="crust" && !s.autoRotate', ['地壳','地幔','外核','内核'])
     ]:
         choose(lesson_id, engine)
+        if engine not in checked_studios:
+            checked_studios.add(engine)
+            expect(page.locator('#captureSceneBtn')).to_be_visible()
+            checks=page.evaluate("""async () => {
+                const canvas = document.querySelector('#threeContainer canvas');
+                const size = () => [canvas.width, canvas.height, labCamera.aspect].join();
+                const scene = qa.activeScene;
+                const before = JSON.stringify(scene.getState());
+                const view = JSON.stringify(scene.getCameraView());
+                const viewport = size();
+                const png = scene.captureSnapshot();
+                const preserved = before === JSON.stringify(scene.getState()) &&
+                    view === JSON.stringify(scene.getCameraView()) && viewport === size();
+                const bitmap = await createImageBitmap(await (await fetch(png)).blob());
+                const sample = document.createElement('canvas');
+                sample.width = sample.height = 32;
+                const context = sample.getContext('2d');
+                context.drawImage(bitmap, 0, 0, 32, 32);
+                const pixels = new Uint32Array(context.getImageData(0, 0, 32, 32).data.buffer);
+                const result = {width: bitmap.width, height: bitmap.height, colors: new Set(pixels).size, preserved};
+                bitmap.close();
+                return result;
+            }""")
+            assert checks['width']==1920 and checks['height']==1080 and checks['colors']>25 and checks['preserved'], (engine,checks)
         visible_labels(labels,False)
         base=camera()
         change_direction('B')
@@ -1030,6 +1055,9 @@ with sync_playwright() as pw:
     expect(frame.locator('#stage canvas')).to_be_visible()
     expect(frame.locator('#cardName')).to_contain_text('太阳')
     expect(frame.locator('#speedVal')).to_have_text('1.0x')
+    with page.expect_download() as solar_image:
+        page.locator('#captureSceneBtn').click()
+    assert Path(solar_image.value.path()).read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
     for letter, name, speed in [('B','土星','1.5x'),('C','地球','0.5x'),('A','太阳','1.0x')]:
         change_direction(letter)
         expect(frame.locator('#cardName')).to_contain_text(name)
@@ -1193,6 +1221,15 @@ with sync_playwright() as pw:
     circuit_tile=draft.locator('[data-template-id="4b-u2-l2"] .cover-open')
     circuit_tile.click()
     expect(draft.locator('.stage-viewport #resetCameraBtn')).to_be_visible()
+    expect(draft.locator('.stage-guide')).to_be_visible()
+    draft.locator('#dismissStageGuideBtn').click()
+    expect(draft.locator('.stage-guide')).to_be_hidden()
+    with draft.expect_download() as snapshot:
+        draft.locator('#captureSceneBtn').click()
+    assert snapshot.value.suggested_filename=='小科智教_简易电路_3D实验.png'
+    png=Path(snapshot.value.path()).read_bytes()
+    assert png.startswith(b'\x89PNG\r\n\x1a\n') and len(png)>15000
+    assert (int.from_bytes(png[16:20],'big'),int.from_bytes(png[20:24],'big'))==(1920,1080)
     draft.locator('[data-edit-playbook="add"]').click()
     first=draft.locator('[data-playbook-card="0"]')
     added=draft.locator('[data-playbook-card="4"]')
@@ -1224,6 +1261,7 @@ with sync_playwright() as pw:
         assert '课堂观察记录 · 最近实测' in archive.read('ppt/slides/slide7.xml').decode()
     draft.locator('#pptExportModal').press('Escape')
     draft.locator('#stageWhiteboardBtn').click()
+    expect(draft.locator('#captureSceneBtn')).to_be_hidden()
     expect(draft.locator('#boardKeyHint')).to_be_visible()
     whiteboard(draft)
     draft.locator('#toggleDockBtn').click()

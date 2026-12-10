@@ -168,12 +168,13 @@ async function testThreeScenesContract() {
   assert.match(html, /"three": "\.\/vendor\/three-r160\/three\.module\.min\.js"/);
   const sceneUtils = await read('scenes/scene_utils.js');
   assert.ok(sceneUtils.includes('Raycaster'));
-  for (const name of ['focusCamera', 'createBadgeSprite', 'createPulseRing']) {
+  for (const name of ['focusCamera', 'createBadgeSprite', 'createPulseRing', 'createExperimentStudio', 'createLabTable', 'createHighlightMarker', 'formatHudMetrics']) {
     assert.match(sceneUtils, new RegExp('export function ' + name + '\\('));
   }
   assert.ok(Number(sceneUtils.match(/minDistance = ([\d.]+)/)?.[1]) <= 1.2);
   assert.match(sceneUtils, /controls\.addEventListener\('start', cancel\)/);
   assert.match(sceneUtils, /resetCamera\(animate = true\)/);
+  assert.match(sceneUtils, /preserveDrawingBuffer: true/);
   assert.match(html, /id="faultCameraBtn"/);
   assert.doesNotMatch(html, /id="backToStep2Btn"/);
   for (const id of ['boardInk', 'boardInkBtn', 'boardKeyHint', 'boardActBanner', 'pinActBannerBtn']) {
@@ -193,12 +194,16 @@ async function testThreeScenesContract() {
   assert.match(app, /document\.addEventListener\('fullscreenchange'/);
   assert.match(app, /window\.dispatchEvent\(new Event\('resize'\)\)/);
   assert.doesNotMatch(app, /from '\.\/scenes\//, '场景必须在进入实验台后才加载');
+  const lightingByScene = { pendulum: 'daylight', mechanics: 'daylight', circuit: 'darklab', optics: 'darklab', earth: 'space' };
   for (const name of SCENES) {
     const code = await read('scenes/' + name + '.js');
     assert.ok(app.includes(name + ": () => import('./scenes/" + name + ".js"), name + ' 未接入路由');
-    for (const method of ['createScene', 'applyControl', 'resetCamera', 'dispose', 'recordCurrent', 'bindScenePicking']) {
+    for (const method of ['createScene', 'getState', 'applyControl', 'resetCamera', 'dispose', 'recordCurrent',
+      'setAnatomyVisible', 'focusAnatomy', 'focusChallenge', 'focusFault', 'captureSnapshot', 'bindScenePicking', 'createExperimentStudio']) {
       assert.ok(code.includes(method), name + ' 缺少 ' + method);
     }
+    assert.ok(code.includes(`lighting: '${lightingByScene[name]}'`), name + ' 未选用统一棚光');
+    assert.doesNotMatch(code, /requestAnimationFrame|setAnimationLoop|new THREE\.WebGLRenderer/);
     if (name !== 'earth') {
       assert.match(code, /focusFault/);
       assert.match(code, /revealFault\(cmd, \w+, state\.faultType\)/);
@@ -220,7 +225,7 @@ async function testThreeScenesContract() {
   assert.match(mechanics, /斜面拉力[^}]*conclusion: '待多组对照后归纳'/);
   assert.match(mechanics, /左 \$\{s\.leftWeights\} 个钩码 × \$\{leftTicks\} 格 · 右 \$\{s\.rightWeights\} 个钩码 × \$\{rightTicks\} 格/);
   assert.doesNotMatch(mechanics, /kg·m/);
-  assert.match(mechanics, /deck\.material = wood;\s*cloth\.dispose\(\);\s*towel\.dispose\(\);\s*disposeSceneResources\(scene, renderer\);/);
+  assert.match(mechanics, /deck\.material = wood;\s*cloth\.dispose\(\);\s*towel\.dispose\(\);\s*rig\.dispose\(\);/);
   const optics = await read('scenes/optics.js');
   assert.match(optics, /firstObstructedCard\(cards, atX, holeRadius, cardHalfWidth\)/);
   assert.match(optics, /function labelMaterial\(label\)[\s\S]+?new THREE\.CanvasTexture\(canvas\)/);
@@ -242,7 +247,7 @@ async function testThreeScenesContract() {
   assert.ok(app.includes('./data/templates/manifest.json') && app.includes('./data/templates/'));
   assert.ok(app.includes('✨ 用我的 API 重新生成新版本'));
   assert.match(app, /if \(proposed === approvedReply\) reply = proposed/);
-  assert.match(app, /resetFault: true,\s*revealVisuals: false,[\s\S]+?activeScene\.resetCamera\(false\)/);
+  assert.match(app, /resetFault: true,\s*revealVisuals: false,[\s\S]+?openMystery\(caseIndex, animateCamera = false\)[\s\S]+?activeScene\.resetCamera\(animateCamera\)/);
   assert.match(app, /await scene\.focusFault\(\);[\s\S]+?faultRepairCommand\(engine\)[\s\S]+?applyInquiryControl\(\{ \.\.\.control, revealVisuals: true \}\)/);
   console.log('✔ 语法、六大引擎控制协议、单摆计数、蓝图与静态站点路由校验通过');
 }
