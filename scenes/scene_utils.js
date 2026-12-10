@@ -33,27 +33,27 @@ export function focusCamera(camera, controls, targetPosArr, lookAtArr, durationM
   return { finished, cancel };
 }
 
-export function createRendererAndControls(container, options = {}) {
+// Scene modules keep their controls and measurements, while the studio owns the WebGL lifecycle.
+export function createExperimentStudio(container, options = {}) {
   const {
     cameraPos = [0, 3.2, 6.8],
     targetPos = [0, 1.2, 0],
-    bgColor = 0xf1f6fb,
+    initialView,
+    lighting = 'daylight',
     fov = 44,
     minDistance = 1.1,
     maxDistance = 18,
-    maxPolarAngle = Math.PI * 0.49
+    maxPolarAngle = lighting === 'space' ? Math.PI : Math.PI * 0.49
   } = options;
 
   const width = Math.max(container.clientWidth || 800, 320);
   const height = Math.max(container.clientHeight || 520, 280);
 
   const scene = new THREE.Scene();
-  if (bgColor !== null) {
-    scene.background = new THREE.Color(bgColor);
-  }
+  const lights = setupStudioLighting(scene, lighting);
 
   const camera = new THREE.PerspectiveCamera(fov, width / height, 0.08, 180);
-  camera.position.set(...cameraPos);
+  camera.position.set(...(initialView?.position ?? cameraPos));
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -67,14 +67,19 @@ export function createRendererAndControls(container, options = {}) {
   container.appendChild(renderer.domElement);
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(...targetPos);
+  controls.target.set(...(initialView?.target ?? targetPos));
   controls.enableDamping = true;
   controls.dampingFactor = 0.07;
   controls.minDistance = minDistance;
   controls.maxDistance = maxDistance;
-  if (maxPolarAngle) {
-    controls.maxPolarAngle = maxPolarAngle;
-  }
+  controls.maxPolarAngle = maxPolarAngle;
+  if (lighting !== 'space') controls.addEventListener('change', () => {
+    const lift = 0.08 - camera.position.y;
+    if (lift > 0) {
+      camera.position.y += lift;
+      controls.target.y += lift;
+    }
+  });
   controls.update();
 
   const resize = () => {
@@ -85,11 +90,8 @@ export function createRendererAndControls(container, options = {}) {
     renderer.setSize(w, h);
   };
 
-  let resizeObserver = null;
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(container);
-  }
+  const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+  resizeObserver?.observe(container);
   window.addEventListener('resize', resize);
 
   const defaultCam = [...cameraPos];
@@ -106,16 +108,71 @@ export function createRendererAndControls(container, options = {}) {
     return moveCamera(defaultCam, defaultTarget, animate ? 600 : 0);
   }
 
-  function destroyResize() {
-    cameraMove?.cancel();
-    if (resizeObserver) {
-      resizeObserver.disconnect();
-      resizeObserver = null;
-    }
-    window.removeEventListener('resize', resize);
+  function start(update) {
+    renderer.setAnimationLoop((now) => {
+      controls.update();
+      update(now);
+      renderer.render(scene, camera);
+    });
   }
 
-  return { scene, camera, renderer, controls, focusCamera: moveCamera, resetCamera, cancelCamera: () => cameraMove?.cancel(), destroyResize };
+  function captureSnapshot() {
+    if (disposed || renderer.getContext().isContextLost()) return '';
+    const { x: width, y: height } = renderer.getSize(new THREE.Vector2());
+    const pixelRatio = renderer.getPixelRatio();
+    const { aspect, fov } = camera;
+    try {
+      renderer.setPixelRatio(1);
+      renderer.setSize(1920, 1080, false);
+      camera.aspect = 16 / 9;
+      if (aspect > camera.aspect) {
+        camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect / camera.aspect));
+      }
+      camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
+      return renderer.domElement.toDataURL('image/png');
+    } finally {
+      camera.aspect = aspect;
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+      renderer.setPixelRatio(pixelRatio);
+      renderer.render(scene, camera);
+    }
+  }
+
+  let disposed = false;
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    renderer.setAnimationLoop(null);
+    cameraMove?.cancel();
+    resizeObserver?.disconnect();
+    window.removeEventListener('resize', resize);
+    controls.dispose();
+    disposeSceneResources(scene, renderer);
+    renderer.domElement.remove();
+  }
+
+  return {
+    scene, camera, renderer, controls, lights, start, captureSnapshot, dispose,
+    focusCamera: moveCamera, resetCamera, cancelCamera: () => cameraMove?.cancel(),
+    getCameraView: () => ({ position: camera.position.toArray(), target: controls.target.toArray() })
+  };
+}
+
+export function createLabTable(parent, { width = 8, depth = 5, height = 0.24, top = 0, material } = {}) {
+  const table = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material ??
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 }));
+  table.name = 'lab-table';
+  table.position.y = top - height / 2;
+  table.castShadow = table.receiveShadow = true;
+  parent.add(table);
+  return table;
+}
+
+export function formatHudMetrics(...metrics) {
+  return metrics.map(([value, unit = '', digits = 0]) => value.toFixed(digits) + unit).join(' · ');
 }
 
 export function createBadgeSprite(text, { bg = '#731b28', border = '#fb7185', textColor = '#fff', scale = 1.42 } = {}) {
@@ -194,9 +251,18 @@ export function createPulseRing(radius, color) {
   return ring;
 }
 
+export function createHighlightMarker(radius, color) {
+  const marker = createPulseRing(radius, color);
+  marker.children.forEach((mesh) => {
+    mesh.material.depthTest = false;
+    mesh.renderOrder = 998;
+  });
+  return marker;
+}
+
 export function createFaultVisuals(rig, shots, onViewChange, successText = '✅ 已修正！') {
   const { scene, camera, controls } = rig;
-  const ring = createPulseRing(1, 0xfb3c52);
+  const ring = createHighlightMarker(1, 0xfb3c52);
   const success = createBadgeSprite(successText, { bg: '#065536', border: '#4ade80' });
   const badges = new Map();
   const point = new THREE.Vector3();
@@ -204,10 +270,6 @@ export function createFaultVisuals(rig, shots, onViewChange, successText = '✅ 
   let selected, badge, move, close = false, holdUntil = 0, followAfter = Infinity;
   scene.add(ring, success);
   ring.name = 'fault-focus-ring';
-  ring.children.forEach((mesh) => {
-    mesh.material.depthTest = false;
-    mesh.renderOrder = 998;
-  });
   ring.visible = success.visible = false;
 
   function select(fault, repaired = false) {
@@ -231,8 +293,8 @@ export function createFaultVisuals(rig, shots, onViewChange, successText = '✅ 
     else point.fromArray(selected.point);
   }
 
-  function focusFault() {
-    if (!selected) return Promise.resolve(false);
+  function focusFault(faultId) {
+    if (!selected || (faultId !== undefined && shots[faultId] !== selected)) return Promise.resolve(false);
     if (close && move) return move;
     close = true;
     followAfter = performance.now() + 700;
@@ -305,9 +367,43 @@ export function createFaultVisuals(rig, shots, onViewChange, successText = '✅ 
   };
 }
 
-export function setupStudioLighting(scene, options = {}) {
+function setupStudioLighting(scene, lighting) {
+  if (lighting === 'space') {
+    scene.background = new THREE.Color(0x060b18);
+    const starPos = new Float32Array(1200 * 3);
+    for (let i = 0; i < starPos.length; i += 3) {
+      const radius = 24 + Math.random() * 45;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      starPos[i] = radius * Math.sin(phi) * Math.cos(theta);
+      starPos[i + 1] = radius * Math.cos(phi);
+      starPos[i + 2] = radius * Math.sin(phi) * Math.sin(theta);
+    }
+    const stars = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    scene.add(new THREE.Points(stars, new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.14, transparent: true, opacity: 0.88 })));
+  } else {
+    const backdrop = document.createElement('canvas');
+    backdrop.width = 32;
+    backdrop.height = 256;
+    const context = backdrop.getContext('2d');
+    const gradient = context.createLinearGradient(0, 0, 0, backdrop.height);
+    const dark = lighting === 'darklab';
+    gradient.addColorStop(0, dark ? '#0d1728' : '#f8fbff');
+    gradient.addColorStop(1, dark ? '#26384d' : '#cfdeed');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, backdrop.width, backdrop.height);
+    scene.background = new THREE.CanvasTexture(backdrop);
+    scene.background.colorSpace = THREE.SRGBColorSpace;
+    if (!dark) {
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(32, 32), new THREE.ShadowMaterial({ opacity: 0.16, depthWrite: false }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -0.32;
+      floor.receiveShadow = true;
+      scene.add(floor);
+    }
+  }
+
   const {
-    ambientColor = 0xffffff,
     ambientIntensity = 0.55,
     hemiSky = 0xeaf4ff,
     hemiGround = 0xcbd5e1,
@@ -316,9 +412,13 @@ export function setupStudioLighting(scene, options = {}) {
     keyIntensity = 1.55,
     rimPos = [-5.5, 4.5, -5.0],
     rimIntensity = 0.55
-  } = options;
+  } = {
+    daylight: { keyIntensity: 1.9 },
+    darklab: { ambientIntensity: 0.38, hemiIntensity: 0.48, keyIntensity: 1.95, rimIntensity: 0.85 },
+    space: { ambientIntensity: 0.65, hemiSky: 0xbae6fd, hemiGround: 0x1e293b, hemiIntensity: 0.55, keyPos: [6, 5, 7], keyIntensity: 1.7 }
+  }[lighting] ?? {};
 
-  const ambient = new THREE.AmbientLight(ambientColor, ambientIntensity);
+  const ambient = new THREE.AmbientLight(0xffffff, ambientIntensity);
   scene.add(ambient);
 
   const hemi = new THREE.HemisphereLight(hemiSky, hemiGround, hemiIntensity);
@@ -592,20 +692,25 @@ export function createGlowTexture(innerColor = 'rgba(254, 240, 138, 1)', outerCo
 }
 
 export function disposeSceneResources(scene, renderer) {
+  const resources = new Set();
+  if (scene.background?.isTexture) resources.add(scene.background);
   scene.traverse((obj) => {
-    if (obj.geometry) {
-      obj.geometry.dispose();
-    }
+    if (obj.geometry) resources.add(obj.geometry);
+    if (obj.shadow) resources.add(obj.shadow);
     if (obj.material) {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
-        if (m.map) m.map.dispose();
-        if (m.emissiveMap) m.emissiveMap.dispose();
-        m.dispose();
+        if (resources.has(m)) continue;
+        resources.add(m);
+        for (const value of Object.values(m)) {
+          if (value?.isTexture) resources.add(value);
+        }
       }
     }
   });
+  for (const resource of resources) resource.dispose();
   renderer.dispose();
+  renderer.forceContextLoss();
 }
 
 // Keep orbit drags separate from clicks, and ignore meshes in hidden groups.

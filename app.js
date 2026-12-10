@@ -26,11 +26,11 @@ import { drawClassroomQr } from './data/classroom_qr.js';
 import { FEATURED_TEMPLATES } from './data/template_covers.js?v=gallery-12';
 
 const SCENE_LOADERS = {
-  pendulum: () => import('./scenes/pendulum.js?v=16'),
+  pendulum: () => import('./scenes/pendulum.js'),
   circuit: () => import('./scenes/circuit.js'),
   earth: () => import('./scenes/earth.js'),
   optics: () => import('./scenes/optics.js'),
-  mechanics: () => import('./scenes/mechanics.js?v=16')
+  mechanics: () => import('./scenes/mechanics.js')
 };
 
 const prepExamples = {
@@ -180,6 +180,7 @@ const els = {
   boardPlaybookNextBtn: document.getElementById('boardPlaybookNextBtn'),
   pageFeedback: document.getElementById('pageFeedback'),
   resetCameraBtn: document.getElementById('resetCameraBtn'),
+  captureSceneBtn: document.getElementById('captureSceneBtn'),
   threeContainer: document.getElementById('threeContainer'),
   sandboxFrame: document.getElementById('sandboxFrame'),
   blueprintCard: document.getElementById('blueprintCard'),
@@ -952,6 +953,7 @@ async function buildAndEnterLab(opts = {}) {
   appState.customRequirement = els.directionCustomReq.value.trim();
   const keepWork = opts.keepWork && appState.labLesson === ctx.lesson;
   const history = keepWork ? appState.inquiry : null;
+  const initialView = keepWork && dir.engineType === appState.activeEngine ? appState.activeScene?.getCameraView?.() : undefined;
   const run = ++appState.labRun;
   if (appState.step !== 3) window.scrollTo(0, 0);
   appState.labLesson = ctx.lesson;
@@ -1002,6 +1004,7 @@ async function buildAndEnterLab(opts = {}) {
 
   const engine = dir.engineType || ctx.lesson.presetEngine || 'ai_sandbox';
   appState.activeEngine = engine;
+  els.captureSceneBtn.classList.toggle('hidden', !SCENE_LOADERS[engine] && engine !== 'solar_sandbox');
   syncWhiteboardEntries();
   addAgentTrace('3D 构建', `加载引擎 [${dir.engineLabel}] · ${ctx.lesson.title}`, 'ok');
 
@@ -1009,7 +1012,7 @@ async function buildAndEnterLab(opts = {}) {
     els.sandboxFrame.classList.add('hidden');
     els.sandboxFrame.removeAttribute('srcdoc');
     els.threeContainer.classList.remove('hidden');
-    await mountSculptedScene(engine, dir, ctx, run, opts);
+    await mountSculptedScene(engine, dir, ctx, run, opts, initialView);
   } else {
     els.threeContainer.classList.add('hidden');
     els.threeContainer.innerHTML = '';
@@ -1027,7 +1030,7 @@ async function buildAndEnterLab(opts = {}) {
   }
 }
 
-async function mountSculptedScene(engine, dir, ctx, run, opts = {}) {
+async function mountSculptedScene(engine, dir, ctx, run, opts, initialView) {
   const { inquiryMode, ...preset } = dir.initialPreset || {};
   if (!opts?.preservePlaybook && dir.templateType === 'standard') {
     const reqText = appState.customRequirement;
@@ -1042,6 +1045,7 @@ async function mountSculptedScene(engine, dir, ctx, run, opts = {}) {
   appState.sceneModule = sceneModule;
   let displayedFault;
   appState.activeScene = sceneModule.createScene(els.threeContainer, {
+    initialView,
     anatomy: appState.anatomyEnabled,
     mysteryLayout: inquiryMode === 'mystery',
     canManipulate: () => !isMysteryInspection(),
@@ -1080,9 +1084,10 @@ async function mountSculptedScene(engine, dir, ctx, run, opts = {}) {
     appState.inquiry = { mode: 'standard', caseIndex: 0, solved: false, fixed: false, visit: 0, attempts: 0, trialHistory: new Map(), caseHistory: new Map() };
     syncInquiryAvailability(appState.activeScene.getState());
   }
-  if (inquiryMode === 'mystery') changeInquiryMode('mystery');
-  else if (appState.anatomyEnabled) appState.activeScene.focusAnatomy?.();
-  else if (dir.templateType === 'challenge') appState.activeScene.focusChallenge?.();
+  if (inquiryMode === 'mystery') changeInquiryMode('mystery', Boolean(initialView));
+  else if (appState.anatomyEnabled) appState.activeScene.focusAnatomy();
+  else if (dir.templateType === 'challenge') appState.activeScene.focusChallenge();
+  else if (initialView) appState.activeScene.resetCamera();
   renderInquiry();
   addAgentTrace('构建就绪', ctx.lesson.title + ' 3D 实验台已就绪', 'ok');
 }
@@ -1280,15 +1285,15 @@ function trialControl(engine, faultType) {
   };
 }
 
-function openMystery(caseIndex) {
+function openMystery(caseIndex, animateCamera = false) {
   const inquiry = appState.inquiry;
   Object.assign(inquiry, { caseIndex, solved: false, fixed: false, repairing: false, attempts: 0, visit: inquiry.visit + 1 });
   applyInquiryControl(mysteryControl(appState.activeEngine, activeMystery().fault));
-  appState.activeScene.resetCamera(false);
+  appState.activeScene.resetCamera(animateCamera);
   renderInquiry();
 }
 
-function changeInquiryMode(mode) {
+function changeInquiryMode(mode, animateCamera = false) {
   const inquiry = appState.inquiry;
   if (!inquiry?.available || mode === inquiry.mode) return;
   const wasCloseup = inquiry.closeup;
@@ -1300,7 +1305,7 @@ function changeInquiryMode(mode) {
   inquiry.visit++;
   inquiry.repairing = false;
   if (mode === 'mystery') {
-    openMystery(0);
+    openMystery(0, animateCamera);
   } else {
     applyInquiryControl({ ...inquiry.standard, resetFault: true, stopTimer: true, revealVisuals: false });
     if (wasCloseup) appState.activeScene.resetCamera();
@@ -1740,6 +1745,7 @@ function syncNewSceneControls(s) {
     output.textContent = val + output.dataset.unit;
   }
 
+  const { formatHudMetrics } = appState.sceneModule;
   let title, metric, hint;
   if (s.engine === 'optics') {
     if (s.mode === 'straight') {
@@ -1748,11 +1754,12 @@ function syncNewSceneControls(s) {
       hint = '点击或拖动 2 号挡板，观察红光和标靶。';
     } else if (s.mode === 'reflect') {
       title = s.hit ? '🎯 反射命中！' : '平面镜反射';
-      metric = s.incidence === null ? '光束未照到镜面' : '入射角 ' + s.incidence.toFixed(1) + '° · 反射角 ' + s.reflection.toFixed(1) + '°';
+      metric = s.incidence === null ? '光束未照到镜面'
+        : `入射角 ${formatHudMetrics([s.incidence, '°', 1])} · 反射角 ${formatHudMetrics([s.reflection, '°', 1])}`;
       hint = '拖动镜面滑块，或点击 3D 镜面旋转。角度都相对于法线。';
     } else {
       title = '阳光下的影子';
-      metric = '影长 ' + s.shadowLength.toFixed(2) + ' m · 影子方位 ' + s.shadowAzimuth + '°';
+      metric = `影长 ${formatHudMetrics([s.shadowLength, ' m', 2])} · 影子方位 ${s.shadowAzimuth}°`;
       hint = '改变太阳的位置，比较立杆影子的方向和长度。';
     }
   } else {
@@ -1770,17 +1777,17 @@ function syncNewSceneControls(s) {
       hint = '力矩指标为质量 × 力臂。点击 3D 槽增加钩码，按住 Shift 点击减少。';
     } else if (cart) {
       title = '小车等距计时 · 2 m';
-      metric = s.running || s.canRecord ? '秒表 ' + s.elapsed.toFixed(2) + ' s' : '等待发车';
+      metric = s.running || s.canRecord ? '秒表 ' + formatHudMetrics([s.elapsed, ' s', 2]) : '等待发车';
       hint = '保持距离不变，改变牵引力或表面后再发车。';
     } else {
       title = '斜面匀速测力';
-      metric = '当前测力计实时读数 ' + s.gaugeReading.toFixed(2) + ' N';
+      metric = '当前测力计实时读数 ' + formatHudMetrics([s.gaugeReading, ' N', 2]);
       hint = s.running || s.canRecord ? '直接提力 ' + s.directForce.toFixed(2) + ' N' : '点击木块或「拉动测力」，结束后自动记表。';
       if (s.faultType === 'jerky_pull' && s.canRecord) hint += ' · 本次峰值 ' + s.peakReading.toFixed(2) + ' N';
     }
   }
   const comparingForces = s.mode === 'inclined_plane' && (s.running || s.canRecord);
-  const boardMetric = s.mode === 'inclined_plane' ? `拉力 ${s.gaugeReading.toFixed(2)} N`
+  const boardMetric = s.mode === 'inclined_plane' ? `拉力 ${formatHudMetrics([s.gaugeReading, ' N', 2])}`
     : s.mode === 'reflect' && s.hit ? '🎯 反射命中' : '';
   els.stageHud.innerHTML = `<div class="hud-box"><strong>${title}</strong>
     <div class="hud-metric ${boardMetric ? 'prep-hud' : ''}">${metric}</div>
@@ -3168,6 +3175,34 @@ function captureSolarSnapshot(frame = els.sandboxFrame) {
   });
 }
 
+function captureStageSnapshot() {
+  if (appState.activeScene?.captureSnapshot) return appState.activeScene.captureSnapshot();
+  if (appState.activeEngine === 'solar_sandbox' && appState.sandboxHtml) return captureSolarSnapshot();
+  return '';
+}
+
+async function downloadSceneSnapshot() {
+  const run = appState.labRun;
+  const { captureSceneBtn } = els;
+  captureSceneBtn.disabled = true;
+  try {
+    const image = await captureStageSnapshot();
+    if (run !== appState.labRun || appState.step !== 3) return;
+    if (!image) {
+      showPageFeedback('当前画面暂无法拍照，请等 3D 模型加载完成后重试。');
+      return;
+    }
+    const png = await (await fetch(image)).blob();
+    if (run === appState.labRun && appState.step === 3) {
+      downloadFile(png, `小科智教_${safeLessonTitle(appState.labLesson.title)}_3D实验.png`);
+    }
+  } catch {
+    showPageFeedback('拍照失败，请确认浏览器支持 WebGL 后重试。');
+  } finally {
+    captureSceneBtn.disabled = false;
+  }
+}
+
 function createPptContext(ctx, isStage = false) {
   const { lesson, volume, unit } = ctx;
   const coreConcept = getCoreConceptById(lesson.coreConceptId);
@@ -3240,7 +3275,7 @@ async function captureActImages({ lesson, direction, playbook }) {
         }
       }
       await nextFrame();
-      images.push(host.querySelector('canvas').toDataURL('image/png'));
+      images.push(scene.captureSnapshot());
     }
     return images;
   } finally {
@@ -3369,11 +3404,7 @@ function bindPptExport() {
     try {
       if (singlePage()) {
         let imageDataUrl = '';
-        if (isStage && appState.labLesson === lesson) {
-          const canvas = els.threeContainer.querySelector('canvas');
-          if (canvas?.width && canvas.height) imageDataUrl = canvas.toDataURL('image/png');
-          else if (appState.activeEngine === 'solar_sandbox') imageDataUrl = await captureSolarSnapshot();
-        }
+        if (isStage && appState.labLesson === lesson) imageDataUrl = await captureStageSnapshot();
         if (!imageDataUrl) imageDataUrl = drawLessonCover({ title, meta, modeLabel });
         const { buildLessonPptxBlob } = await import('./data/export_pptx.js?v=17');
         downloadFile(buildLessonPptxBlob({ title, meta, modeLabel, embedUrl, imageDataUrl }),
@@ -3588,6 +3619,10 @@ function bindEvents() {
   inquiryUi.anatomy.addEventListener('click', () => {
     appState.anatomyEnabled = !appState.anatomyEnabled;
     syncAnatomy();
+  });
+  els.captureSceneBtn.addEventListener('click', downloadSceneSnapshot);
+  document.getElementById('dismissStageGuideBtn').addEventListener('click', (event) => {
+    event.currentTarget.parentElement.classList.add('hidden');
   });
   els.resetCameraBtn.addEventListener('click', () => {
     if (appState.activeScene && typeof appState.activeScene.resetCamera === 'function') {

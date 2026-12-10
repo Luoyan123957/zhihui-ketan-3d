@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import {
-  createRendererAndControls,
-  setupStudioLighting,
+  createExperimentStudio,
   createEarthSurfaceTexture,
   createPrincipleLayer,
   createMantleTexture,
-  bindScenePicking,
-  disposeSceneResources
+  bindScenePicking
 } from './scene_utils.js';
 
 export const EARTH_LAYERS_INFO = {
@@ -53,48 +51,25 @@ export const EARTH_LAYERS_INFO = {
 };
 
 export function createScene(container, callbacks = {}) {
-  const { scene, camera, renderer, controls, resetCamera, focusCamera, destroyResize } = createRendererAndControls(
+  const rig = createExperimentStudio(
     container,
     {
       cameraPos: [-2.3, 1.8, 7.4],
       targetPos: [0, 0, 0],
-      bgColor: 0x060b18,
+      initialView: callbacks.initialView,
+      lighting: 'space',
       minDistance: 3.4,
-      maxDistance: 14,
-      maxPolarAngle: Math.PI
+      maxDistance: 14
     }
   );
-  const { keyLight } = setupStudioLighting(scene, {
-    ambientIntensity: 0.65,
-    hemiSky: 0xbae6fd,
-    hemiGround: 0x1e293b,
-    hemiIntensity: 0.55,
-    keyPos: [6, 5, 7],
-    keyIntensity: 1.7
-  });
-
-  keyLight.shadow.normalBias = 0.025;
+  const { scene, camera, renderer, lights, start, resetCamera, focusCamera, captureSnapshot, getCameraView } = rig;
+  lights.keyLight.shadow.normalBias = 0.025;
 
   const state = {
     cutAngle: 95, // 0°–180°
     highlightLayer: 'none',
     autoRotate: true
   };
-
-  // 深空星空粒子背景
-  const starCount = 1200;
-  const starPos = new Float32Array(starCount * 3);
-  for (let i = 0; i < starCount; i++) {
-    const r = 24 + Math.random() * 45;
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(2 * Math.random() - 1);
-    starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    starPos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-    starPos[i * 3 + 2] = r * Math.cos(phi);
-  }
-  const starGeo = new THREE.BufferGeometry();
-  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.14, transparent: true, opacity: 0.88 })));
 
   // 地球主体旋转容器
   const earthGroup = new THREE.Group();
@@ -306,13 +281,9 @@ export function createScene(container, callbacks = {}) {
   rebuildCutGeometry(state.cutAngle);
   emitState();
 
-  let rafId = 0;
   let lastNow = performance.now();
-  let disposed = false;
 
   function animate(now) {
-    if (disposed) return;
-    rafId = requestAnimationFrame(animate);
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
     lastNow = now;
 
@@ -320,11 +291,9 @@ export function createScene(container, callbacks = {}) {
       earthGroup.rotation.y += dt * 0.28;
     }
     applyHighlightVisual(now);
-    controls.update();
-    renderer.render(scene, camera);
   }
 
-  rafId = requestAnimationFrame(animate);
+  start(animate);
 
   return {
     getState,
@@ -335,15 +304,11 @@ export function createScene(container, callbacks = {}) {
     },
     focusAnatomy: () => focusCamera([-1.32, 0.95, 6.35], [0.65, 0.15, 0]),
     focusChallenge: () => focusCamera([1.15, 1.15, 3.65], [1.65, 0.3, 0]),
-    resetCamera,
+    focusFault: async () => false,
+    resetCamera, captureSnapshot, getCameraView,
     dispose() {
-      disposed = true;
-      cancelAnimationFrame(rafId);
       unbindPicking();
-      controls.dispose();
-      destroyResize();
-      disposeSceneResources(scene, renderer);
-      container.innerHTML = '';
+      rig.dispose();
     }
   };
 }

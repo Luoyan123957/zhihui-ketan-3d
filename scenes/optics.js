@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { firstObstructedCard, OPTICS_FAULT_SETTINGS } from './fault_physics.js';
-import { bindScenePicking, createRendererAndControls, createFaultVisuals, createPrincipleLayer, createGlowTexture, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
+import { bindScenePicking, createExperimentStudio, createLabTable, createFaultVisuals, createPrincipleLayer, createGlowTexture } from './scene_utils.js';
+export { formatHudMetrics } from './scene_utils.js';
 
 const { degToRad, radToDeg, clamp } = THREE.MathUtils;
 const height = 0.98;
@@ -8,11 +9,11 @@ const mirrorX = 0.35;
 const targetZ = 2.05;
 
 export function createScene(container, callbacks = {}) {
-  const rig = createRendererAndControls(container, {
-    cameraPos: callbacks.mysteryLayout ? [2.75, 6.3, 7.95] : [-3.1, 5.7, 8.8], targetPos: [0, 0.36, 0], bgColor: 0x121c2b, maxDistance: 16
+  const rig = createExperimentStudio(container, {
+    cameraPos: callbacks.mysteryLayout ? [2.75, 6.3, 7.95] : [-3.1, 5.7, 8.8], targetPos: [0, 0.36, 0],
+    initialView: callbacks.initialView, lighting: 'darklab', maxDistance: 16
   });
-  const { scene, camera, renderer, controls, destroyResize } = rig;
-  setupStudioLighting(scene, { keyIntensity: 2.1 });
+  const { scene, camera, renderer, start, captureSnapshot, getCameraView } = rig;
   const state = { engine: 'optics', mode: 'straight', faultType: 'none', offset: 0, mirrorAngle: 25, laserAngle: 0, sunAltitude: 50, sunAzimuth: 35 };
   const laserPivot = new THREE.Vector3(-3, height, 0);
   const vector = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -22,7 +23,6 @@ export function createScene(container, callbacks = {}) {
   const trim = new THREE.MeshStandardMaterial({ color: 0x2a8ea2, roughness: 0.55 });
   const red = new THREE.MeshBasicMaterial({ color: 0xff394f, toneMapped: false });
   const beamHalo = new THREE.MeshBasicMaterial({ color: 0xff1a46, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false });
-  const box = (x, y, z, mat) => mesh(new THREE.BoxGeometry(x, y, z), mat);
 
   function mesh(geometry, material, x = 0, y = 0, z = 0) {
     const item = new THREE.Mesh(geometry, material);
@@ -32,9 +32,7 @@ export function createScene(container, callbacks = {}) {
     return item;
   }
 
-  const table = box(8, 0.26, 5.25, slate);
-  table.position.y = -0.16;
-  scene.add(table);
+  createLabTable(scene, { width: 8, height: 0.26, depth: 5.25, top: -0.03, material: slate });
   const grid = new THREE.GridHelper(7.8, 24, 0x577b92, 0x374c63);
   grid.position.y = -0.021;
   grid.scale.z = 0.66;
@@ -364,19 +362,17 @@ export function createScene(container, callbacks = {}) {
   );
 
   update();
-  renderer.setAnimationLoop((now) => {
+  start((now) => {
     if (repairPose) {
       const hit = state.hit;
       update(now);
       if (hit !== state.hit || !repairPose) callbacks.onStateChange?.(getState());
     }
-    controls.update();
     updateFaultVisuals(now);
-    renderer.render(scene, camera);
   });
 
   return {
-    getState, applyControl, recordCurrent, focusFault, resetCamera,
+    getState, applyControl, recordCurrent, focusFault, resetCamera, captureSnapshot, getCameraView,
     setAnatomyVisible(visible) {
       if (principle) Object.values(principle).forEach((layer) => { layer.visible = visible; });
     },
@@ -387,13 +383,9 @@ export function createScene(container, callbacks = {}) {
     },
     focusChallenge: () => rig.focusCamera([0.1, 4.85, 5.65], [0, 0.38, 0]),
     dispose() {
-      renderer.setAnimationLoop(null);
       unbindPicking();
       disposeFaultVisuals();
-      controls.dispose();
-      destroyResize();
-      disposeSceneResources(scene, renderer);
-      container.replaceChildren();
+      rig.dispose();
     }
   };
 }

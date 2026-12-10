@@ -15,17 +15,17 @@
       "./data/fault_inquiry.js": "./data/fault_inquiry.js?v=abc-templates",
       "./data/sandbox_presets.js": "./data/sandbox_presets.js?v=abc-templates",
       "./data/textbook_2022.js": "./data/textbook_2022.js?v=abc-templates",
-      "./scenes/circuit.js": "./scenes/circuit.js?v=abc-templates",
-      "./scenes/earth.js": "./scenes/earth.js?v=abc-templates",
-      "./scenes/mechanics.js": "./scenes/mechanics.js?v=abc-templates",
-      "./scenes/optics.js": "./scenes/optics.js?v=abc-templates",
-      "./scenes/pendulum.js": "./scenes/pendulum.js?v=abc-templates",
-      "./scenes/scene_utils.js": "./scenes/scene_utils.js?v=abc-templates"
+      "./scenes/circuit.js": "./scenes/circuit.js?v=studio-1",
+      "./scenes/earth.js": "./scenes/earth.js?v=studio-1",
+      "./scenes/mechanics.js": "./scenes/mechanics.js?v=studio-1",
+      "./scenes/optics.js": "./scenes/optics.js?v=studio-1",
+      "./scenes/pendulum.js": "./scenes/pendulum.js?v=studio-1",
+      "./scenes/scene_utils.js": "./scenes/scene_utils.js?v=studio-1"
     }
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=17" />
+  <link rel="stylesheet" href="./style.css?v=studio-1" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -284,6 +284,11 @@
                 <button type="button" id="anatomyToggleBtn" class="btn small secondary hidden" title="原理标注" aria-label="原理标注" aria-pressed="false">🧩</button>
                 <button type="button" id="faultCameraBtn" class="btn small secondary hidden" title="聚焦错误特写" aria-label="聚焦错误特写" aria-pressed="false">🎥</button>
                 <button type="button" id="resetCameraBtn" class="btn small secondary" title="重置视角" aria-label="重置视角">🎯</button>
+                <button type="button" id="captureSceneBtn" class="btn small secondary hidden">📷 拍 3D 图</button>
+              </div>
+              <div class="stage-guide">
+                <span>拖拽旋转 · 滚轮缩放 · 点击器材互动</span>
+                <button type="button" id="dismissStageGuideBtn" aria-label="收起操作指引">×</button>
               </div>
 
               <!-- 动态 HUD 浮层 -->
@@ -547,6 +552,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=17"></script>
+  <script type="module" src="./app.js?v=studio-1"></script>
 </body>
 </html>

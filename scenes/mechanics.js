@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { FAULTS } from '../data/fault_inquiry.js';
 import { gaugeIndication, inclineSample } from './fault_physics.js';
-import { bindScenePicking, createRendererAndControls, createWoodTexture, createFaultVisuals, createPrincipleLayer, disposeSceneResources, setupStudioLighting } from './scene_utils.js';
+import { bindScenePicking, createExperimentStudio, createLabTable, createWoodTexture, createFaultVisuals, createPrincipleLayer } from './scene_utils.js';
+export { formatHudMetrics } from './scene_utils.js';
 
 const { clamp, degToRad } = THREE.MathUtils;
 const g = 9.8;
@@ -25,11 +26,11 @@ export function computePullForce(angle, friction) {
 }
 
 export function createScene(container, callbacks = {}) {
-  const rig = createRendererAndControls(container, {
-    cameraPos: callbacks.mysteryLayout ? [-3.25, 4.6, 8.6] : [2.8, 4.2, 8.7], targetPos: [0, 0.85, 0], bgColor: 0xe9f0f6, maxDistance: 15
+  const rig = createExperimentStudio(container, {
+    cameraPos: callbacks.mysteryLayout ? [-3.25, 4.6, 8.6] : [2.8, 4.2, 8.7], targetPos: [0, 0.85, 0],
+    initialView: callbacks.initialView, lighting: 'daylight', maxDistance: 15
   });
-  const { scene, camera, renderer, controls, destroyResize } = rig;
-  setupStudioLighting(scene, { keyIntensity: 2.05 });
+  const { scene, camera, renderer, start, captureSnapshot, getCameraView } = rig;
   const state = {
     engine: 'mechanics', mode: 'inclined_plane', faultType: 'none', angle: 30, surface: 'wood', pullForce: 1.4,
     pivot: 0, leftWeights: 2, rightWeights: 2, running: false, paused: false, elapsed: 0, canRecord: false
@@ -68,8 +69,10 @@ export function createScene(container, callbacks = {}) {
     return mesh(new THREE.BoxGeometry(x, y, z), mat, px, py, pz);
   }
 
-  const platform = [box(7.3, 0.28, 3.6, slate, 0, -0.14), box(7.34, 0.034, 3.64, metal)];
-  scene.add(...platform);
+  const platform = [
+    createLabTable(scene, { width: 7.3, height: 0.28, depth: 3.6, material: slate }),
+    createLabTable(scene, { width: 7.34, height: 0.034, depth: 3.64, top: 0.017, material: metal })
+  ];
   const track = new THREE.Group();
   track.position.set(-2.1, 0.19, 0);
   scene.add(track);
@@ -430,7 +433,7 @@ export function createScene(container, callbacks = {}) {
   );
 
   sync();
-  renderer.setAnimationLoop((now) => {
+  start((now) => {
     if (repairPose) {
       sync(now);
       if (now - repairPose.started >= 780) {
@@ -462,12 +465,10 @@ export function createScene(container, callbacks = {}) {
       arm.rotation.z += (clamp(delta * 0.78, -0.25, 0.25) - arm.rotation.z) * 0.12;
       for (const { group } of pans) group.rotation.z = -arm.rotation.z;
     }
-    controls.update();
     updateFaultVisuals(now);
-    renderer.render(scene, camera);
   });
   return {
-    getState, applyControl, recordCurrent, focusFault, resetCamera: resetView,
+    getState, applyControl, recordCurrent, focusFault, resetCamera: resetView, captureSnapshot, getCameraView,
     setAnatomyVisible,
     focusAnatomy() {
       if (state.mode === 'lever') return rig.focusCamera([0.4, 2.65, 5.2], [0, 1.25, 0]);
@@ -476,17 +477,13 @@ export function createScene(container, callbacks = {}) {
     },
     focusChallenge: () => rig.focusCamera([0, 2.75, 5.75], [0, 0.77, 0]),
     dispose() {
-      renderer.setAnimationLoop(null);
       unbindPicking();
       disposeFaultVisuals();
-      controls.dispose();
-      destroyResize();
       // Detach the switchable material so traversal cannot dispose it twice.
       deck.material = wood;
       cloth.dispose();
       towel.dispose();
-      disposeSceneResources(scene, renderer);
-      container.replaceChildren();
+      rig.dispose();
     }
   };
 }
