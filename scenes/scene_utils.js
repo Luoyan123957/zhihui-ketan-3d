@@ -86,10 +86,18 @@ export function createExperimentStudio(container, options = {}) {
     const w = Math.max(container.clientWidth || 800, 320);
     const h = Math.max(container.clientHeight || 520, 280);
     camera.aspect = w / h;
+    camera.fov = fov;
+    camera.clearViewOffset();
+    if (w <= 640 && w < h && container.closest('.whiteboard-mode')) {
+      // Keep the full bench in frame and lift it away from the touch controls.
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * 1.16 / camera.aspect));
+      camera.setViewOffset(w, h, 0, h * 0.08, w, h);
+    }
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
   };
 
+  resize();
   const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   resizeObserver?.observe(container);
   window.addEventListener('resize', resize);
@@ -120,11 +128,14 @@ export function createExperimentStudio(container, options = {}) {
     if (disposed || renderer.getContext().isContextLost()) return '';
     const { x: width, y: height } = renderer.getSize(new THREE.Vector2());
     const pixelRatio = renderer.getPixelRatio();
-    const { aspect, fov } = camera;
+    const { aspect, fov: oldFov } = camera;
+    const view = camera.view?.enabled ? { ...camera.view } : null;
     try {
       renderer.setPixelRatio(1);
       renderer.setSize(1920, 1080, false);
+      camera.clearViewOffset();
       camera.aspect = 16 / 9;
+      camera.fov = fov;
       if (aspect > camera.aspect) {
         camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect / camera.aspect));
       }
@@ -133,7 +144,8 @@ export function createExperimentStudio(container, options = {}) {
       return renderer.domElement.toDataURL('image/png');
     } finally {
       camera.aspect = aspect;
-      camera.fov = fov;
+      camera.fov = oldFov;
+      if (view) camera.setViewOffset(view.fullWidth, view.fullHeight, view.offsetX, view.offsetY, view.width, view.height);
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
       renderer.setPixelRatio(pixelRatio);

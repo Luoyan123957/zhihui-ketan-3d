@@ -24,6 +24,11 @@ export const MASS_MAP = {
   heavy: { label: '重摆锤 (100g 铁球)', radius: 0.25, color: 0x475569, metalness: 0.85, roughness: 0.22 }
 };
 
+export const PENDULUM_COMPARISONS = {
+  mass: { label: '质量对照', sides: ['左摆 · 1 个钩码', '右摆 · 3 个钩码'], lengths: [30, 30] },
+  center: { label: '重心对照', sides: ['左摆 · 重物固定在底端', '右摆 · 重物固定在中部'], lengths: [30, 15] }
+};
+
 /**
  * 严格依据单摆周期公式 T = 2π√(L/g) 计算周期（秒）
  */
@@ -50,6 +55,7 @@ export function createScene(container, callbacks = {}) {
   const state = {
     lengthCm: 30,
     mass: 'medium',
+    compareMode: 'none',
     gravity: 'earth',
     faultType: 'none',
     speed: 1,
@@ -59,7 +65,9 @@ export function createScene(container, callbacks = {}) {
     timerDuration: 15,
     swingCount: 0,
     canRecord: false,
-    periodSec: computePendulumPeriod(30, 'earth')
+    periodSec: computePendulumPeriod(30, 'earth'),
+    collisionCount: 0,
+    stopped: false
   };
 
   // 实验桌与木质底座
@@ -135,6 +143,7 @@ export function createScene(container, callbacks = {}) {
 
   // 摆Pivot分组（悬点坐标: x=0.18, y=3.68, z=0）
   const pendulumPivot = new THREE.Group();
+  pendulumPivot.name = 'single-experiment-pendulum';
   pendulumPivot.position.set(0.18, 3.68, 0);
   scene.add(pendulumPivot);
 
@@ -156,6 +165,58 @@ export function createScene(container, callbacks = {}) {
   const bobMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 22), bobMat);
   bobMesh.castShadow = true;
   pendulumPivot.add(bobMesh);
+
+  const singleApparatus = [basePlate, standPole, crossBar, clamp, pivotNode, rulerBoard, pointerMesh, guideLine, pendulumPivot];
+  const pairedApparatus = new THREE.Group();
+  pairedApparatus.name = 'pendulum-comparison';
+  scene.add(pairedApparatus);
+  const weightGeometry = new THREE.CylinderGeometry(0.14, 0.14, 0.092, 20);
+  const weightMaterial = new THREE.MeshStandardMaterial({ color: 0xbb8137, metalness: 0.64, roughness: 0.28 });
+  const pair = [-1, 1].map((side) => {
+    const stand = new THREE.Group();
+    stand.position.x = side * 1.08;
+    const wing = 0.84 * side;
+    for (const [source, x] of [[basePlate, wing], [standPole, wing], [crossBar, wing * 0.5], [clamp, wing], [pivotNode, 0]]) {
+      const part = source.clone();
+      part.position.x = x;
+      if (source === basePlate) part.scale.x = 0.78;
+      if (source === crossBar) part.scale.y = 0.57;
+      stand.add(part);
+    }
+    const pivot = new THREE.Group();
+    pivot.name = side < 0 ? 'left-comparison-pendulum' : 'right-comparison-pendulum';
+    pivot.position.y = pendulumPivot.position.y;
+    const cord = stringMesh.clone();
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.057, 1, 0.065), chromeMat);
+    const weights = new THREE.Group();
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.011, 8, 16), chromeMat);
+    weights.add(hook);
+    const discs = Array.from({ length: side < 0 ? 1 : 3 }, () => {
+      const disc = new THREE.Mesh(weightGeometry, weightMaterial);
+      disc.castShadow = true;
+      weights.add(disc);
+      return disc;
+    });
+    pivot.add(cord, rod, weights);
+    stand.add(pivot);
+    pairedApparatus.add(stand);
+    return { pivot, cord, rod, weights, hook, discs, clock: { countPerHalfSwing: 0.5, swingCount: 0 } };
+  });
+
+  const referencePivot = new THREE.Group();
+  referencePivot.name = 'standard-pendulum-reference';
+  referencePivot.position.copy(pendulumPivot.position);
+  referencePivot.position.z = -0.07;
+  const referenceMaterial = new THREE.MeshBasicMaterial({ color: 0x007daa, transparent: true, opacity: 0.38, depthWrite: false });
+  const referenceRope = new THREE.Mesh(stringMesh.geometry, referenceMaterial);
+  const referenceBob = new THREE.Mesh(bobMesh.geometry, referenceMaterial);
+  referencePivot.add(referenceRope, referenceBob);
+  scene.add(referencePivot);
+
+  const impactPulse = createPulseRing(0.32, 0xff672d);
+  impactPulse.name = 'pendulum-stand-impact';
+  impactPulse.visible = false;
+  scene.add(impactPulse);
 
   const principle = callbacks.anatomy ? createPrincipleLayer(pendulumPivot, [
     ['悬点（摆长起点）', [0, 0, 0], [0.88, 0.18, 0.15], 1.3]
@@ -197,12 +258,13 @@ export function createScene(container, callbacks = {}) {
   }
   scene.add(angleDial);
 
-  const flashes = [0, 1, 2].map((i) => {
-    const good = i === 2;
+  const flashes = ['wrong-left-count', 'wrong-right-count', 'right-count', 'return-half-count', 'outbound-half-count'].map((id, i) => {
+    const good = i >= 2;
     const ring = createPulseRing(0.24, good ? 0x00c978 : 0xff284c);
-    const badge = createBadgeSprite('+1', { bg: good ? '#065536' : '#9f1239', border: good ? '#4ade80' : '#ff7294', scale: 0.46 });
+    const text = i === 3 ? '回程 +1' : i === 4 ? '去程 0.5' : '+1';
+    const badge = createBadgeSprite(text, { bg: good ? '#065536' : '#9f1239', border: good ? '#4ade80' : '#ff7294', scale: i >= 3 ? 0.79 : 0.46 });
     const group = new THREE.Group();
-    group.name = ['wrong-left-count', 'wrong-right-count', 'right-count'][i];
+    group.name = id;
     group.add(ring, badge);
     group.visible = false;
     scene.add(group);
@@ -211,11 +273,13 @@ export function createScene(container, callbacks = {}) {
 
   const { apply: revealFault, update: updateFaultVisuals, resetCamera, focusFault, dispose: disposeFaultVisuals } = createFaultVisuals(rig, {
     half_as_one: { point: () => new THREE.Vector3(0.18, 3.68 - cmToWorldLength(state.effectiveLengthCm), 0.02),
-      view: [0.03, 0.16, 2.38], radius: 0.56, aim: 0.13, badgeY: 0.57, label: '🔢 左右端都 +1，计数翻倍！' },
+      view: [0.03, 0.16, 2.65], radius: 0.56, aim: 0.13, badgeY: 0.70, label: '🔢 左右端都 +1，计数翻倍！' },
+    mixed_variables: { point: () => new THREE.Vector3(0.18, 3.68 - cmToWorldLength(state.effectiveLengthCm), 0),
+      view: [0.15, 0.25, 3.45], radius: 0.68, aim: 0.13, badgeY: 0.70, scale: 2.45, label: '控制变量失效：同时改变两个条件，结论作废' },
     shortened_knot: { point: () => knot.getWorldPosition(new THREE.Vector3()), view: [0.38, 0.29, 2.28], radius: 0.2,
       aim: -0.49, badgeY: 0.14, label: '🪢 摆绳打结：实际摆长缩短 8cm！' },
-    push_release: { point: () => new THREE.Vector3(0.18, 3.68 - cmToWorldLength(state.effectiveLengthCm) * 0.55, 0),
-      view: [0.04, 0.24, 3.12], radius: 0.72, aim: 0.1, badgeY: 0.79, label: '⚠️ 摆角过大超限，周期失真！' }
+    push_release: { point: () => new THREE.Vector3(standPole.position.x, 3.68 - cmToWorldLength(state.effectiveLengthCm) * 0.73, 0),
+      view: [0.78, 0.6, 3.65], radius: 0.32, aim: 0.26, badgeY: 0.78, label: '⚠️ 推着放：偏摆撞架，本轮测量无效' }
   }, callbacks.onFaultViewChange);
 
   function cmToWorldLength(cm) {
@@ -224,13 +288,14 @@ export function createScene(container, callbacks = {}) {
   }
 
   function syncGeometry() {
-    const { effectiveLengthCm, amplitude, periodScale, countPerHalfSwing } = pendulumFaultParameters(state.lengthCm, state.faultType);
-    state.periodSec = computePendulumPeriod(effectiveLengthCm, state.gravity) * periodScale;
+    const { effectiveLengthCm, amplitude, countPerHalfSwing } = pendulumFaultParameters(state.lengthCm, state.faultType);
+    state.periodSec = computePendulumPeriod(effectiveLengthCm, state.gravity);
     state.effectiveLengthCm = effectiveLengthCm;
     state.amplitude = amplitude;
     state.countPerHalfSwing = countPerHalfSwing;
     const len = cmToWorldLength(effectiveLengthCm);
-    const massSpec = MASS_MAP[state.mass] || MASS_MAP.medium;
+    state.effectiveMass = state.faultType === 'mixed_variables' ? (state.mass === 'heavy' ? 'light' : 'heavy') : state.mass;
+    const massSpec = MASS_MAP[state.effectiveMass];
 
     setRopeLength(len);
     if (principle) {
@@ -248,6 +313,40 @@ export function createScene(container, callbacks = {}) {
     pointerMesh.position.y = 3.68 - cmToWorldLength(state.lengthCm);
     originalHeight.position.y = pointerMesh.position.y;
     angleDial.scale.setScalar(len);
+
+    // Keep the real stand within reach even for a short cord in the impact demonstration.
+    standPole.position.x = state.faultType === 'push_release' ? Math.max(-1.18, 0.18 - len * 0.76) : -1.18;
+    basePlate.position.x = standPole.position.x + 0.33;
+    clamp.position.x = standPole.position.x;
+    crossBar.position.x = (standPole.position.x + 0.42) * 0.5;
+    crossBar.scale.y = (0.65 - standPole.position.x) / 1.85;
+
+    const comparison = PENDULUM_COMPARISONS[state.compareMode];
+    pairedApparatus.visible = Boolean(comparison);
+    singleApparatus.forEach((part) => { part.visible = !comparison; });
+    if (comparison) pair.forEach(({ cord, rod, weights, hook, discs, clock }, index) => {
+      const rodLength = cmToWorldLength(30);
+      const length = rodLength * comparison.lengths[index] / 30;
+      const isRod = state.compareMode === 'center';
+      cord.visible = hook.visible = !isRod;
+      rod.visible = isRod;
+      cord.scale.y = length;
+      cord.position.y = -length / 2;
+      rod.scale.y = rodLength;
+      rod.position.y = -rod.scale.y / 2;
+      weights.position.y = -length;
+      hook.position.y = discs.length * 0.05 + 0.028;
+      discs.forEach((disc, i) => {
+        disc.visible = !isRod || i === 0;
+        disc.position.y = isRod ? 0 : (i - (discs.length - 1) / 2) * 0.095;
+      });
+      clock.periodSec = computePendulumPeriod(comparison.lengths[index], state.gravity);
+    });
+    const standardLength = cmToWorldLength(state.lengthCm);
+    referenceRope.position.y = -standardLength / 2;
+    referenceRope.scale.y = standardLength;
+    referenceBob.position.y = -standardLength;
+    referenceBob.scale.setScalar(MASS_MAP[state.mass].radius);
   }
 
   function setRopeLength(len) {
@@ -263,15 +362,72 @@ export function createScene(container, callbacks = {}) {
   let lastNow = performance.now();
   let showReference = false;
   let repairPose;
+  const pushDirection = new THREE.Vector3();
+  const pushVelocity = new THREE.Vector3();
+  const pushForce = new THREE.Vector3();
+  const bottom = new THREE.Vector3(0, -1, 0);
+  const contactNormal = new THREE.Vector3();
+  let impactAt = -Infinity;
+
+  function resetMotion() {
+    animTime = 0;
+    pushDirection.set(Math.sin(state.amplitude), -Math.cos(state.amplitude), 0);
+    const kick = Math.PI * 2 / state.periodSec;
+    pushVelocity.set(-Math.cos(state.amplitude) * kick, -Math.sin(state.amplitude) * kick, kick * 0.08);
+    state.collisionCount = 0;
+    state.stopped = false;
+    impactAt = -Infinity;
+    flashes.forEach((flash) => { flash.started = -Infinity; });
+    for (const side of pair) {
+      side.clock.swingCount = 0;
+      side.nextTurn = side.clock.periodSec / 2;
+    }
+  }
+  resetMotion();
+
+  function advancePushedBob(dt, now) {
+    if (state.stopped || dt === 0) return;
+    const length = cmToWorldLength(state.effectiveLengthCm);
+    const poleX = standPole.position.x - pendulumPivot.position.x;
+    const contactDistance = 0.052 + MASS_MAP[state.mass].radius;
+    const omega = Math.PI * 2 / state.periodSec;
+    const steps = Math.ceil(dt * 240);
+    const step = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      pushForce.copy(bottom).addScaledVector(pushDirection, pushDirection.y);
+      pushVelocity.addScaledVector(pushForce, omega ** 2 * step);
+      pushVelocity.multiplyScalar(Math.exp(-(state.collisionCount ? 1.08 : 0.22) * step));
+      pushDirection.addScaledVector(pushVelocity, step).normalize();
+      pushVelocity.addScaledVector(pushDirection, -pushDirection.dot(pushVelocity));
+
+      const x = pushDirection.x * length - poleX;
+      const z = pushDirection.z * length;
+      const distance = Math.hypot(x, z);
+      if (distance >= contactDistance) continue;
+      contactNormal.set(x / distance, 0, z / distance);
+      pushDirection.x = (poleX + contactNormal.x * contactDistance) / length;
+      pushDirection.z = contactNormal.z * contactDistance / length;
+      pushDirection.y = -Math.sqrt(Math.max(0, 1 - pushDirection.x ** 2 - pushDirection.z ** 2));
+      impactPulse.position.set(standPole.position.x + contactNormal.x * 0.052,
+        pendulumPivot.position.y + length * pushDirection.y, contactNormal.z * 0.052);
+      // Reflect the incoming velocity in the rope's tangent plane, with energy lost at impact.
+      contactNormal.addScaledVector(pushDirection, -pushDirection.dot(contactNormal)).normalize();
+      const incoming = pushVelocity.dot(contactNormal);
+      if (incoming < 0) {
+        pushVelocity.addScaledVector(contactNormal, -1.58 * incoming);
+        state.collisionCount++;
+        impactAt = now;
+      }
+      pushVelocity.addScaledVector(pushDirection, -pushDirection.dot(pushVelocity));
+    }
+    if (Math.hypot(pushDirection.x, pushDirection.z, pushVelocity.length() / omega) < 0.018) {
+      pushDirection.copy(bottom);
+      state.stopped = true;
+    }
+  }
 
   function emitHud() {
-    if (typeof callbacks.onHudUpdate === 'function') {
-      callbacks.onHudUpdate({
-        ...state,
-        gravityLabel: (GRAVITY_MAP[state.gravity] || GRAVITY_MAP.earth).label,
-        massLabel: (MASS_MAP[state.mass] || MASS_MAP.medium).label
-      });
-    }
+    callbacks.onHudUpdate?.(getState());
   }
 
   function start15sTimer() {
@@ -282,8 +438,7 @@ export function createScene(container, callbacks = {}) {
     state.swingCount = 0;
     state.canRecord = false;
     nextTurnTime = state.periodSec / 2;
-    animTime = 0; // 从最大振幅端释放，便于计数一个完整来回
-    flashes.forEach((flash) => { flash.started = -Infinity; });
+    resetMotion();
     emitHud();
   }
 
@@ -291,20 +446,33 @@ export function createScene(container, callbacks = {}) {
     if (!state.canRecord) return false;
     const gLabel = state.gravity === 'moon' ? '月球 (1.62 m/s²)' : '地球 (9.8 m/s²)';
     const massLabel = MASS_MAP[state.mass].label;
+    const comparison = PENDULUM_COMPARISONS[state.compareMode];
+    if (comparison) {
+      callbacks.onRecordExperiment?.({
+        condition: `${comparison.label} · ${comparison.sides.join(' / ')} · ${gLabel}`,
+        observation: `15 秒实测：左摆 ${pair[0].clock.swingCount} 次 · 右摆 ${pair[1].clock.swingCount} 次`,
+        conclusion: '待多组对照后归纳'
+      });
+      return true;
+    }
+    const mixed = state.faultType === 'mixed_variables';
+    const pushed = state.faultType === 'push_release';
     callbacks.onRecordExperiment?.({
-      condition: `摆长 ${state.lengthCm} cm · ${massLabel} · ${gLabel}`,
-      observation: `15 秒实测 ${state.swingCount} 次`,
-      conclusion: '待多组对照后归纳'
+      condition: `摆长 ${state.lengthCm} cm · ${massLabel} · ${gLabel}${mixed ? ` → ${state.effectiveLengthCm} cm · ${MASS_MAP[state.effectiveMass].label}` : ''}`,
+      observation: pushed ? `15 秒内撞架 ${state.collisionCount} 次${state.stopped ? '，已停摆' : ''}` : `15 秒实测 ${state.swingCount} 次`,
+      conclusion: pushed ? '撞架改变了摆动过程，本轮计时无效' : mixed ? '同时改变两个条件，结论作废' : '待多组对照后归纳'
     });
     return true;
   }
 
   function applyControl(cmd = {}) {
-    const { lengthCm, mass, gravity, faultType } = state;
+    const { lengthCm, mass, gravity, faultType, compareMode } = state;
     const previousLength = -bobMesh.position.y;
     const previousAmplitude = state.amplitude;
     if (cmd.resetFault || cmd.faultType === 'none') state.faultType = 'none';
     if (Object.hasOwn(FAULTS.pendulum, cmd.faultType)) state.faultType = cmd.faultType;
+    if (cmd.compareMode === 'none' || Object.hasOwn(PENDULUM_COMPARISONS, cmd.compareMode)) state.compareMode = cmd.compareMode;
+    if (state.faultType !== 'none') state.compareMode = 'none';
     if (typeof cmd.lengthCm === 'number' && !Number.isNaN(cmd.lengthCm)) {
       state.lengthCm = Math.max(15, Math.min(60, Math.round(cmd.lengthCm)));
     }
@@ -325,20 +493,17 @@ export function createScene(container, callbacks = {}) {
     }
     if (typeof cmd.revealVisuals === 'boolean') showReference = cmd.revealVisuals;
     revealFault(cmd, faultType, state.faultType);
-    if (state.lengthCm !== lengthCm || state.mass !== mass || state.gravity !== gravity || state.faultType !== faultType) {
-      state.timerRunning = false;
-      state.timerElapsed = 0;
-      state.swingCount = 0;
-      state.canRecord = false;
-      if (state.faultType !== faultType) animTime = 0;
-    }
-    if (cmd.restart) {
-      animTime = 0;
+    const changed = state.lengthCm !== lengthCm || state.mass !== mass || state.gravity !== gravity || state.faultType !== faultType || state.compareMode !== compareMode;
+    if (changed || cmd.restart) {
       state.timerRunning = false;
       state.timerElapsed = state.swingCount = 0;
       state.canRecord = false;
-      state.paused = false;
-      flashes.forEach((flash) => { flash.started = -Infinity; });
+      resetMotion();
+      if (cmd.restart || compareMode !== state.compareMode || state.faultType === 'push_release') state.paused = false;
+    }
+    if (compareMode !== state.compareMode && state.faultType === 'none' && !cmd.revealVisuals) {
+      if (state.compareMode === 'none') resetCamera();
+      else rig.focusCamera([0.1, 2.82, 6.65], [0, 1.97, 0]);
     }
     if (typeof cmd.paused === 'boolean') state.paused = cmd.paused;
     if (cmd.startTimer) {
@@ -361,19 +526,28 @@ export function createScene(container, callbacks = {}) {
       engine: 'pendulum',
       ...state,
       gravityLabel: (GRAVITY_MAP[state.gravity] || GRAVITY_MAP.earth).label,
-      massLabel: (MASS_MAP[state.mass] || MASS_MAP.medium).label
+      massLabel: MASS_MAP[state.effectiveMass].label,
+      comparisonCounts: state.compareMode === 'none' ? null : pair.map(({ clock }) => clock.swingCount)
     };
   }
 
   function animate(now) {
-    const simDt = state.paused ? 0 : Math.max(0, (now - lastNow) / 1000) * state.speed;
+    const pushed = state.faultType === 'push_release';
+    const elapsed = Math.max(0, (now - lastNow) / 1000) * state.speed;
+    const simDt = state.paused ? 0 : pushed ? Math.min(0.12, elapsed) : elapsed;
     lastNow = now;
-    animTime += simDt;
+    if (state.compareMode === 'none' || state.timerRunning) animTime += simDt;
+    if (pushed) advancePushedBob(simDt, now);
     if (state.timerRunning && !state.paused) {
       const count = state.swingCount;
       state.timerElapsed = Math.min(state.timerDuration, state.timerElapsed + simDt);
       // A turn at the opposite end counts as half a swing.
-      nextTurnTime = advancePendulumCounter(state, nextTurnTime);
+      if (state.compareMode !== 'none') {
+        for (const side of pair) {
+          side.clock.timerElapsed = state.timerElapsed;
+          side.nextTurn = advancePendulumCounter(side.clock, side.nextTurn);
+        }
+      } else if (!pushed) nextTurnTime = advancePendulumCounter(state, nextTurnTime);
       for (let swing = count + state.countPerHalfSwing; swing <= state.swingCount; swing += state.countPerHalfSwing) {
         const wrong = state.faultType === 'half_as_one';
         if (wrong ? !showReference : !Number.isInteger(swing)) continue;
@@ -383,6 +557,12 @@ export function createScene(container, callbacks = {}) {
         flash.group.position.set(0.18 + (right ? 1 : -1) * Math.sin(state.amplitude) * len,
           3.68 - Math.cos(state.amplitude) * len, 0.16);
         flash.started = now;
+        if (wrong) {
+          const stepFlash = flashes[right ? 3 : 4];
+          stepFlash.group.position.copy(flash.group.position);
+          stepFlash.group.position.x += right ? 0.52 : -0.52;
+          stepFlash.started = now;
+        }
       }
       if (state.timerElapsed === state.timerDuration) {
         animTime = state.timerElapsed;
@@ -404,7 +584,26 @@ export function createScene(container, callbacks = {}) {
       if (t === 1) { knot.scale.setScalar(1); repairPose = null; }
     }
     const phase = animTime * 2 * Math.PI / state.periodSec;
-    pendulumPivot.rotation.z = amplitude * Math.cos(phase);
+    if (pushed) pendulumPivot.quaternion.setFromUnitVectors(bottom, pushDirection);
+    else pendulumPivot.rotation.set(0, 0, amplitude * Math.cos(phase));
+    if (state.compareMode !== 'none') {
+      for (const { pivot, clock } of pair) {
+        pivot.rotation.z = state.amplitude * Math.cos(animTime * 2 * Math.PI / clock.periodSec);
+      }
+    }
+    referencePivot.visible = showReference && state.faultType === 'mixed_variables';
+    if (referencePivot.visible) {
+      const refPeriod = computePendulumPeriod(state.lengthCm, state.gravity);
+      referencePivot.rotation.z = state.amplitude * Math.cos(animTime * 2 * Math.PI / refPeriod);
+    }
+    const impactAge = (now - impactAt) / 560;
+    impactPulse.visible = pushed && impactAge < 1;
+    if (impactPulse.visible) {
+      impactPulse.quaternion.copy(camera.quaternion);
+      impactPulse.updatePulse(now / 1000);
+      impactPulse.scale.setScalar(0.6 + impactAge * 1.35);
+      impactPulse.children.forEach((mesh) => { mesh.material.opacity *= 1 - impactAge; });
+    }
     originalHeight.visible = showReference && (state.faultType === 'shortened_knot' || Boolean(repairPose?.knot));
     angleDial.visible = showReference && state.faultType === 'push_release';
 
@@ -423,7 +622,8 @@ export function createScene(container, callbacks = {}) {
     updateFaultVisuals(now);
   }
 
-  const unbindPicking = bindScenePicking(renderer.domElement, camera, () => [bobMesh], start15sTimer);
+  const unbindPicking = bindScenePicking(renderer.domElement, camera,
+    () => state.compareMode === 'none' ? [bobMesh] : pair.flatMap(({ discs }) => discs.filter((disc) => disc.visible)), start15sTimer);
   emitHud();
   start(animate);
 

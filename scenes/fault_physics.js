@@ -1,8 +1,10 @@
 export function pendulumFaultParameters(lengthCm, faultType) {
+  let effectiveLengthCm = lengthCm;
+  if (faultType === 'shortened_knot') effectiveLengthCm -= 8;
+  if (faultType === 'mixed_variables') effectiveLengthCm += lengthCm >= 27 ? -12 : 12;
   return {
-    effectiveLengthCm: lengthCm - (faultType === 'shortened_knot' ? 8 : 0),
-    amplitude: faultType === 'push_release' ? 0.62 : 0.22,
-    periodScale: faultType === 'push_release' ? 1.12 : 1,
+    effectiveLengthCm,
+    amplitude: 0.22,
     countPerHalfSwing: faultType === 'half_as_one' ? 1 : 0.5
   };
 }
