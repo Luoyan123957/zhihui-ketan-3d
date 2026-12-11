@@ -174,11 +174,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 1,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['两只浅盘', '量筒', '风扇', '温度计'],
-            interactionBlueprint: '向浅盘倒等量水，只给一盘吹风，拖动模拟时间读两盘剩余水量。',
-            summary: '通过加盖与不加盖烧杯对比实验，理解水蒸发的现象及影响蒸发快慢的因素。',
-            pedagogyTip: '控制风速、温度或表面积单一变量实测，3D 微观水分子逃逸动画解释看不见的水蒸气。',
+            presetEngine: 'thermal_lab',
+            equipmentList: ['两只透明水杯', '保鲜膜', '橡皮筋', '温控台'],
+            interactionBlueprint: '将等量水倒入两只透明水杯，一杯敞口、一杯用保鲜膜与橡皮筋封口，调节温度与风速推进观察液面高度和保鲜膜内侧水珠变化。',
+            summary: '通过敞口杯与保鲜膜封口杯蒸发对照实验，理解水会变成看不见的水蒸气进入空气，以及温度和空气流动对蒸发快慢的影响。',
+            pedagogyTip: '重点对照敞口杯液面下降与封口杯保鲜膜内侧凝结小水珠，3D 微观水分子逃逸示意帮助理解看不见的水蒸气（非真实比例）。',
             keyVariables: ['温度高低', '是否加盖/通风']
           },
           {
@@ -187,11 +187,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 1,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['烧杯', '水', '加热台', '温度计', '秒表'],
-            interactionBlueprint: '开启加热并逐段读温度，记录气泡出现的位置与沸腾后温度的变化。',
-            summary: '安全使用酒精灯与温度计加热水至 100°C，观察气泡变化与白气现象。',
-            pedagogyTip: '强调酒精灯熄灭规范，3D 可模拟不同加热时间的水温曲线与气泡由下而上变大的过程。',
+            presetEngine: 'thermal_lab',
+            equipmentList: ['烧杯', '陶土网', '三脚架', '酒精灯与灯帽', '温度计'],
+            interactionBlueprint: '垫上陶土网并用酒精灯外焰加热，连续观察温度计示数攀升至 100℃ 平台期、底部气泡由小变大上升破裂以及灯帽两次盖灭规范。',
+            summary: '安全使用酒精灯、陶土网与温度计加热水至 100℃，观察沸腾时大量气泡上升破裂、温度保持不变及白气凝结现象。',
+            pedagogyTip: '强调酒精灯外焰加热、用灯帽盖灭（不可嘴吹）及温度计玻璃泡不触底触壁，3D 同步呈现 100℃ 沸腾平台与气泡由小变大破裂。',
             keyVariables: ['加热功率', '温度计读数']
           },
           {
@@ -200,11 +200,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 1,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'thermal_lab',
             equipmentList: ['电子秤', '烧杯', '搅拌棒', '定量食盐', '定量小苏打'],
-            interactionBlueprint: '向等量等温的水里逐份加入一种固体并搅拌，记录杯底初次出现未溶固体前的加入量。',
-            summary: '在等量水中分别一份一份加入食盐和小苏打，对比不同物质的溶解度。',
-            pedagogyTip: '引导学生严控水量和每份加药匙数，3D 展示饱和状态下溶质微粒不再分散的画面。',
+            interactionBlueprint: '在等量等温的水中分别逐份加入定量食盐与小苏打并充分搅拌，记录杯底初次出现未溶固体前各自溶解的份数。',
+            summary: '在等量水中分别一份一份加入食盐和小苏打并充分搅拌，实证不同物质在水中的溶解能力不同。',
+            pedagogyTip: '引导学生必须等上一份完全溶解后再加下一份并控制等量水，3D 对比展示食盐与小苏打在杯底析出的临界份数差异。',
             keyVariables: ['溶质种类(盐/小苏打)', '加入份数']
           }
         ]
@@ -219,11 +219,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 1,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['透明水槽', '透明杯', '纸团'],
-            interactionBlueprint: '把纸团放入杯底，分别竖直和倾斜压杯入水，观察气泡及纸团干湿。',
-            summary: '倒扣带纸团塑料杯入水并扎孔，实证看不见的空气确实占据空间。',
-            pedagogyTip: '学生亲手压杯入水感受浮力后，3D 剖面清晰呈现杯底空气柱把水面压住的动态边界。',
+            presetEngine: 'thermal_lab',
+            equipmentList: ['透明水槽', '底部带纸团的透明杯', '杯底透气孔塞'],
+            interactionBlueprint: '将粘有干纸团的透明杯竖直倒扣压入水中观察杯内水面高度，再拔开杯底透气孔塞或倾斜杯口，观察气泡冒出与纸团干湿变化。',
+            summary: '倒扣带纸团透明杯压入水中，拔开杯底透气孔塞或倾斜杯口放气后水才涌入，实证看不见的空气确实占据空间。',
+            pedagogyTip: '先预测竖直压入杯底后纸团会不会湿，再对比拔塞漏气与倾斜杯口时气泡逃逸、水面上升的动态边界。',
             keyVariables: ['压入深度', '杯底小孔开关']
           },
           {
@@ -232,11 +232,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 1,
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['带堵帽的注射器', '活塞', '体积刻度'],
-            interactionBlueprint: '封住出口并推拉活塞，读取空气体积，松手观察活塞回弹。',
-            summary: '堵住注射器管口推拉活塞，对比空气与水在被压缩与拉伸时的明显差异。',
-            pedagogyTip: '3D 注射器同步联动内部空气微粒间距变化，解释空气容易被压缩而水几乎不可压缩。',
+            presetEngine: 'thermal_lab',
+            equipmentList: ['带堵帽的注射器', '活塞', '体积刻度', '水对照管'],
+            interactionBlueprint: '堵住注射器管口，分别装入空气或水并推拉活塞，读取体积刻度变化并观察松手后活塞能否回弹。',
+            summary: '堵住注射器管口推拉活塞，对比空气容易被压缩和拉伸且松手回弹，而水几乎不可被压缩。',
+            pedagogyTip: '3D 注射器刻度与内部空气微粒间距同步联动（非真实比例示意），直观对比气体易压缩有弹性与液体几乎不可压缩的差异。',
             keyVariables: ['介质(空气/水)', '活塞推拉位置']
           },
           {
@@ -245,11 +245,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['套气球的空瓶', '冷热水槽', '温度计'],
-            interactionBlueprint: '把同一只空瓶依次放到冷热水槽，观察并记录气球体积。',
-            summary: '观察“热气球”塑料袋上升及纸蛇旋转实验，认识热空气上升、冷空气补充的对流原理。',
-            pedagogyTip: '注意用火安全，3D 对流热力粒子箭头可直观呈现海陆风和室内冷暖气流循环。',
+            presetEngine: 'thermal_lab',
+            equipmentList: ['透明热气球罩', '底部热源', '冷热气流示踪粒子', '温度对照框'],
+            interactionBlueprint: '开启底部热源加热透明热气球罩内空气，观察罩内热空气上升推动气球升空，并结合冷热气流示踪观察热升冷降循环。',
+            summary: '通过透明热气球罩底部加热升空与冷热气流示踪实验，认识空气受热上升、周围冷空气补充的冷热对流原理。',
+            pedagogyTip: '注意用火安全，结合 3D 冷热气流示踪箭头与微粒流动（非真实比例示意）直观呈现热升冷降的对流环路。',
             keyVariables: ['热源温度', '气流粒子显示']
           }
         ]
@@ -264,11 +264,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 10,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['百叶箱', '温度计', '计时器', '模拟气象站'],
-            interactionBlueprint: '拖温度计到通风阴凉点并等待示数稳定，再和阳光直晒位置对比读数。',
-            summary: '学习百叶箱阴凉通风处读数规范与气温计“平视液柱顶端”的精确读数法。',
-            pedagogyTip: '3D 气温计可放大零上零下刻度并交互检查平视、俯视、仰视产生的读数误差。',
+            presetEngine: 'thermal_lab',
+            equipmentList: ['百叶箱', '气温计', '太阳直晒对照区', '视角校准标尺'],
+            interactionBlueprint: '将气温计放在阴凉通风的百叶箱内等待示数稳定，对比太阳直晒处误差，并切换平视、俯视、仰视检查液柱读数。',
+            summary: '学习百叶箱阴凉通风处规范测温，掌握气温计零上零下刻度辨认及“平视液柱顶端”的精确读数法。',
+            pedagogyTip: '3D 气温计可放大零上零下刻度并交互检查平视、俯视、仰视产生的读数误差与阳光直晒偏差。',
             keyVariables: ['环境气温', '观测视角校验']
           }
         ]
@@ -790,11 +790,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 4,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['金属片', '等距蜡点', '加热台', '计时器'],
-            interactionBlueprint: '在金属片一端启动加热，记录远近各蜡点开始熔化的时间。',
-            summary: '观察金属条和金属圆片上蜡油依次融化，理解热传导总是由高温部分传向低温部分。',
-            pedagogyTip: '真实感温变色片实验后，3D 红外热像色彩渐变清晰演示中心加热与边缘加热的热流方向。',
+            presetEngine: 'thermal_lab',
+            equipmentList: ['金属棒', '金属圆片', '感温油墨', '凡士林火柴棒', '酒精灯'],
+            interactionBlueprint: '选择金属棒端头/中段加热或金属圆片中心/边缘加热，观察感温油墨变色推移与凡士林火柴棒由近及远依次掉落的时间。',
+            summary: '观察金属棒与金属圆片上感温油墨变色和凡士林火柴棒依次掉落，理解热传导总是由高温部分传向低温部分。',
+            pedagogyTip: '同步对照金属棒单端/中段加热与金属圆片中心/边缘加热，3D 感温油墨渐变清晰演示热由高温向低温各方向传导的动态波前。',
             keyVariables: ['加热点位置(中心/边缘)', '热传导时间']
           },
           {
@@ -803,11 +803,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 4,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['透明容器', '水', '热源', '示踪微粒', '温度探头'],
-            interactionBlueprint: '移动底部热源，追踪示踪微粒的运动并读取高低两支温度探头。',
-            summary: '通过高锰酸钾或感温粉在加热烧杯中的循环轨迹，认识液体的热对流现象。',
-            pedagogyTip: '3D 透明烧杯呈现热水上升、冷水下降的闭合对流环路，避免真实染色剂模糊观测。',
+            presetEngine: 'thermal_lab',
+            equipmentList: ['透明烧杯', '底部热源', '红墨水/感温粉示踪', '温度对照探头'],
+            interactionBlueprint: '在透明烧杯底部加热，追踪红墨水与感温粉示踪微粒随热水上升、顶部遇冷回落的下沉闭合对流环路。',
+            summary: '通过红墨水或感温粉在加热烧杯中的循环上升与回落轨迹，认识液体的热对流现象。',
+            pedagogyTip: '3D 透明烧杯呈现热水上升、冷水下降的闭合对流环路（示踪微粒为非真实比例示意），避免真实染色剂模糊观测。',
             keyVariables: ['底部加热功率', '对流示踪粒子']
           },
           {
@@ -816,12 +816,12 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 4,
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['等尺寸铜条', '铁条', '铝条', '等温水槽', '温度探头'],
-            interactionBlueprint: '同时给各金属条同一端加热，比较等距离探头达到指定温度所需时间。',
-            summary: '比较铜、铝、铁与木头、塑料的导热快慢，区分热的良导体与不良导体。',
-            pedagogyTip: '控制金属棒粗细、长度和蜡环距离完全相同，3D 同步计录各材质熔化时间排行榜。',
-            keyVariables: ['材料对比(铜/铁/铝/木)', '加热时间']
+            presetEngine: 'thermal_lab',
+            equipmentList: ['同规格铜棒、铝棒、铁棒、木塑棒', '热水槽', '感温色带'],
+            interactionBlueprint: '将粗细长度相同的铜棒、铝棒、铁棒与木塑棒同时浸入热水槽，对比各棒感温色带变色推进的先后快慢。',
+            summary: '在同规格与同起始温度下对比铜、铝、铁与木塑棒的导热快慢，区分热的良导体与不良导体。',
+            pedagogyTip: '控制金属棒和木塑棒粗细、长度及浸入深度完全相同，3D 感温色带同步变色排定铜、铝、铁、木塑的传热快慢顺序。',
+            keyVariables: ['材料对比(铜/铝/铁/木塑)', '加热时间']
           }
         ]
       }
@@ -1071,12 +1071,12 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 2,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['烧杯', '食醋', '小苏打', '集气气球', '秒表'],
-            interactionBlueprint: '分别向空杯和装有小苏打的杯中加入定量食醋，比较气泡和气球体积变化。',
-            summary: '将小苏打与白醋混合产生二氧化碳气体，体验收集气体并使燃着小木条熄灭的检验方法。',
-            pedagogyTip: '课堂实操小苏打白醋反应并触摸瓶壁变凉，3D 模型辅助表现气体生成速率与密度下沉灭火效果。',
-            keyVariables: ['小苏打/白醋配比', '气体收集检验']
+            presetEngine: 'thermal_lab',
+            equipmentList: ['锥形瓶', '气球', '小苏打', '白醋', '清水白糖对照组'],
+            interactionBlueprint: '将套在锥形瓶口的气球内小苏打倒入白醋中，观察大量气泡冒出、气球迅速鼓起及瓶身吸热降温，并与清水白糖对照组对比。',
+            summary: '将小苏打与白醋混合产生气体使气球鼓起并伴随瓶身变凉，对比清水白糖对照组无气体生成，认识产生新物质的化学变化。',
+            pedagogyTip: '引导对比“小苏打+白醋”与“清水+白糖”两组锥形瓶：前者持续冒气泡鼓球且瓶壁降温，实证产生新气体且伴随能量变化。',
+            keyVariables: ['小苏打/白醋配比与对照组', '气球鼓起与温度变化']
           },
           {
             id: '6b-u4-l3',
@@ -1084,12 +1084,12 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 2,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'thermal_lab',
             equipmentList: ['铁钉', '透明试管', '水', '油封', '干燥剂'],
-            interactionBlueprint: '设置有水有空气、干燥空气和隔绝空气三组条件，推进模拟时间并对照锈迹。',
-            summary: '对比空气、纯水、空气+水、盐水等环境下的铁钉变化，实证铁生锈需要水和空气共同作用。',
-            pedagogyTip: '结合为期数天的真实铁钉对照实验，用 3D 加速推演一周后各试管内铁锈厚度差异与防锈原理。',
-            keyVariables: ['试管环境(纯水/干燥空气/水+空气/盐水)', '观察天数']
+            interactionBlueprint: '同时观察干燥空气（干燥剂）、隔绝空气（冷开水+植物油油封）与水+空气共存三支试管中的铁钉，推进放置天数比较铁锈变化。',
+            summary: '对比干燥空气、油封纯水与水+空气共存环境下的铁钉变化，实证铁生锈需要水和空气共同作用。',
+            pedagogyTip: '结合为期数天的真实铁钉对照实验，用 3D 加速推演两周内三支试管铁钉的红褐色铁锈变化，归纳涂油、喷漆、保持干燥等防锈原理。',
+            keyVariables: ['试管环境(干燥空气/油封纯水/水+空气)', '放置天数']
           }
         ]
       }

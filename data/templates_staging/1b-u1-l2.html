@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>谁轻谁重 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 310px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      min-width: 235px;
+      max-width: 280px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 3.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: #fef3c7;
+      color: #b45309;
+    }
+    .status-pill.balanced {
+      background: #dcfce7;
+      color: #15803d;
+    }
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 12px;
+      max-width: calc(100% - 24px);
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ctrl-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+    }
+    .btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .btn:active { transform: translateY(1px); }
+    .btn.active {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.28);
+    }
+    .btn-primary {
+      background: #0f766e;
+      border-color: #0f766e;
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #0d9488; border-color: #0d9488; }
+    .divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(148, 163, 184, 0.4);
+    }
+    input[type="range"] {
+      width: 118px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .val-tag {
+      min-width: 44px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0369a1;
+      text-align: center;
+    }
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 20;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 720px) {
+      .hud-left, .hud-right { max-width: calc(50vw - 18px); padding: 9px 11px; }
+      .divider { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">一年级下 · 第一单元 身边的物体</div>
+    <div class="hud-title">《谁轻谁重》托盘天平</div>
+    <div class="hud-tip">切换同体积不同材质积木到左盘，增减右盘 10g 砝码，观察指针偏转与平衡读数。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>实时观测</span>
+      <span id="status-pill" class="status-pill">未平衡</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">左盘积木</span>
+      <span id="obs-block" class="obs-val">木块（同体积）</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">右盘砝码</span>
+      <span id="obs-weights" class="obs-val">0 个（0 g）</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">指针偏向</span>
+      <span id="obs-pointer" class="obs-val">向左偏转</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">横梁倾斜</span>
+      <span id="obs-tilt" class="obs-val">左低右高</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <div class="ctrl-group" id="material-buttons">
+      <span class="ctrl-label">左盘积木：</span>
+      <button class="btn active" data-mat="wood">木块</button>
+      <button class="btn" data-mat="plastic">塑料块</button>
+      <button class="btn" data-mat="aluminum">铝块</button>
+      <button class="btn" data-mat="iron">铁块</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">10g 砝码：</span>
+      <button class="btn" id="btn-dec">-1 砝码</button>
+      <input id="weight-slider" type="range" min="0" max="20" step="1" value="0" />
+      <span id="weight-count-label" class="val-tag">0 个</span>
+      <button class="btn" id="btn-inc">+1 砝码</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="ctrl-group">
+      <button class="btn" id="btn-reset">🔄 重置视角</button>
+      <button class="btn btn-primary" id="btn-record">📝 记录当前现象</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">已记录当前实验现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.2, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.2;
+    dirLight.shadow.camera.right = 4.2;
+    dirLight.shadow.camera.top = 4.2;
+    dirLight.shadow.camera.bottom = -4.2;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // 程序化贴图工具
+    function makeDeskTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 680;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#f3eadb';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 柔和木纹
+      for (let i = 0; i < 95; i++) {
+        const y = (i / 95) * canvas.height;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(180, 146, 108, 0.10)' : 'rgba(215, 188, 152, 0.14)';
+        ctx.lineWidth = 2 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(320, y + Math.sin(i) * 8, 700, y - Math.cos(i) * 8, canvas.width, y);
+        ctx.stroke();
+      }
+
+      // 极淡实验网格线
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeDialTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 320;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 扇形表盘背景
+      const cx = 256;
+      const cy = 285;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 240, Math.PI * 1.18, Math.PI * 1.82);
+      ctx.lineTo(cx, cy);
+      ctx.closePath();
+      ctx.fill();
+
+      // 绿色中心平衡区
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.24)';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, 232, Math.PI * 1.47, Math.PI * 1.53);
+      ctx.closePath();
+      ctx.fill();
+
+      // 刻度线
+      const totalTicks = 20;
+      for (let i = 0; i <= totalTicks; i++) {
+        const t = i / totalTicks;
+        const angle = Math.PI * (1.20 + t * 0.60);
+        const isCenter = i === 10;
+        const isMajor = i % 2 === 0;
+        const rOuter = 228;
+        const rInner = isCenter ? 168 : (isMajor ? 186 : 204);
+
+        ctx.strokeStyle = isCenter ? '#16a34a' : '#334155';
+        ctx.lineWidth = isCenter ? 6 : (isMajor ? 3.5 : 2);
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(angle) * rInner, cy + Math.sin(angle) * rInner);
+        ctx.lineTo(cx + Math.cos(angle) * rOuter, cy + Math.sin(angle) * rOuter);
+        ctx.stroke();
+      }
+
+      // 中央 0 刻度字样与左右提示
+      ctx.fillStyle = '#15803d';
+      ctx.font = 'bold 30px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('0', cx, 138);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText('左', 105, 165);
+      ctx.fillText('右', 407, 165);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeBlockTexture(type) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      if (type === 'wood') {
+        ctx.fillStyle = '#d9a466';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 42; i++) {
+          ctx.strokeStyle = i % 3 === 0 ? 'rgba(139, 90, 43, 0.35)' : 'rgba(168, 118, 62, 0.25)';
+          ctx.lineWidth = 2 + (i % 3);
+          const y = i * 6.2;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.bezierCurveTo(85, y + Math.sin(i * 0.7) * 8, 170, y - Math.cos(i * 0.5) * 8, 256, y);
+          ctx.stroke();
+        }
+      } else if (type === 'plastic') {
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(0, 0, 256, 256);
+        const grad = ctx.createLinearGradient(0, 0, 256, 256);
+        grad.addColorStop(0, 'rgba(255,255,255,0.22)');
+        grad.addColorStop(1, 'rgba(3,105,161,0.18)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 256, 256);
+      } else if (type === 'aluminum') {
+        ctx.fillStyle = '#d8dee9';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 90; i++) {
+          ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(148,163,184,0.25)';
+          ctx.lineWidth = 1.5;
+          const y = (i / 90) * 256;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(256, y);
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 360; i++) {
+          const x = (i * 73) % 256;
+          const y = (i * 137) % 256;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(30,41,59,0.28)' : 'rgba(148,163,184,0.18)';
+          ctx.fillRect(x, y, 3, 3);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeWeightTopTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(64, 64, 54, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('10g', 64, 96);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 浅色实验台面
+    const deskMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: makeDeskTexture(), roughness: 0.78, metalness: 0.04 })
+    );
+    deskMesh.position.set(0, -0.12, 0);
+    deskMesh.receiveShadow = true;
+    scene.add(deskMesh);
+
+    // 托盘天平主体
+    const balanceRoot = new THREE.Group();
+    scene.add(balanceRoot);
+
+    const metalDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.55 });
+    const metalSilverMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.26, metalness: 0.78 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.3, metalness: 0.75 });
+    const panSteelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.82 });
+
+    // 底座（贴合 y=0）
+    const baseFootOffsets = [[-1.1, -0.58], [1.1, -0.58], [-1.1, 0.58], [1.1, 0.58]];
+    for (const [fx, fz] of baseFootOffsets) {
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.03, 20), metalDarkMat);
+      foot.position.set(fx, 0.015, fz);
+      foot.castShadow = true;
+      foot.receiveShadow = true;
+      balanceRoot.add(foot);
+    }
+
+    const baseLower = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.11, 1.46), metalDarkMat);
+    baseLower.position.set(0, 0.085, 0);
+    baseLower.castShadow = true;
+    baseLower.receiveShadow = true;
+    balanceRoot.add(baseLower);
+
+    const baseUpper = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.07, 0.86), metalSilverMat);
+    baseUpper.position.set(0, 0.175, 0);
+    baseUpper.castShadow = true;
+    baseUpper.receiveShadow = true;
+    balanceRoot.add(baseUpper);
+
+    // 立柱
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 1.46, 28), metalSilverMat);
+    pillar.position.set(0, 0.94, 0);
+    pillar.castShadow = true;
+    pillar.receiveShadow = true;
+    balanceRoot.add(pillar);
+
+    // 支点刀口托座
+    const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.26), metalDarkMat);
+    saddle.position.set(0, 1.66, 0);
+    saddle.castShadow = true;
+    balanceRoot.add(saddle);
+
+    // 上置分度盘与指示灯（位于立柱背面支架上方，指针向上摆动）
+    const dialBracket = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.06), metalDarkMat);
+    dialBracket.position.set(0, 1.9, -0.09);
+    dialBracket.castShadow = true;
+    balanceRoot.add(dialBracket);
+
+    const dialHousing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.46, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.3 })
+    );
+    dialHousing.position.set(0, 2.02, -0.065);
+    dialHousing.castShadow = true;
+    dialHousing.receiveShadow = true;
+    balanceRoot.add(dialHousing);
+
+    const dialFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.40),
+      new THREE.MeshStandardMaterial({ map: makeDialTexture(), roughness: 0.55, metalness: 0.05 })
+    );
+    dialFace.position.set(0, 2.02, -0.038);
+    balanceRoot.add(dialFace);
+
+    // 绿色平衡指示灯
+    const balanceLedMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+      roughness: 0.3
+    });
+    const balanceLed = new THREE.Mesh(new THREE.SphereGeometry(0.034, 16, 16), balanceLedMat);
+    balanceLed.position.set(0, 2.21, -0.035);
+    balanceRoot.add(balanceLed);
+
+    // 旋转横梁 + 指针组（枢轴在 (0, 1.72, 0)）
+    const PIVOT_Y = 1.72;
+    const ARM_X = 1.28;
+    const beamGroup = new THREE.Group();
+    beamGroup.position.set(0, PIVOT_Y, 0);
+    balanceRoot.add(beamGroup);
+
+    const beamBar = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.085, 0.095), metalSilverMat);
+    beamBar.castShadow = true;
+    beamBar.receiveShadow = true;
+    beamGroup.add(beamBar);
+
+    const beamHub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 24), brassMat);
+    beamHub.rotation.x = Math.PI / 2;
+    beamHub.castShadow = true;
+    beamGroup.add(beamHub);
+
+    // 两端调平螺母
+    for (const sx of [-1, 1]) {
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.09, 18), brassMat);
+      nut.rotation.z = Math.PI / 2;
+      nut.position.set(sx * 1.48, 0, 0);
+      nut.castShadow = true;
+      beamGroup.add(nut);
+
+      const hookPin = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.15, 16), brassMat);
+      hookPin.rotation.x = Math.PI / 2;
+      hookPin.position.set(sx * ARM_X, -0.02, 0);
+      hookPin.castShadow = true;
+      beamGroup.add(hookPin);
+    }
+
+    // 指针（向上指向分度盘）
+    const pointerShaft = new THREE.Mesh(
+      new THREE.ConeGeometry(0.022, 0.49, 12),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.25 })
+    );
+    pointerShaft.position.set(0, 0.26, -0.02);
+    pointerShaft.castShadow = true;
+    beamGroup.add(pointerShaft);
+
+    // 吊杆与金属托盘构建函数（托盘面距挂钩 y = -1.16）
+    const PAN_DROP_Y = -1.16;
+    const PAN_RADIUS = 0.54;
+
+    function createPanAssembly() {
+      const hanger = new THREE.Group();
+
+      // 顶部挂环
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 12, 24), brassMat);
+      ring.position.set(0, -0.02, 0);
+      ring.castShadow = true;
+      hanger.add(ring);
+
+      // 拱形双吊杆（在左右 X 侧，避免遮挡正面观察）
+      const curvePts = [
+        new THREE.Vector3(-0.48, PAN_DROP_Y, 0),
+        new THREE.Vector3(-0.46, -0.45, 0),
+        new THREE.Vector3(-0.18, -0.11, 0),
+        new THREE.Vector3(0, -0.05, 0),
+        new THREE.Vector3(0.18, -0.11, 0),
+        new THREE.Vector3(0.46, -0.45, 0),
+        new THREE.Vector3(0.48, PAN_DROP_Y, 0)
+      ];
+      const bowCurve = new THREE.CatmullRomCurve3(curvePts);
+      const bowMesh = new THREE.Mesh(new THREE.TubeGeometry(bowCurve, 40, 0.018, 10, false), metalSilverMat);
+      bowMesh.castShadow = true;
+      hanger.add(bowMesh);
+
+      // 托盘底托与金属圆盘
+      const panPlate = new THREE.Mesh(new THREE.CylinderGeometry(PAN_RADIUS, PAN_RADIUS * 0.88, 0.045, 40), panSteelMat);
+      panPlate.position.set(0, PAN_DROP_Y - 0.0225, 0);
+      panPlate.castShadow = true;
+      panPlate.receiveShadow = true;
+      hanger.add(panPlate);
+
+      const panRim = new THREE.Mesh(new THREE.TorusGeometry(PAN_RADIUS - 0.015, 0.018, 12, 40), metalSilverMat);
+      panRim.rotation.x = Math.PI / 2;
+      panRim.position.set(0, PAN_DROP_Y + 0.005, 0);
+      panRim.castShadow = true;
+      hanger.add(panRim);
+
+      return hanger;
+    }
+
+    const leftHanger = createPanAssembly();
+    leftHanger.position.set(-ARM_X, -0.02, 0);
+    beamGroup.add(leftHanger);
+
+    const rightHanger = createPanAssembly();
+    rightHanger.position.set(ARM_X, -0.02, 0);
+    beamGroup.add(rightHanger);
+
+    // 四种同体积不同材质积木数据
+    const BLOCK_SPECS = {
+      wood: { name: '木块', mass: 20, roughness: 0.78, metalness: 0.04 },
+      plastic: { name: '塑料块', mass: 30, roughness: 0.34, metalness: 0.06 },
+      aluminum: { name: '铝块', mass: 70, roughness: 0.28, metalness: 0.78 },
+      iron: { name: '铁块', mass: 180, roughness: 0.45, metalness: 0.85 }
+    };
+
+    const blockMaterials = {};
+    for (const [key, spec] of Object.entries(BLOCK_SPECS)) {
+      blockMaterials[key] = new THREE.MeshStandardMaterial({
+        map: makeBlockTexture(key),
+        roughness: spec.roughness,
+        metalness: spec.metalness
+      });
+    }
+
+    const BLOCK_SIZE = 0.38;
+    const activeBlock = new THREE.Mesh(
+      new THREE.BoxGeometry(BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE),
+      blockMaterials.wood
+    );
+    activeBlock.castShadow = true;
+    activeBlock.receiveShadow = true;
+    activeBlock.position.set(0, PAN_DROP_Y + BLOCK_SIZE / 2, 0);
+    leftHanger.add(activeBlock);
+
+    // 桌面左侧摆放备用积木小托垫（展示四种同体积积木对比）
+    const trayBase = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 0.04, 0.66),
+      new THREE.MeshStandardMaterial({ color: 0xdbe4ee, roughness: 0.75, metalness: 0.05 })
+    );
+    trayBase.position.set(-2.35, 0.02, 1.48);
+    trayBase.castShadow = true;
+    trayBase.receiveShadow = true;
+    scene.add(trayBase);
+
+    const sampleOrder = ['wood', 'plastic', 'aluminum', 'iron'];
+    const sampleMeshes = {};
+    sampleOrder.forEach((key, idx) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.32, 0.32),
+        blockMaterials[key]
+      );
+      m.position.set(-2.35 - 0.72 + idx * 0.48, 0.04 + 0.16, 1.48);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.userData.materialKey = key;
+      scene.add(m);
+      sampleMeshes[key] = m;
+    });
+
+    // 右盘 20 个 10g 银色圆柱带柄砝码（单层同心排布，零穿模）
+    const weightTopTex = makeWeightTopTexture();
+    const weightBodyMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.24, metalness: 0.84 });
+    const weightTopMat = new THREE.MeshStandardMaterial({ map: weightTopTex, roughness: 0.3, metalness: 0.6 });
+
+    function computeWeightSlots() {
+      const slots = [[0, 0]];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        slots.push([Math.cos(a) * 0.18, Math.sin(a) * 0.18]);
+      }
+      for (let i = 0; i < 13; i++) {
+        const a = (i / 13) * Math.PI * 2 + 0.12;
+        slots.push([Math.cos(a) * 0.36, Math.sin(a) * 0.36]);
+      }
+      return slots;
+    }
+
+    const WEIGHT_SLOTS = computeWeightSlots();
+    const weightGroupList = [];
+
+    for (let i = 0; i < 20; i++) {
+      const wg = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.09, 24), [
+        weightBodyMat,
+        weightTopMat,
+        weightBodyMat
+      ]);
+      body.position.y = 0.045;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      wg.add(body);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.028, 16), weightBodyMat);
+      neck.position.y = 0.104;
+      neck.castShadow = true;
+      wg.add(neck);
+
+      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.024, 18), weightBodyMat);
+      knob.position.y = 0.13;
+      knob.castShadow = true;
+      wg.add(knob);
+
+      const [sx, sz] = WEIGHT_SLOTS[i];
+      wg.position.set(sx, PAN_DROP_Y, sz);
+      wg.visible = false;
+      wg.userData = { dropAnim: 1 };
+      rightHanger.add(wg);
+      weightGroupList.push(wg);
+    }
+
+    // 状态管理
+    let currentMat = 'wood';
+    let weightCount = 0;
+    let blockDropAnim = 1;
+
+    let currentAngle = 0;
+    let angleVel = 0;
+    let panSwing = 0;
+
+    // UI 元素
+    const matBtns = document.querySelectorAll('#material-buttons .btn');
+    const weightSlider = document.getElementById('weight-slider');
+    const weightCountLabel = document.getElementById('weight-count-label');
+    const btnDec = document.getElementById('btn-dec');
+    const btnInc = document.getElementById('btn-inc');
+    const btnReset = document.getElementById('btn-reset');
+    const btnRecord = document.getElementById('btn-record');
+
+    const statusPill = document.getElementById('status-pill');
+    const obsBlock = document.getElementById('obs-block');
+    const obsWeights = document.getElementById('obs-weights');
+    const obsPointer = document.getElementById('obs-pointer');
+    const obsTilt = document.getElementById('obs-tilt');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function selectMaterial(matKey) {
+      if (!BLOCK_SPECS[matKey]) return;
+      currentMat = matKey;
+      activeBlock.material = blockMaterials[matKey];
+      blockDropAnim = 0;
+
+      matBtns.forEach((b) => {
+        b.classList.toggle('active', b.dataset.mat === matKey);
+      });
+      sampleOrder.forEach((k) => {
+        sampleMeshes[k].visible = k !== matKey;
+      });
+      updateHUD();
+    }
+
+    function setWeightCount(next) {
+      const clamped = Math.max(0, Math.min(20, Math.round(next)));
+      if (clamped === weightCount) return;
+      for (let i = 0; i < 20; i++) {
+        const wasVisible = weightGroupList[i].visible;
+        const shouldVisible = i < clamped;
+        weightGroupList[i].visible = shouldVisible;
+        if (!wasVisible && shouldVisible) {
+          weightGroupList[i].userData.dropAnim = 0;
+        }
+      }
+      weightCount = clamped;
+      weightSlider.value = String(clamped);
+      weightCountLabel.textContent = `${clamped} 个`;
+      updateHUD();
+    }
+
+    function getBalanceState() {
+      const leftMass = BLOCK_SPECS[currentMat].mass;
+      const rightMass = weightCount * 10;
+      const diff = rightMass - leftMass;
+      const settledBalanced = Math.abs(diff) < 0.01 && Math.abs(currentAngle) < 0.012 && Math.abs(angleVel) < 0.04;
+      return { leftMass, rightMass, diff, settledBalanced };
+    }
+
+    function updateHUD() {
+      const spec = BLOCK_SPECS[currentMat];
+      const { diff, rightMass, settledBalanced } = getBalanceState();
+
+      obsBlock.textContent = `${spec.name}（同体积）`;
+      obsWeights.textContent = `${weightCount} 个（${rightMass} g）`;
+
+      if (settledBalanced) {
+        statusPill.textContent = '✅ 天平平衡';
+        statusPill.classList.add('balanced');
+        obsPointer.textContent = '指向中央零刻度';
+        obsTilt.textContent = '横梁水平';
+        balanceLedMat.color.setHex(0x22c55e);
+        balanceLedMat.emissive.setHex(0x16a34a);
+        balanceLedMat.emissiveIntensity = 1.1;
+      } else {
+        statusPill.textContent = diff < 0 ? '左重右轻' : (diff > 0 ? '右重左轻' : '摆动平衡中');
+        statusPill.classList.remove('balanced');
+        if (diff < 0) {
+          obsPointer.textContent = '向左偏转';
+          obsTilt.textContent = '左低右高';
+        } else if (diff > 0) {
+          obsPointer.textContent = '向右偏转';
+          obsTilt.textContent = '左高右低';
+        } else {
+          obsPointer.textContent = '向零刻度摆动';
+          obsTilt.textContent = '趋于水平';
+        }
+        balanceLedMat.color.setHex(0x64748b);
+        balanceLedMat.emissive.setHex(0x000000);
+        balanceLedMat.emissiveIntensity = 0;
+      }
+    }
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const spec = BLOCK_SPECS[currentMat];
+      const { rightMass, diff, settledBalanced } = getBalanceState();
+      const condition = `左盘放入${spec.name}（同体积），右盘放入 ${weightCount} 个 10g 砝码（共 ${rightMass}g）`;
+      let observation = '';
+      if (settledBalanced || diff === 0) {
+        observation = `指针指向中央零刻度，绿色指示灯亮起，天平水平平衡，测得${spec.name}质量等于 ${rightMass}g。`;
+      } else if (diff < 0) {
+        observation = `指针向左偏转，横梁左低右高，说明${spec.name}比 ${rightMass}g 砝码更重。`;
+      } else {
+        observation = `指针向右偏转，横梁左高右低，说明${spec.name}比 ${rightMass}g 砝码更轻。`;
+      }
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('📝 已记录当前实验现象');
+    }
+
+    // 事件绑定
+    matBtns.forEach((btn) => {
+      btn.addEventListener('click', () => selectMaterial(btn.dataset.mat));
+    });
+    btnDec.addEventListener('click', () => setWeightCount(weightCount - 1));
+    btnInc.addEventListener('click', () => setWeightCount(weightCount + 1));
+    weightSlider.addEventListener('input', (e) => setWeightCount(Number(e.target.value)));
+    btnReset.addEventListener('click', resetView);
+    btnRecord.addEventListener('click', recordObservation);
+
+    // 点击桌面备用积木快速切换
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let downPos = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downPos = { x: e.clientX, y: e.clientY };
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+      if (dist > 6) return;
+      pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const targets = Object.values(sampleMeshes).filter((m) => m.visible);
+      const hits = raycaster.intersectObjects(targets, false);
+      if (hits.length > 0 && hits[0].object.userData.materialKey) {
+        selectMaterial(hits[0].object.userData.materialKey);
+      }
+    });
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 初始化
+    selectMaterial('wood');
+
+    // 动画循环
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      const leftMass = BLOCK_SPECS[currentMat].mass;
+      const rightMass = weightCount * 10;
+      const diff = rightMass - leftMass;
+      const targetAngle = Math.tanh(-diff / 34) * 0.22;
+
+      const stiffness = 28;
+      const damping = 4.6;
+      angleVel += (targetAngle - currentAngle) * stiffness * dt;
+      angleVel *= Math.exp(-damping * dt);
+      currentAngle += angleVel * dt;
+
+      beamGroup.rotation.z = currentAngle;
+
+      // 吊杆随横梁保持垂直下垂（叠加极轻摆动感）
+      panSwing += (-angleVel * 0.14 - panSwing) * Math.min(1, dt * 8);
+      leftHanger.rotation.z = -currentAngle + panSwing;
+      rightHanger.rotation.z = -currentAngle + panSwing;
+
+      // 积木落盘动画
+      if (blockDropAnim < 1) {
+        blockDropAnim = Math.min(1, blockDropAnim + dt * 3.8);
+        const ease = 1 - Math.pow(1 - blockDropAnim, 3);
+        const bounce = Math.sin(blockDropAnim * Math.PI) * (1 - blockDropAnim) * 0.08;
+        activeBlock.position.y = PAN_DROP_Y + BLOCK_SIZE / 2 + (1 - ease) * 0.48 + bounce;
+      } else {
+        activeBlock.position.y = PAN_DROP_Y + BLOCK_SIZE / 2;
+      }
+
+      // 砝码落盘动画
+      for (let i = 0; i < 20; i++) {
+        const wg = weightGroupList[i];
+        if (wg.visible && wg.userData.dropAnim < 1) {
+          wg.userData.dropAnim = Math.min(1, wg.userData.dropAnim + dt * 4.5);
+          const ease = 1 - Math.pow(1 - wg.userData.dropAnim, 3);
+          wg.position.y = PAN_DROP_Y + (1 - ease) * 0.36;
+        } else {
+          wg.position.y = PAN_DROP_Y;
+        }
+      }
+
+      updateHUD();
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>制作塔台模型 · 小学科学 3D 交互实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 330px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      min-width: 245px;
+      max-width: 290px;
+    }
+    .obs-header {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; font-variant-numeric: tabular-nums; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+    .status-pill.warn { background: #fef3c7; color: #b45309; }
+    .status-pill.danger { background: #fee2e2; color: #b91c1c; }
+    .status-pill.ok { background: #dcfce7; color: #15803d; }
+
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.11);
+      padding: 10px 14px;
+      max-width: calc(100% - 24px);
+      z-index: 12;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(241, 245, 249, 0.85);
+      padding: 5px 9px;
+      border-radius: 10px;
+    }
+    .ctrl-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      white-space: nowrap;
+    }
+    .seg-group {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f8fafc; border-color: #94a3b8; }
+    .btn:active { transform: translateY(1px); }
+    .btn.active {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.28);
+    }
+    .btn.primary {
+      background: #0f766e;
+      border-color: #0f766e;
+      color: #ffffff;
+    }
+    .btn.primary:hover { background: #0d9488; border-color: #0d9488; }
+    .btn.primary.testing {
+      background: #d97706;
+      border-color: #d97706;
+    }
+    .btn.record {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+    .btn.record:hover { background: #1d4ed8; }
+    input[type="range"] {
+      width: 110px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .range-val {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0284c7;
+      min-width: 34px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #ffffff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 30;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">六年级下 · 第一单元 小小工程师</div>
+    <div class="hud-title">《制作塔台模型》</div>
+    <div class="hud-tip">点击模型节点间虚线斜撑位可手动拼装斜撑，拖动旋转观察各结构承重与轻震形变。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>实时观测读数</span>
+      <span id="status-pill" class="status-pill">静止待测</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">塔台结构方案</span>
+      <span id="obs-scheme" class="obs-val">方案 A · 直筒无斜撑</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">顶部荷载砝码</span>
+      <span id="obs-load" class="obs-val">0 个 (0 g)</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">塔顶侧移</span>
+      <span id="obs-disp" class="obs-val">0.0 mm</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">塔身倾斜角</span>
+      <span id="obs-tilt" class="obs-val">0.0°</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">节点受力状态</span>
+      <span id="obs-node" class="obs-val">正常稳定</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <div class="ctrl-group">
+      <span class="ctrl-label">塔台结构方案</span>
+      <div class="seg-group" id="scheme-btns">
+        <button class="btn active" data-scheme="A">无斜撑直筒</button>
+        <button class="btn" data-scheme="B">上小下大无斜撑</button>
+        <button class="btn" data-scheme="C">三角斜撑加固</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">顶部荷载砝码</span>
+      <input id="load-slider" type="range" min="0" max="10" step="1" value="0" />
+      <span id="load-label" class="range-val">0 个</span>
+    </div>
+
+    <button id="btn-test" class="btn primary">🏗 施加载荷与轻震测试</button>
+    <button id="btn-unload" class="btn">↺ 卸载复位</button>
+    <button id="btn-reset-view" class="btn">🔄 重置视角</button>
+    <button id="btn-record" class="btn record">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast" class="toast">已记录当前实验现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 60);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.target.set(0, 0.8, 0);
+      controls.minDistance = 2.0;
+      controls.maxDistance = 14;
+      controls.maxPolarAngle = Math.PI * 0.49;
+      controls.update();
+    }
+    resetView();
+
+    // 三点柔光照明
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.8, 7.2, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // 程序化 CanvasTexture：柔和木纹+工程方格实验桌面
+    function createTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 768;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e7dccb';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let y = 0; y < canvas.height; y += 3) {
+        const wave = Math.sin(y * 0.04) * 6 + Math.cos(y * 0.015) * 4;
+        ctx.fillStyle = y % 6 === 0 ? 'rgba(180, 145, 108, 0.09)' : 'rgba(255, 250, 240, 0.07)';
+        ctx.fillRect(0, y + wave * 0.1, canvas.width, 1.5);
+      }
+
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.14)';
+      ctx.lineWidth = 1;
+      const step = 48;
+      for (let x = 0; x <= canvas.width; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 标尺刻度 CanvasTexture
+    function createRulerTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('塔高 & 侧移标尺', 128, 42);
+
+      // 高度刻度 0 - 60 cm
+      ctx.textAlign = 'left';
+      for (let i = 0; i <= 30; i++) {
+        const y = 960 - (i / 30) * 860;
+        const major = i % 5 === 0;
+        ctx.strokeStyle = major ? '#334155' : '#94a3b8';
+        ctx.lineWidth = major ? 3 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(18, y);
+        ctx.lineTo(major ? 74 : 48, y);
+        ctx.stroke();
+        if (major) {
+          ctx.fillStyle = '#334155';
+          ctx.font = 'bold 22px sans-serif';
+          ctx.fillText(`${i * 2}cm`, 84, y + 7);
+        }
+      }
+
+      // 底部说明
+      ctx.fillStyle = '#0284c7';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('游标测侧移(mm)', 32, 996);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 顶部横向侧移微标尺 CanvasTexture (0 - 40mm)
+    function createDriftScaleTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('塔顶水平侧移 (mm)', 256, 34);
+
+      const leftX = 48;
+      const rightX = 464;
+      for (let mm = 0; mm <= 40; mm += 2) {
+        const x = leftX + (mm / 40) * (rightX - leftX);
+        const major = mm % 10 === 0;
+        ctx.strokeStyle = mm >= 20 ? '#dc2626' : '#334155';
+        ctx.lineWidth = major ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(x, 150);
+        ctx.lineTo(x, major ? 95 : 118);
+        ctx.stroke();
+        if (major) {
+          ctx.fillStyle = mm >= 20 ? '#dc2626' : '#1e293b';
+          ctx.font = 'bold 24px sans-serif';
+          ctx.fillText(`${mm}`, x, 82);
+        }
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 底座铭牌 CanvasTexture
+    const plaqueCanvas = document.createElement('canvas');
+    plaqueCanvas.width = 512;
+    plaqueCanvas.height = 140;
+    const plaqueCtx = plaqueCanvas.getContext('2d');
+    const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
+    plaqueTex.colorSpace = THREE.SRGBColorSpace;
+
+    function updatePlaque(schemeKey, braceCount) {
+      const info = SCHEMES[schemeKey];
+      plaqueCtx.fillStyle = '#f8fafc';
+      plaqueCtx.fillRect(0, 0, 512, 140);
+      plaqueCtx.strokeStyle = '#0284c7';
+      plaqueCtx.lineWidth = 6;
+      plaqueCtx.strokeRect(4, 4, 504, 132);
+      plaqueCtx.fillStyle = '#0f172a';
+      plaqueCtx.font = 'bold 34px sans-serif';
+      plaqueCtx.textAlign = 'center';
+      plaqueCtx.fillText(info.title, 256, 56);
+      plaqueCtx.fillStyle = '#475569';
+      plaqueCtx.font = '24px sans-serif';
+      plaqueCtx.fillText(`结构：${info.shapeDesc}  |  已装斜撑：${braceCount} 根`, 256, 106);
+      plaqueTex.needsUpdate = true;
+    }
+
+    // 实验台面 y = 0
+    const tableGeo = new THREE.BoxGeometry(7.6, 0.24, 5.0);
+    const tableMat = new THREE.MeshStandardMaterial({
+      map: createTableTexture(),
+      roughness: 0.72,
+      metalness: 0.05
+    });
+    const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // 底座测试平台 (位于中央略偏左，给右侧标杆留出空间)
+    const towerCenterX = -0.22;
+    const baseGroup = new THREE.Group();
+    baseGroup.position.set(towerCenterX, 0, 0);
+    scene.add(baseGroup);
+
+    const basePlateMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      roughness: 0.55,
+      metalness: 0.25
+    });
+    const basePlate = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.08, 2.15), basePlateMat);
+    basePlate.position.set(0, 0.04, 0);
+    basePlate.castShadow = true;
+    basePlate.receiveShadow = true;
+    baseGroup.add(basePlate);
+
+    // 底座铭牌
+    const plaqueMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.5, 0.41),
+      new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.5 })
+    );
+    plaqueMesh.position.set(0, 0.16, 1.12);
+    plaqueMesh.rotation.x = -0.35;
+    baseGroup.add(plaqueMesh);
+
+    // 铭牌支架
+    const plaqueStand = new THREE.Mesh(
+      new THREE.BoxGeometry(1.54, 0.26, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 })
+    );
+    plaqueStand.position.set(0, 0.14, 1.10);
+    plaqueStand.rotation.x = -0.35;
+    plaqueStand.castShadow = true;
+    baseGroup.add(plaqueStand);
+
+    // 右侧高度与侧移参考标杆
+    const gaugeGroup = new THREE.Group();
+    gaugeGroup.position.set(1.52, 0, 0);
+    scene.add(gaugeGroup);
+
+    const gaugeFoot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.65, 0.08, 0.72),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 })
+    );
+    gaugeFoot.position.set(0, 0.04, 0);
+    gaugeFoot.castShadow = true;
+    gaugeFoot.receiveShadow = true;
+    gaugeGroup.add(gaugeFoot);
+
+    const gaugePole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.036, 2.35, 16),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.7 })
+    );
+    gaugePole.position.set(0.18, 1.21, -0.18);
+    gaugePole.castShadow = true;
+    gaugeGroup.add(gaugePole);
+
+    const rulerBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 2.15, 0.03),
+      new THREE.MeshStandardMaterial({ map: createRulerTexture(), roughness: 0.45 })
+    );
+    rulerBoard.position.set(0.18, 1.16, 0.02);
+    rulerBoard.castShadow = true;
+    gaugeGroup.add(rulerBoard);
+
+    // 顶部侧移刻度牌 (面向前景)
+    const driftBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.30, 0.03),
+      new THREE.MeshStandardMaterial({ map: createDriftScaleTexture(), roughness: 0.4 })
+    );
+    driftBoard.position.set(-0.08, 2.18, 0.12);
+    driftBoard.castShadow = true;
+    gaugeGroup.add(driftBoard);
+
+    // 塔顶侧移测量游标指针
+    const pointerMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0x7f1d1d,
+      emissiveIntensity: 0.25,
+      roughness: 0.35
+    });
+    const pointerTip = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.12, 12), pointerMat);
+    pointerTip.rotation.z = Math.PI;
+    pointerTip.position.set(-0.46, 2.02, 0.12);
+    gaugeGroup.add(pointerTip);
+
+    // 方案定义
+    const SCHEMES = {
+      A: {
+        title: '方案 A · 直筒无斜撑',
+        shapeDesc: '上下等宽正方形',
+        widths: [0.66, 0.66, 0.66, 0.66],
+        stiffnessBase: 0.28,
+        tiltGain: 1.0,
+        defaultBraced: false
+      },
+      B: {
+        title: '方案 B · 上小下大无斜撑',
+        shapeDesc: '下宽上窄梯形',
+        widths: [0.84, 0.68, 0.52, 0.40],
+        stiffnessBase: 0.44,
+        tiltGain: 0.68,
+        defaultBraced: false
+      },
+      C: {
+        title: '方案 C · 三角斜撑加固',
+        shapeDesc: '上小下大 + 斜撑',
+        widths: [0.84, 0.68, 0.52, 0.40],
+        stiffnessBase: 2.6,
+        tiltGain: 0.11,
+        defaultBraced: true
+      }
+    };
+
+    const LEVEL_Y = [0.08, 0.72, 1.36, 2.00];
+    const CORNERS = [
+      [-1, -1],
+      [ 1, -1],
+      [ 1,  1],
+      [-1,  1]
+    ];
+
+    // 状态
+    const state = {
+      scheme: 'A',
+      loadCount: 0,
+      isTesting: false,
+      testTime: 0,
+      customBraces: new Array(12).fill(false), // 3层 x 4侧面 = 12个可选斜撑位
+      currentDispMm: 0,
+      currentTiltDeg: 0,
+      weakRatio: 0,
+      lastTime: performance.now()
+    };
+
+    // 塔台节点与杆件容器
+    const towerGroup = new THREE.Group();
+    baseGroup.add(towerGroup);
+
+    const nodeMatDefault = () => new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      roughness: 0.35,
+      metalness: 0.15,
+      emissive: 0x000000,
+      emissiveIntensity: 0
+    });
+
+    // 16 个连接节点
+    const nodeMeshes = [];
+    const nodeGeo = new THREE.SphereGeometry(0.068, 18, 16);
+    for (let lvl = 0; lvl < 4; lvl++) {
+      for (let c = 0; c < 4; c++) {
+        const mesh = new THREE.Mesh(nodeGeo, nodeMatDefault());
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        towerGroup.add(mesh);
+        nodeMeshes.push(mesh);
+      }
+    }
+
+    // 底座卡槽环
+    const socketMeshes = [];
+    const socketMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+    for (let c = 0; c < 4; c++) {
+      const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.06, 16), socketMat);
+      sock.position.y = 0.08;
+      sock.castShadow = true;
+      baseGroup.add(sock);
+      socketMeshes.push(sock);
+    }
+
+    // 吸管杆件材质：主杆淡黄，斜撑淡蓝，虚位半透明提示杆
+    const strawYellowMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.42, metalness: 0.05 });
+    const strawBlueMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.4, metalness: 0.06 });
+    const ghostBraceMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.5,
+      depthWrite: false
+    });
+
+    const unitStrawGeo = new THREE.CylinderGeometry(0.026, 0.026, 1, 12);
+    const unitGhostGeo = new THREE.CylinderGeometry(0.022, 0.022, 1, 10);
+
+    // 立柱 (3层 x 4角 = 12根) 与 横梁 (3层 x 4边 = 12根)
+    const verticalStruts = [];
+    const horizontalStruts = [];
+    for (let lvl = 0; lvl < 3; lvl++) {
+      for (let c = 0; c < 4; c++) {
+        const vMesh = new THREE.Mesh(unitStrawGeo, strawYellowMat);
+        vMesh.castShadow = true;
+        vMesh.receiveShadow = true;
+        towerGroup.add(vMesh);
+        verticalStruts.push({ mesh: vMesh, a: lvl * 4 + c, b: (lvl + 1) * 4 + c });
+
+        const nextC = (c + 1) % 4;
+        const hMesh = new THREE.Mesh(unitStrawGeo, strawYellowMat);
+        hMesh.castShadow = true;
+        hMesh.receiveShadow = true;
+        towerGroup.add(hMesh);
+        horizontalStruts.push({ mesh: hMesh, a: (lvl + 1) * 4 + c, b: (lvl + 1) * 4 + nextC });
+      }
+    }
+
+    // 12 个侧面斜撑（每层4个面，每个面形成1个可点击安装/拆卸的斜撑槽，同时自带第二根反向斜撑成X型或Z型）
+    // 这里每个侧面槽位同时控制该侧面的一对三角形斜撑杆，单击任意侧面斜撑槽即可装配或拆下！
+    const braceSlots = [];
+    const clickableGhostMeshes = [];
+    for (let lvl = 0; lvl < 3; lvl++) {
+      for (let side = 0; side < 4; side++) {
+        const idx = lvl * 4 + side;
+        const c0 = side;
+        const c1 = (side + 1) % 4;
+        const a1 = lvl * 4 + c0;
+        const b1 = (lvl + 1) * 4 + c1;
+        const a2 = lvl * 4 + c1;
+        const b2 = (lvl + 1) * 4 + c0;
+
+        const mesh1 = new THREE.Mesh(unitStrawGeo, strawBlueMat);
+        mesh1.castShadow = true;
+        towerGroup.add(mesh1);
+
+        const mesh2 = new THREE.Mesh(unitStrawGeo, strawBlueMat);
+        mesh2.castShadow = true;
+        towerGroup.add(mesh2);
+
+        const ghost = new THREE.Mesh(unitGhostGeo, ghostBraceMat.clone());
+        ghost.userData.braceIdx = idx;
+        towerGroup.add(ghost);
+        clickableGhostMeshes.push(ghost);
+
+        braceSlots.push({ idx, a1, b1, a2, b2, mesh1, mesh2, ghost });
+      }
+    }
+
+    // 顶部载重平台 + 10 个银色砝码
+    const topPlatformGroup = new THREE.Group();
+    towerGroup.add(topPlatformGroup);
+
+    const platformMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.06, 0.06, 1.06),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.35 })
+    );
+    platformMesh.position.y = 0.03;
+    platformMesh.castShadow = true;
+    platformMesh.receiveShadow = true;
+    topPlatformGroup.add(platformMesh);
+
+    const weightMeshes = [];
+    const weightMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.78 });
+    const weightRingMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.6 });
+    const weightSlots = [];
+    // 两层共10个砝码槽位（底层6个，二层4个）
+    const row1 = [
+      [-0.30, -0.18], [0, -0.18], [0.30, -0.18],
+      [-0.30,  0.18], [0,  0.18], [0.30,  0.18]
+    ];
+    const row2 = [
+      [-0.18, -0.14], [0.18, -0.14],
+      [-0.18,  0.14], [0.18,  0.14]
+    ];
+    row1.forEach(([wx, wz]) => weightSlots.push({ x: wx, y: 0.14, z: wz }));
+    row2.forEach(([wx, wz]) => weightSlots.push({ x: wx, y: 0.30, z: wz }));
+
+    for (let i = 0; i < 10; i++) {
+      const wg = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.115, 0.15, 20), weightMat);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      wg.add(body);
+      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 0.04, 14), weightRingMat);
+      knob.position.y = 0.09;
+      knob.castShadow = true;
+      wg.add(knob);
+      const slot = weightSlots[i];
+      wg.position.set(slot.x, slot.y, slot.z);
+      wg.visible = false;
+      topPlatformGroup.add(wg);
+      weightMeshes.push(wg);
+    }
+
+    // 工具：两节点间定位并对齐杆件
+    const UP_VEC = new THREE.Vector3(0, 1, 0);
+    const _dir = new THREE.Vector3();
+    const _mid = new THREE.Vector3();
+    function alignStrut(mesh, pA, pB) {
+      _dir.subVectors(pB, pA);
+      const len = _dir.length();
+      if (len < 1e-4) return;
+      _mid.addVectors(pA, pB).multiplyScalar(0.5);
+      mesh.position.copy(_mid);
+      mesh.scale.set(1, len, 1);
+      _dir.normalize();
+      mesh.quaternion.setFromUnitVectors(UP_VEC, _dir);
+    }
+
+    // 16个实时变形后的节点坐标缓存
+    const nodePositions = Array.from({ length: 16 }, () => new THREE.Vector3());
+
+    function getInstalledBraceCount() {
+      return state.customBraces.filter(Boolean).length;
+    }
+
+    function applyScheme(schemeKey) {
+      state.scheme = schemeKey;
+      const fill = SCHEMES[schemeKey].defaultBraced;
+      state.customBraces.fill(fill);
+      document.querySelectorAll('#scheme-btns .btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.scheme === schemeKey);
+      });
+      updatePlaque(schemeKey, getInstalledBraceCount());
+    }
+
+    // 鼠标点击虚线斜撑位拼装/拆卸斜撑（与拖拽区分）
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dx = e.clientX - pointerDownPos.x;
+      const dy = e.clientY - pointerDownPos.y;
+      if (Math.hypot(dx, dy) > 6) return; // 拖拽旋转视角时不触发拼装
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObjects(clickableGhostMeshes, false);
+      if (hits.length > 0) {
+        const idx = hits[0].object.userData.braceIdx;
+        state.customBraces[idx] = !state.customBraces[idx];
+        updatePlaque(state.scheme, getInstalledBraceCount());
+        showToast(state.customBraces[idx] ? '已拼装该侧面三角形斜撑' : '已拆下该侧面斜撑');
+      }
+    });
+
+    // DOM 控件绑定
+    document.getElementById('scheme-btns').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-scheme]');
+      if (!btn) return;
+      applyScheme(btn.dataset.scheme);
+    });
+
+    const loadSlider = document.getElementById('load-slider');
+    const loadLabel = document.getElementById('load-label');
+    loadSlider.addEventListener('input', () => {
+      state.loadCount = Number(loadSlider.value);
+      loadLabel.textContent = `${state.loadCount} 个`;
+      weightMeshes.forEach((w, idx) => { w.visible = idx < state.loadCount; });
+    });
+
+    const btnTest = document.getElementById('btn-test');
+    btnTest.addEventListener('click', () => {
+      state.isTesting = true;
+      state.testTime = 3.6;
+      if (state.loadCount === 0) {
+        state.loadCount = 5;
+        loadSlider.value = '5';
+        loadLabel.textContent = '5 个';
+        weightMeshes.forEach((w, idx) => { w.visible = idx < state.loadCount; });
+      }
+      btnTest.classList.add('testing');
+      btnTest.textContent = '⚠ 轻震测试中...';
+    });
+
+    document.getElementById('btn-unload').addEventListener('click', () => {
+      state.loadCount = 0;
+      state.isTesting = false;
+      state.testTime = 0;
+      loadSlider.value = '0';
+      loadLabel.textContent = '0 个';
+      weightMeshes.forEach((w) => { w.visible = false; });
+      btnTest.classList.remove('testing');
+      btnTest.textContent = '🏗 施加载荷与轻震测试';
+    });
+
+    document.getElementById('btn-reset-view').addEventListener('click', resetView);
+
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function recordObservation() {
+      const schemeName = SCHEMES[state.scheme].title;
+      const braceCount = getInstalledBraceCount();
+      const condition = `${schemeName}（已装斜撑 ${braceCount}/12 处），顶部荷载 ${state.loadCount} 个砝码`;
+      const observation = `塔顶侧移 ${state.currentDispMm.toFixed(1)} mm，倾斜角 ${state.currentTiltDeg.toFixed(1)}°，节点状态：${document.getElementById('obs-node').textContent}`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('📝 已记录当前现象并上报至实验记录表');
+    }
+
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    applyScheme('A');
+
+    // 主动画与力学形变计算循环
+    const obsScheme = document.getElementById('obs-scheme');
+    const obsLoad = document.getElementById('obs-load');
+    const obsDisp = document.getElementById('obs-disp');
+    const obsTilt = document.getElementById('obs-tilt');
+    const obsNode = document.getElementById('obs-node');
+    const statusPill = document.getElementById('status-pill');
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+      state.lastTime = now;
+      const t = now * 0.001;
+
+      if (state.isTesting) {
+        state.testTime -= dt;
+        if (state.testTime <= 0) {
+          state.isTesting = false;
+          state.testTime = 0;
+          btnTest.classList.remove('testing');
+          btnTest.textContent = '🏗 施加载荷与轻震测试';
+        }
+      }
+
+      const scheme = SCHEMES[state.scheme];
+      const braceRatio = getInstalledBraceCount() / 12;
+
+      // 有效柔度：无斜撑直筒柔度大，加入斜撑后刚度显著上升
+      const baseCompliance = scheme.tiltGain;
+      const braceFactor = 1.0 - braceRatio * 0.86;
+      const effectiveCompliance = Math.max(0.08, baseCompliance * (scheme.defaultBraced ? 1.0 : braceFactor));
+
+      const loadRatio = state.loadCount / 10;
+      const quakeAmp = state.isTesting ? Math.sin(t * 20) * 0.72 + Math.cos(t * 13) * 0.28 : 0;
+
+      // 静态倾斜偏向 + 轻震动态摆动 (单位：scene units, 1 unit 对应 100mm 模拟读数比例，仅映射放大显示)
+      const staticBiasX = (0.04 + 0.25 * loadRatio * loadRatio) * effectiveCompliance;
+      const dynamicX = quakeAmp * (0.09 + 0.14 * loadRatio) * effectiveCompliance;
+      const dynamicZ = (state.isTesting ? Math.cos(t * 17) * 0.07 * effectiveCompliance : 0);
+      const totalTopX = staticBiasX + dynamicX;
+
+      // 轻震底座微振
+      baseGroup.position.x = towerCenterX + (state.isTesting ? Math.sin(t * 32) * 0.015 : 0);
+
+      // 计算 16 个节点变形坐标
+      for (let lvl = 0; lvl < 4; lvl++) {
+        const w = scheme.widths[lvl];
+        const frac = lvl / 3;
+        // 剪切型+弯曲型非线性侧移分布
+        const bend = Math.pow(frac, 1.25);
+        const shiftX = totalTopX * bend;
+        const shiftZ = dynamicZ * bend;
+        // 轻微扭转（无斜撑且受载/震动时）
+        const twist = frac * (0.03 + 0.16 * loadRatio + (state.isTesting ? 0.12 : 0)) * effectiveCompliance;
+        // 受压下沉
+        const squashY = frac * 0.038 * loadRatio * effectiveCompliance;
+
+        if (lvl === 0) {
+          for (let c = 0; c < 4; c++) {
+            socketMeshes[c].position.set(CORNERS[c][0] * w, 0.08, CORNERS[c][1] * w);
+          }
+        }
+
+        const cosT = Math.cos(twist);
+        const sinT = Math.sin(twist);
+
+        for (let c = 0; c < 4; c++) {
+          const rx = CORNERS[c][0] * w;
+          const rz = CORNERS[c][1] * w;
+          const px = rx * cosT - rz * sinT + shiftX;
+          const pz = rx * sinT + rz * cosT + shiftZ;
+          const py = LEVEL_Y[lvl] - squashY;
+          const idx = lvl * 4 + c;
+          nodePositions[idx].set(px, py, pz);
+          nodeMeshes[idx].position.copy(nodePositions[idx]);
+        }
+      }
+
+      // 更新立柱与横梁
+      verticalStruts.forEach((s) => alignStrut(s.mesh, nodePositions[s.a], nodePositions[s.b]));
+      horizontalStruts.forEach((s) => alignStrut(s.mesh, nodePositions[s.a], nodePositions[s.b]));
+
+      // 更新斜撑与可点击虚位提示杆
+      braceSlots.forEach((slot) => {
+        const active = state.customBraces[slot.idx];
+        slot.mesh1.visible = active;
+        slot.mesh2.visible = active;
+        slot.ghost.visible = !active;
+        if (active) {
+          alignStrut(slot.mesh1, nodePositions[slot.a1], nodePositions[slot.b1]);
+          alignStrut(slot.mesh2, nodePositions[slot.a2], nodePositions[slot.b2]);
+        } else {
+          alignStrut(slot.ghost, nodePositions[slot.a1], nodePositions[slot.b1]);
+        }
+      });
+
+      // 更新顶部载重平台位置与倾斜姿态
+      const topCenter = new THREE.Vector3();
+      for (let c = 0; c < 4; c++) topCenter.add(nodePositions[12 + c]);
+      topCenter.multiplyScalar(0.25);
+      const topScale = (scheme.widths[3] * 2 + 0.16) / 1.06;
+      topPlatformGroup.position.copy(topCenter);
+      topPlatformGroup.scale.set(topScale, 1, topScale);
+      const tiltAngleZ = -Math.atan2(totalTopX, LEVEL_Y[3] - LEVEL_Y[0]);
+      const tiltAngleX = Math.atan2(dynamicZ, LEVEL_Y[3] - LEVEL_Y[0]);
+      topPlatformGroup.rotation.set(tiltAngleX, 0, tiltAngleZ);
+
+      // 计算工程显示读数 (mm & deg)
+      const dispMm = Math.hypot(totalTopX, dynamicZ) * 105;
+      const tiltDeg = (Math.hypot(tiltAngleZ, tiltAngleX) * 180) / Math.PI;
+      state.currentDispMm = dispMm;
+      state.currentTiltDeg = tiltDeg;
+
+      // 薄弱节点报警逻辑（侧移 > 10mm 时下两层节点受压变红脉冲闪烁）
+      const stress = Math.min(1, dispMm / 22);
+      state.weakRatio = stress;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 11);
+      for (let i = 0; i < 16; i++) {
+        const lvl = Math.floor(i / 4);
+        const mat = nodeMeshes[i].material;
+        if (stress > 0.35 && (lvl === 1 || lvl === 2)) {
+          mat.color.setRGB(0.95, 0.18 * (1 - stress * 0.6), 0.15 * (1 - stress * 0.6));
+          mat.emissive.setHex(0xff1e1e);
+          mat.emissiveIntensity = (stress - 0.3) * (0.45 + 0.55 * pulse);
+        } else {
+          mat.color.setHex(0xdc2626);
+          mat.emissive.setHex(0x000000);
+          mat.emissiveIntensity = 0;
+        }
+      }
+
+      // 更新右侧刻度游标指针（对齐顶部侧移刻度牌）
+      const clampedMm = Math.min(40, Math.max(0, dispMm));
+      pointerTip.position.x = -0.46 + (clampedMm / 40) * 0.78;
+      pointerTip.position.y = 2.02 - (topCenter.y < 1.98 ? (2.0 - topCenter.y) : 0);
+
+      // 更新 HUD 读数
+      obsScheme.textContent = scheme.title;
+      obsLoad.textContent = `${state.loadCount} 个 (${state.loadCount * 50} g)`;
+      obsDisp.textContent = `${dispMm.toFixed(1)} mm`;
+      obsTilt.textContent = `${tiltDeg.toFixed(1)}°`;
+
+      if (dispMm < 4.5) {
+        obsNode.textContent = '正常稳定';
+        statusPill.textContent = state.isTesting ? '轻震稳定' : '结构稳固';
+        statusPill.className = 'status-pill ok';
+      } else if (dispMm < 15.0) {
+        obsNode.textContent = '中下节点轻微受压';
+        statusPill.textContent = '轻微倾斜';
+        statusPill.className = 'status-pill warn';
+      } else {
+        obsNode.textContent = '薄弱节点受剪闪烁报警';
+        statusPill.textContent = '明显偏斜晃动';
+        statusPill.className = 'status-pill danger';
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>直线运动和曲线运动 · 3D交互实验</title>
+  <script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 16px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: min(370px, calc(50vw - 24px));
+    }
+    .lesson-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: rgba(14, 165, 233, 0.12);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .lesson-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+    .lesson-hint {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    #hud-right {
+      right: 14px;
+      min-width: 248px;
+      max-width: min(320px, calc(48vw - 24px));
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .obs-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      display: inline-block;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 3px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.25);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; white-space: nowrap; }
+    .obs-val {
+      font-weight: 600;
+      color: #0f172a;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .obs-val.track-straight { color: #0284c7; }
+    .obs-val.track-curved { color: #ea580c; }
+
+    #control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 11px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      padding: 10px 14px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      color: #334155;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .ctrl-val {
+      min-width: 34px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #0369a1;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      width: 96px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 10px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+    }
+    .seg-btn.active[data-track="straight"] { color: #0284c7; }
+    .seg-btn.active[data-track="curved"] { color: #ea580c; }
+    .action-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .action-btn:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    .action-btn.primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .action-btn.primary:hover { background: #0369a1; }
+    .action-btn.launch {
+      background: #10b981;
+      border-color: #10b981;
+      color: #ffffff;
+    }
+    .action-btn.launch:hover { background: #059669; }
+    .action-btn.toggle-on {
+      background: #eff6ff;
+      border-color: #38bdf8;
+      color: #0369a1;
+    }
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 760px) {
+      #hud-left, #hud-right {
+        max-width: calc(50vw - 18px);
+        padding: 9px 11px;
+      }
+      .lesson-title { font-size: 14px; }
+      .lesson-hint { font-size: 11px; }
+      input[type="range"] { width: 78px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="hud-left" class="hud-card">
+    <div class="lesson-badge">三年级下 · 第一单元 物体的运动</div>
+    <div class="lesson-title">《直线运动和曲线运动》</div>
+    <div class="lesson-hint">依次切换直轨与弧轨并释放滚珠，转动视角对比板面与冲出悬崖后的轨迹</div>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="obs-header"><span class="obs-dot"></span>实时运动观测</div>
+    <div class="obs-row">
+      <span class="obs-label">当前轨道</span>
+      <span id="obs-track" class="obs-val track-straight">直线轨道</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">坡度倾角</span>
+      <span id="obs-angle" class="obs-val">20°</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">滚珠状态</span>
+      <span id="obs-phase" class="obs-val">待释放（斜坡顶端）</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">当前速率</span>
+      <span id="obs-speed" class="obs-val">0.00 m/s</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">轨迹点记录</span>
+      <span id="obs-trails" class="obs-val">蓝轨 0 · 橙轨 0</span>
+    </div>
+  </div>
+
+  <div id="control-bar">
+    <div class="ctrl-group">
+      <span>轨道选择</span>
+      <div class="seg-group" id="track-switch">
+        <button type="button" class="seg-btn active" data-track="straight">直线轨道</button>
+        <button type="button" class="seg-btn" data-track="curved">弧形轨道</button>
+      </div>
+    </div>
+    <button type="button" id="btn-launch" class="action-btn launch">▶ 释放滚珠</button>
+    <div class="ctrl-group">
+      <label for="slider-angle">坡度倾角</label>
+      <input id="slider-angle" type="range" min="10" max="30" step="1" value="20" />
+      <span id="val-angle" class="ctrl-val">20°</span>
+    </div>
+    <button type="button" id="btn-trail-toggle" class="action-btn toggle-on">轨迹记录：开</button>
+    <button type="button" id="btn-trail-clear" class="action-btn">清除轨迹</button>
+    <button type="button" id="btn-reset" class="action-btn">🔄 重置视角</button>
+    <button type="button" id="btn-record" class="action-btn primary">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast">已记录当前观测现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const BOARD_Y = 0.56;
+    const TRACK_START_X = -2.65;
+    const RAMP_END_X = -1.15;
+    const CLIFF_X = 2.05;
+    const STRAIGHT_Z = -0.68;
+    const CURVED_Z = 0.68;
+    const BALL_RADIUS = 0.095;
+    const GROOVE_FLOOR_Y = BOARD_Y + 0.014;
+    const CATCHER_FLOOR_Y = 0.06;
+
+    const state = {
+      selectedTrack: 'straight',
+      angleDeg: 20,
+      recordTrails: true,
+      phase: 'ready', // 'ready' | 'track' | 'air' | 'landed'
+      arcS: 0,
+      speed: 0,
+      airPos: new THREE.Vector3(),
+      airVel: new THREE.Vector3(),
+      trailCounts: { straight: 0, curved: 0 },
+      lastTrailPos: new THREE.Vector3(),
+      hasLastTrail: false,
+      bounceCount: 0
+    };
+
+    // 场景、相机、渲染器
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 60);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.2, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.6;
+    dirLight.shadow.camera.right = 4.6;
+    dirLight.shadow.camera.top = 3.5;
+    dirLight.shadow.camera.bottom = -3.5;
+    dirLight.shadow.bias = -0.0008;
+    scene.add(dirLight);
+
+    // 程序化纹理
+    function createWoodTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e7d5bc';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 85; i++) {
+        const y = (i / 85) * 512;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(180, 146, 106, 0.18)' : 'rgba(255, 248, 235, 0.22)';
+        ctx.lineWidth = 2 + (i % 3);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= 512; x += 32) {
+          ctx.lineTo(x, y + Math.sin(x * 0.02 + i) * 3.5);
+        }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.5);
+      return tex;
+    }
+
+    function createBoardTexture() {
+      const w = 1536;
+      const h = 960;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      // 深石板蓝底色，高对比凸显荧光轨迹
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, w, h);
+
+      // 细格网
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1.5;
+      const step = 48;
+      for (let x = 0; x <= w; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= h; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // 轨道中心参照线与标尺（板面宽 4.90m: x from -2.85 to +2.05）
+      const mapX = (wx) => ((wx - (-2.85)) / 4.9) * w;
+      const mapZ = (wz) => ((wz - (-1.55)) / 3.1) * h;
+
+      // 长度标尺线（坡底 -1.15 到悬崖 +2.05，共 3.2m = 80cm 模型尺）
+      const rulerStartPx = mapX(RAMP_END_X);
+      const rulerEndPx = mapX(CLIFF_X);
+      const rulerMidZ = mapZ(0);
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(rulerStartPx, rulerMidZ);
+      ctx.lineTo(rulerEndPx, rulerMidZ);
+      ctx.stroke();
+
+      ctx.font = 'bold 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let cm = 0; cm <= 80; cm += 10) {
+        const wx = RAMP_END_X + (cm / 80) * (CLIFF_X - RAMP_END_X);
+        const px = mapX(wx);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px, rulerMidZ - 10);
+        ctx.lineTo(px, rulerMidZ + 10);
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(`${cm}cm`, px, rulerMidZ + 28);
+      }
+
+      // 区域标签
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText('直线轨道区', mapX(-2.65), mapZ(-1.28));
+
+      ctx.fillStyle = '#fb923c';
+      ctx.fillText('弧形轨道区', mapX(-2.65), mapZ(1.36));
+
+      // 悬崖边缘警示斑马条
+      const cliffPx = mapX(CLIFF_X);
+      for (let y = 0; y < h; y += 36) {
+        ctx.fillStyle = (Math.floor(y / 36) % 2 === 0) ? '#facc15' : '#1e293b';
+        ctx.fillRect(cliffPx - 14, y, 14, 36);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createBallTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, 256, 128);
+      // 十字经纬线便于肉眼看清滚珠转动
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(0, 58, 256, 12);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(122, 0, 12, 128);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createCliffGridTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 512, 256);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(0, 0, 512, 256);
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.32)';
+      ctx.lineWidth = 2;
+      for (let x = 0; x <= 512; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 256);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= 256; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(512, y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 22px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText('悬崖平抛轨迹观测屏', 16, 30);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 1. 实验台面 y = 0
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createWoodTexture(), roughness: 0.72, metalness: 0.05 })
+    );
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // 2. 轨迹显示板（高出桌面，末端 x = +2.05 形成明确悬崖边）
+    const boardGroup = new THREE.Group();
+    const boardTopMat = new THREE.MeshStandardMaterial({
+      map: createBoardTexture(),
+      roughness: 0.52,
+      metalness: 0.1
+    });
+    const boardSideMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.25 });
+    const boardMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(4.9, 0.06, 3.1),
+      [boardSideMat, boardSideMat, boardTopMat, boardSideMat, boardSideMat, boardSideMat]
+    );
+    boardMesh.position.set(-0.4, BOARD_Y - 0.03, 0);
+    boardMesh.castShadow = true;
+    boardMesh.receiveShadow = true;
+    boardGroup.add(boardMesh);
+
+    // 支撑板面的 4 根金属支柱
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.3 });
+    const legCoords = [
+      [-2.65, -1.35],
+      [-2.65, 1.35],
+      [1.85, -1.35],
+      [1.85, 1.35]
+    ];
+    legCoords.forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, BOARD_Y - 0.06, 16), legMat);
+      leg.position.set(lx, (BOARD_Y - 0.06) / 2, lz);
+      leg.castShadow = true;
+      leg.receiveShadow = true;
+      boardGroup.add(leg);
+    });
+    scene.add(boardGroup);
+
+    // 3. 悬崖末端下方的接球盒 & 竖直平抛观测网格屏
+    const catcherGroup = new THREE.Group();
+    const boxWallMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      transparent: true,
+      opacity: 0.45,
+      roughness: 0.25
+    });
+    const boxBase = new THREE.Mesh(
+      new THREE.BoxGeometry(1.3, 0.06, 2.5),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 })
+    );
+    boxBase.position.set(2.95, 0.03, 0);
+    boxBase.receiveShadow = true;
+    catcherGroup.add(boxBase);
+
+    const foamPad = new THREE.Mesh(
+      new THREE.BoxGeometry(1.22, 0.03, 2.42),
+      new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.9 })
+    );
+    foamPad.position.set(2.95, 0.065, 0);
+    foamPad.receiveShadow = true;
+    catcherGroup.add(foamPad);
+
+    // 接球盒四壁
+    const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 2.5), boxWallMat);
+    wallLeft.position.set(2.32, 0.14, 0);
+    catcherGroup.add(wallLeft);
+
+    const wallRight = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 2.5), boxWallMat);
+    wallRight.position.set(3.58, 0.14, 0);
+    catcherGroup.add(wallRight);
+
+    const wallBack = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.22, 0.04), boxWallMat);
+    wallBack.position.set(2.95, 0.14, -1.23);
+    catcherGroup.add(wallBack);
+
+    const wallFront = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.22, 0.04), boxWallMat);
+    wallFront.position.set(2.95, 0.14, 1.23);
+    catcherGroup.add(wallFront);
+
+    // 平抛区背后的透明刻度观测屏
+    const cliffGridPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.5, 0.72),
+      new THREE.MeshBasicMaterial({
+        map: createCliffGridTexture(),
+        transparent: true,
+        side: THREE.DoubleSide
+      })
+    );
+    cliffGridPlane.position.set(2.8, 0.36, -1.42);
+    catcherGroup.add(cliffGridPlane);
+    scene.add(catcherGroup);
+
+    // 4. 轨道曲线生成与实体轨道建模（支持实时调整坡度倾角）
+    const tracksGroup = new THREE.Group();
+    scene.add(tracksGroup);
+
+    const trackData = {
+      straight: { points: [], cumDist: [], totalLen: 0 },
+      curved: { points: [], cumDist: [], totalLen: 0 }
+    };
+
+    function curvedZAt(x) {
+      const u = Math.max(0, Math.min(1, (x - RAMP_END_X) / (CLIFF_X - RAMP_END_X)));
+      return CURVED_Z + 0.66 * Math.sin(u * Math.PI) * Math.sin(u * Math.PI * 2);
+    }
+
+    function sampleCenterline(kind, angleDeg) {
+      const rad = (angleDeg * Math.PI) / 180;
+      const rampSpan = RAMP_END_X - TRACK_START_X; // 1.50
+      const rampH = rampSpan * Math.tan(rad);
+      const pts = [];
+
+      // 斜坡段（含底部平滑过渡圆角）
+      const rampSteps = 26;
+      for (let i = 0; i <= rampSteps; i++) {
+        const t = i / rampSteps;
+        const x = TRACK_START_X + t * rampSpan;
+        let y = GROOVE_FLOOR_Y + (1 - t) * rampH;
+        // 底部 18% 区间平滑过渡到水平面
+        if (t > 0.82) {
+          const blend = (t - 0.82) / 0.18;
+          const smooth = blend * blend * (3 - 2 * blend);
+          const linearY = GROOVE_FLOOR_Y + (1 - t) * rampH;
+          y = THREE.MathUtils.lerp(linearY, GROOVE_FLOOR_Y, smooth);
+        }
+        const z = kind === 'straight' ? STRAIGHT_Z : CURVED_Z;
+        pts.push(new THREE.Vector3(x, y, z));
+      }
+
+      // 水平轨道段（直轨 / S 弧轨）
+      const flatSteps = 64;
+      for (let i = 1; i <= flatSteps; i++) {
+        const t = i / flatSteps;
+        const x = RAMP_END_X + t * (CLIFF_X - RAMP_END_X);
+        const z = kind === 'straight' ? STRAIGHT_Z : curvedZAt(x);
+        pts.push(new THREE.Vector3(x, GROOVE_FLOOR_Y, z));
+      }
+
+      // 累计弧长
+      const cumDist = [0];
+      let total = 0;
+      for (let i = 1; i < pts.length; i++) {
+        total += pts[i].distanceTo(pts[i - 1]);
+        cumDist.push(total);
+      }
+
+      return { points: pts, cumDist, totalLen: total, rampH };
+    }
+
+    function buildGrooveMesh(points, colorHex, isActive) {
+      const group = new THREE.Group();
+      const bedMat = new THREE.MeshStandardMaterial({
+        color: isActive ? colorHex : 0x64748b,
+        roughness: 0.42,
+        metalness: 0.25
+      });
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: isActive ? 0xf8fafc : 0xcbd5e1,
+        roughness: 0.3,
+        metalness: 0.35
+      });
+
+      const halfW = 0.105;
+      const wallOffset = 0.115;
+
+      // 沿采样点构建分段槽底与两侧护栏
+      for (let i = 0; i < points.length - 1; i++) {
+        const p0 = points[i];
+        const p1 = points[i + 1];
+        const segVec = new THREE.Vector3().subVectors(p1, p0);
+        const segLen = segVec.length();
+        const mid = new THREE.Vector3().addVectors(p0, p1).multiplyScalar(0.5);
+        const dir = segVec.clone().normalize();
+
+        // 计算局部横向向量
+        const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
+        const up = new THREE.Vector3().crossVectors(dir, side).normalize();
+        const basis = new THREE.Matrix4().makeBasis(side, up, dir);
+
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 0.022, segLen + 0.018), bedMat);
+        bed.position.copy(mid).addScaledVector(up, -0.011);
+        bed.quaternion.setFromRotationMatrix(basis);
+        bed.castShadow = true;
+        bed.receiveShadow = true;
+        group.add(bed);
+
+        [-wallOffset, wallOffset].forEach((offset) => {
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.075, segLen + 0.018), wallMat);
+          wall.position.copy(mid).addScaledVector(side, offset).addScaledVector(up, 0.025);
+          wall.quaternion.setFromRotationMatrix(basis);
+          wall.castShadow = true;
+          group.add(wall);
+        });
+      }
+
+      // 斜坡顶端的支撑千斤顶立柱
+      const topPt = points[0];
+      const supportH = Math.max(0.05, topPt.y - BOARD_Y);
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.05, supportH, 14),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.55, roughness: 0.35 })
+      );
+      pillar.position.set(topPt.x + 0.06, BOARD_Y + supportH / 2, topPt.z);
+      pillar.castShadow = true;
+      group.add(pillar);
+
+      return group;
+    }
+
+    function rebuildTracks() {
+      while (tracksGroup.children.length > 0) {
+        tracksGroup.remove(tracksGroup.children[0]);
+      }
+
+      const straightData = sampleCenterline('straight', state.angleDeg);
+      const curvedData = sampleCenterline('curved', state.angleDeg);
+      trackData.straight = straightData;
+      trackData.curved = curvedData;
+
+      tracksGroup.add(buildGrooveMesh(straightData.points, 0x0284c7, state.selectedTrack === 'straight'));
+      tracksGroup.add(buildGrooveMesh(curvedData.points, 0xea580c, state.selectedTrack === 'curved'));
+    }
+
+    function getTrackSampleAtS(kind, s) {
+      const data = trackData[kind];
+      const clampedS = Math.max(0, Math.min(data.totalLen, s));
+      const { points, cumDist } = data;
+      let idx = 0;
+      while (idx < cumDist.length - 2 && cumDist[idx + 1] < clampedS) {
+        idx++;
+      }
+      const s0 = cumDist[idx];
+      const s1 = cumDist[idx + 1];
+      const alpha = s1 > s0 ? (clampedS - s0) / (s1 - s0) : 0;
+      const pos = new THREE.Vector3().lerpVectors(points[idx], points[idx + 1], alpha);
+      const tangent = new THREE.Vector3().subVectors(points[idx + 1], points[idx]).normalize();
+      return { pos, tangent };
+    }
+
+    // 5. 金属光泽滚珠
+    const ballMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(BALL_RADIUS, 28, 28),
+      new THREE.MeshStandardMaterial({
+        map: createBallTexture(),
+        metalness: 0.72,
+        roughness: 0.22
+      })
+    );
+    ballMesh.castShadow = true;
+    scene.add(ballMesh);
+
+    // 6. 荧光轨迹记录系统
+    const trailGroup = new THREE.Group();
+    scene.add(trailGroup);
+
+    const trailColors = {
+      straight: 0x38bdf8,
+      curved: 0xfb923c
+    };
+
+    const beadGeo = new THREE.SphereGeometry(0.025, 10, 10);
+    const straightBeadMat = new THREE.MeshBasicMaterial({ color: trailColors.straight });
+    const curvedBeadMat = new THREE.MeshBasicMaterial({ color: trailColors.curved });
+
+    let activeLinePts = [];
+    let activeLineObj = null;
+
+    function startNewTrailLine(kind) {
+      activeLinePts = [];
+      const lineMat = new THREE.LineBasicMaterial({ color: trailColors[kind] });
+      const lineGeo = new THREE.BufferGeometry();
+      activeLineObj = new THREE.Line(lineGeo, lineMat);
+      trailGroup.add(activeLineObj);
+    }
+
+    function appendTrailPoint(kind, worldPos) {
+      if (!state.recordTrails) return;
+      if (state.hasLastTrail && state.lastTrailPos.distanceTo(worldPos) < 0.085) return;
+
+      const p = worldPos.clone();
+      const bead = new THREE.Mesh(beadGeo, kind === 'straight' ? straightBeadMat : curvedBeadMat);
+      bead.position.copy(p);
+      trailGroup.add(bead);
+
+      activeLinePts.push(p);
+      if (activeLineObj && activeLinePts.length >= 2) {
+        activeLineObj.geometry.setFromPoints(activeLinePts);
+      }
+
+      state.lastTrailPos.copy(p);
+      state.hasLastTrail = true;
+      state.trailCounts[kind] += 1;
+      updateHUD();
+    }
+
+    function clearTrails() {
+      while (trailGroup.children.length > 0) {
+        const child = trailGroup.children[0];
+        if (child.isLine) child.geometry.dispose();
+        trailGroup.remove(child);
+      }
+      activeLinePts = [];
+      activeLineObj = null;
+      state.trailCounts.straight = 0;
+      state.trailCounts.curved = 0;
+      state.hasLastTrail = false;
+      updateHUD();
+      showToast('已清除所有荧光轨迹');
+    }
+
+    // 滚珠复位到所选轨道顶部
+    function placeBallAtStart() {
+      state.phase = 'ready';
+      state.arcS = 0;
+      state.speed = 0;
+      state.bounceCount = 0;
+      state.hasLastTrail = false;
+      const { pos } = getTrackSampleAtS(state.selectedTrack, 0);
+      ballMesh.position.copy(pos).add(new THREE.Vector3(0, BALL_RADIUS, 0));
+      ballMesh.rotation.set(0, 0, 0);
+      updateHUD();
+    }
+
+    function launchBall() {
+      placeBallAtStart();
+      state.phase = 'track';
+      state.speed = 0.08;
+      if (state.recordTrails) {
+        startNewTrailLine(state.selectedTrack);
+        appendTrailPoint(state.selectedTrack, ballMesh.position.clone().add(new THREE.Vector3(0, -BALL_RADIUS + 0.025, 0)));
+      }
+      updateHUD();
+    }
+
+    // HUD 更新
+    const domTrack = document.getElementById('obs-track');
+    const domAngle = document.getElementById('obs-angle');
+    const domPhase = document.getElementById('obs-phase');
+    const domSpeed = document.getElementById('obs-speed');
+    const domTrails = document.getElementById('obs-trails');
+    const valAngle = document.getElementById('val-angle');
+    const sliderAngle = document.getElementById('slider-angle');
+
+    const PHASE_TEXT = {
+      ready: '待释放（斜坡顶端）',
+      track: '沿轨道滚动中',
+      air: '冲出悬崖（平抛下落）',
+      landed: '已落入接球盒'
+    };
+
+    function updateHUD() {
+      const isStraight = state.selectedTrack === 'straight';
+      domTrack.textContent = isStraight ? '直线轨道' : '弧形轨道';
+      domTrack.className = 'obs-val ' + (isStraight ? 'track-straight' : 'track-curved');
+      domAngle.textContent = `${state.angleDeg}°`;
+      valAngle.textContent = `${state.angleDeg}°`;
+      domPhase.textContent = PHASE_TEXT[state.phase];
+      domSpeed.textContent = `${state.speed.toFixed(2)} m/s`;
+      domTrails.textContent = `蓝轨 ${state.trailCounts.straight} · 橙轨 ${state.trailCounts.curved}`;
+    }
+
+    // 控件事件
+    document.querySelectorAll('#track-switch .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedTrack = btn.dataset.track;
+        document.querySelectorAll('#track-switch .seg-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.track === state.selectedTrack);
+        });
+        rebuildTracks();
+        placeBallAtStart();
+      });
+    });
+
+    sliderAngle.addEventListener('input', (e) => {
+      state.angleDeg = Number(e.target.value);
+      rebuildTracks();
+      if (state.phase === 'ready') {
+        placeBallAtStart();
+      } else {
+        updateHUD();
+      }
+    });
+
+    document.getElementById('btn-launch').addEventListener('click', launchBall);
+
+    const btnTrailToggle = document.getElementById('btn-trail-toggle');
+    btnTrailToggle.addEventListener('click', () => {
+      state.recordTrails = !state.recordTrails;
+      btnTrailToggle.textContent = state.recordTrails ? '轨迹记录：开' : '轨迹记录：关';
+      btnTrailToggle.classList.toggle('toggle-on', state.recordTrails);
+    });
+
+    document.getElementById('btn-trail-clear').addEventListener('click', clearTrails);
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function recordObservation() {
+      const trackLabel = state.selectedTrack === 'straight' ? '直线轨道' : '弧形轨道';
+      const condition = `轨道：${trackLabel}，坡度倾角：${state.angleDeg}°`;
+      const observation = `状态：${PHASE_TEXT[state.phase]}，速率：${state.speed.toFixed(2)} m/s，轨迹点数(蓝${state.trailCounts.straight}/橙${state.trailCounts.curved})`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast(`已记录：${trackLabel} · 倾角 ${state.angleDeg}°`);
+    }
+
+    document.getElementById('btn-reset').addEventListener('click', resetView);
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 初始化场景几何与滚珠位置
+    rebuildTracks();
+    placeBallAtStart();
+
+    // 物理与动画循环
+    const clock = new THREE.Clock();
+    const GRAVITY = 5.4;
+    const upVec = new THREE.Vector3(0, 1, 0);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.035);
+
+      if (state.phase === 'track') {
+        const data = trackData[state.selectedTrack];
+        const sample = getTrackSampleAtS(state.selectedTrack, state.arcS);
+        // 实心球纯滚动沿斜面加速度 a = (5/7) * g * sin(slope)
+        const sinSlope = Math.max(0, -sample.tangent.y);
+        const accel = (5 / 7) * GRAVITY * sinSlope - 0.18 * (1 - sinSlope);
+        state.speed = Math.max(0.25, state.speed + accel * dt);
+
+        const ds = state.speed * dt;
+        state.arcS += ds;
+
+        if (state.arcS >= data.totalLen) {
+          // 冲出轨道末端悬崖，进入平抛下落
+          const exitSample = getTrackSampleAtS(state.selectedTrack, data.totalLen);
+          state.phase = 'air';
+          state.airPos.copy(exitSample.pos).add(new THREE.Vector3(0, BALL_RADIUS, 0));
+          state.airVel.copy(exitSample.tangent).multiplyScalar(state.speed);
+          updateHUD();
+        } else {
+          const nextSample = getTrackSampleAtS(state.selectedTrack, state.arcS);
+          ballMesh.position.copy(nextSample.pos).add(new THREE.Vector3(0, BALL_RADIUS, 0));
+          const rollAxis = new THREE.Vector3().crossVectors(upVec, nextSample.tangent).normalize();
+          if (rollAxis.lengthSq() > 0.001) {
+            ballMesh.rotateOnWorldAxis(rollAxis, ds / BALL_RADIUS);
+          }
+          appendTrailPoint(
+            state.selectedTrack,
+            nextSample.pos.clone().add(new THREE.Vector3(0, 0.03, 0))
+          );
+          domSpeed.textContent = `${state.speed.toFixed(2)} m/s`;
+        }
+      } else if (state.phase === 'air') {
+        state.airVel.y -= GRAVITY * dt;
+        const step = state.airVel.clone().multiplyScalar(dt);
+        state.airPos.add(step);
+        state.speed = state.airVel.length();
+
+        // 空中伴随惯性自转
+        const spinAxis = new THREE.Vector3(0, 0, -1);
+        ballMesh.rotateOnWorldAxis(spinAxis, (step.length() / BALL_RADIUS) * 0.85);
+
+        const minY = CATCHER_FLOOR_Y + BALL_RADIUS + 0.02;
+        if (state.airPos.y <= minY) {
+          state.airPos.y = minY;
+          if (state.bounceCount < 1 && Math.abs(state.airVel.y) > 0.45) {
+            state.airVel.y = -state.airVel.y * 0.34;
+            state.airVel.x *= 0.45;
+            state.airVel.z *= 0.45;
+            state.bounceCount += 1;
+          } else {
+            state.phase = 'landed';
+            state.speed = 0;
+            updateHUD();
+          }
+        }
+
+        // 限制在接球盒内边界
+        state.airPos.x = Math.min(3.45, Math.max(2.42, state.airPos.x));
+        state.airPos.z = Math.min(1.12, Math.max(-1.12, state.airPos.z));
+
+        ballMesh.position.copy(state.airPos);
+        appendTrailPoint(state.selectedTrack, state.airPos);
+        if (state.phase === 'air') {
+          domSpeed.textContent = `${state.speed.toFixed(2)} m/s`;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

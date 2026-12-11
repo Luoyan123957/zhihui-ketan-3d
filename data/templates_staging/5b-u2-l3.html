@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>设计我们的小船 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 310px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      min-width: 245px;
+      max-width: 285px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 3.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; font-variant-numeric: tabular-nums; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .status-pill.sailing { background: #dbeafe; color: #1d4ed8; }
+    .status-pill.finished { background: #dcfce7; color: #15803d; }
+    .status-pill.bumped { background: #fef3c7; color: #b45309; }
+
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 12px;
+      max-width: calc(100% - 24px);
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: #334155;
+      font-weight: 600;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 2px;
+      border-radius: 9px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .seg-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.3);
+    }
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #f1f5f9;
+      padding: 4px 9px;
+      border-radius: 9px;
+    }
+    input[type="range"] {
+      width: 92px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .slider-val {
+      min-width: 44px;
+      text-align: right;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0369a1;
+      font-variant-numeric: tabular-nums;
+    }
+    .action-btn {
+      border: none;
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .action-btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: #0284c7;
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(2, 132, 199, 0.28);
+    }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-secondary {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .btn-record {
+      background: #0f766e;
+      color: #fff;
+    }
+    .btn-record:hover { background: #115e59; }
+
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">五年级下 · 第二单元 船的研究</div>
+    <div class="hud-title">《设计我们的小船》</div>
+    <div class="hud-tip">切换动力、滑动配重与调整船舵后起航，观察航行平稳度与 200 cm 用时。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>实时航行观测</span>
+      <span id="status-pill" class="status-pill">起点待命</span>
+    </div>
+    <div class="obs-row"><span class="obs-label">当前动力</span><span id="obs-motor" class="obs-val">水下螺旋桨</span></div>
+    <div class="obs-row"><span class="obs-label">航行距离</span><span id="obs-dist" class="obs-val">0.0 / 200 cm</span></div>
+    <div class="obs-row"><span class="obs-label">计时器用时</span><span id="obs-time" class="obs-val">0.00 s</span></div>
+    <div class="obs-row"><span class="obs-label">船体纵倾 / 晃动</span><span id="obs-stability" class="obs-val">0.0° / 极稳</span></div>
+    <div class="obs-row"><span class="obs-label">横向偏航量</span><span id="obs-drift" class="obs-val">0.0 cm (居中)</span></div>
+  </div>
+
+  <div class="control-bar">
+    <div class="ctrl-group">
+      <span>动力部件</span>
+      <div class="seg-group">
+        <button id="motor-fan" class="seg-btn" type="button">风力风扇</button>
+        <button id="motor-prop" class="seg-btn active" type="button">水下螺旋桨</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span>配重位置</span>
+      <div class="slider-wrap">
+        <span style="font-size:11px;color:#64748b;">尾</span>
+        <input id="weight-slider" type="range" min="-100" max="100" step="5" value="0" />
+        <span style="font-size:11px;color:#64748b;">头</span>
+        <span id="weight-val" class="slider-val">居中</span>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span>船舵转向</span>
+      <div class="slider-wrap">
+        <input id="rudder-slider" type="range" min="-20" max="20" step="1" value="0" />
+        <span id="rudder-val" class="slider-val">0°</span>
+      </div>
+    </div>
+
+    <button id="launch-btn" class="action-btn btn-primary" type="button">⛵ 起航试航</button>
+    <button id="reset-boat-btn" class="action-btn btn-secondary" type="button">↺ 归位起点</button>
+    <button id="reset-view-btn" class="action-btn btn-secondary" type="button">🔄 重置视角</button>
+    <button id="record-btn" class="action-btn btn-record" type="button">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 60);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 8, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(5.2, 7.8, 4.4);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1.0;
+    dirLight.shadow.camera.far = 22;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 3.5;
+    dirLight.shadow.camera.bottom = -3.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // 程序化 CanvasTexture：柔和木纹实验台面
+    function createTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e8decb';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < 160; i++) {
+        const y = (i / 160) * canvas.height;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(182, 152, 114, 0.14)' : 'rgba(255, 250, 240, 0.18)';
+        ctx.lineWidth = 1 + (i % 4) * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= canvas.width; x += 64) {
+          ctx.lineTo(x, y + Math.sin(x * 0.012 + i * 0.4) * 3.2);
+        }
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // 浅色实验台面位于 y = 0
+    const benchGeo = new THREE.BoxGeometry(7.6, 0.24, 5.0);
+    const benchMat = new THREE.MeshStandardMaterial({
+      map: createTableTexture(),
+      roughness: 0.78,
+      metalness: 0.04
+    });
+    const bench = new THREE.Mesh(benchGeo, benchMat);
+    bench.position.set(0, -0.12, 0);
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    // 坐标系与水槽比例：水槽总长 6.2，内长 6.0 (x: -3.0 ~ +3.0)
+    // 起航线 x = -2.0 (0 cm)，终点线 x = +2.0 (200 cm)，总航程 4.00 单位 = 200 cm (1 单位 = 50 cm)
+    const START_X = -2.0;
+    const FINISH_X = 2.0;
+    const COURSE_LEN = FINISH_X - START_X; // 4.0 -> 200 cm
+    const BOAT_BOW_LOCAL_X = 0.43; // 船头相对船中心在 +X 方向 0.43
+    const TANK_INNER_HALF_Z = 0.84;
+    const WATER_SURFACE_Y = 0.56;
+
+    // 程序化水槽底板标尺纹理
+    function createTankFloorTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2048;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#e2eef8';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 映射到 x: [-3.0, +3.0] -> [0, 2048]
+      const xToPx = (wx) => ((wx + 3.0) / 6.0) * canvas.width;
+      // 映射到 z: [-0.84, +0.84] -> [0, 512]
+      const zToPx = (wz) => ((wz + 0.84) / 1.68) * canvas.height;
+
+      // 中心航向基准线
+      ctx.strokeStyle = 'rgba(14, 116, 144, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([18, 12]);
+      ctx.beginPath();
+      ctx.moveTo(xToPx(-2.8), zToPx(0));
+      ctx.lineTo(xToPx(2.8), zToPx(0));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 横向偏航标线 (±15cm = ±0.30, ±30cm = ±0.60)
+      [-0.6, -0.3, 0.3, 0.6].forEach((wz) => {
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(xToPx(-2.2), zToPx(wz));
+        ctx.lineTo(xToPx(2.3), zToPx(wz));
+        ctx.stroke();
+      });
+
+      // 厘米刻度线 (0 cm ~ 200 cm)
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.textAlign = 'center';
+      for (let cm = 0; cm <= 200; cm += 10) {
+        const wx = START_X + (cm / 200) * COURSE_LEN;
+        const px = xToPx(wx);
+        const major = cm % 50 === 0;
+        ctx.strokeStyle = major ? '#0369a1' : 'rgba(51, 65, 85, 0.45)';
+        ctx.lineWidth = major ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(px, canvas.height - 14);
+        ctx.lineTo(px, canvas.height - (major ? 56 : 34));
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(px, 14);
+        ctx.lineTo(px, major ? 56 : 34);
+        ctx.stroke();
+
+        if (major) {
+          ctx.fillStyle = '#0369a1';
+          ctx.fillText(`${cm} cm`, px, canvas.height - 66);
+        }
+      }
+
+      // 起航线 (0 cm)
+      const startPx = xToPx(START_X);
+      ctx.strokeStyle = '#16a34a';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(startPx, 46);
+      ctx.lineTo(startPx, canvas.height - 46);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(startPx - 24, canvas.height / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = '#15803d';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText('起航线 0 cm', 0, 0);
+      ctx.restore();
+
+      // 终点线 (200 cm) 红白格
+      const finishPx = xToPx(FINISH_X);
+      const cell = 24;
+      for (let y = 44; y < canvas.height - 44; y += cell) {
+        ctx.fillStyle = ((y / cell) | 0) % 2 === 0 ? '#dc2626' : '#ffffff';
+        ctx.fillRect(finishPx - 8, y, 16, cell);
+      }
+      ctx.save();
+      ctx.translate(finishPx + 30, canvas.height / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = '#b91c1c';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText('终点线 200 cm', 0, 0);
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // 建造长条形玻璃试航水槽
+    const tankGroup = new THREE.Group();
+    scene.add(tankGroup);
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.55 });
+    const tankBase = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.06, 1.84), frameMat);
+    tankBase.position.set(0, 0.03, 0);
+    tankBase.castShadow = true;
+    tankBase.receiveShadow = true;
+    tankGroup.add(tankBase);
+
+    const floorPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.0, 1.68),
+      new THREE.MeshStandardMaterial({ map: createTankFloorTexture(), roughness: 0.65, metalness: 0.05 })
+    );
+    floorPlate.rotation.x = -Math.PI / 2;
+    floorPlate.position.set(0, 0.062, 0);
+    floorPlate.receiveShadow = true;
+    tankGroup.add(floorPlate);
+
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.08,
+      metalness: 0.05,
+      transmission: 0.35,
+      depthWrite: false
+    });
+
+    // 玻璃四壁
+    const wallLongGeo = new THREE.BoxGeometry(6.08, 0.72, 0.04);
+    const frontGlass = new THREE.Mesh(wallLongGeo, glassMat);
+    frontGlass.position.set(0, 0.42, 0.86);
+    tankGroup.add(frontGlass);
+
+    const backGlass = new THREE.Mesh(wallLongGeo, glassMat);
+    backGlass.position.set(0, 0.42, -0.86);
+    tankGroup.add(backGlass);
+
+    const wallShortGeo = new THREE.BoxGeometry(0.04, 0.72, 1.68);
+    const leftGlass = new THREE.Mesh(wallShortGeo, glassMat);
+    leftGlass.position.set(-3.02, 0.42, 0);
+    tankGroup.add(leftGlass);
+
+    const rightGlass = new THREE.Mesh(wallShortGeo, glassMat);
+    rightGlass.position.set(3.02, 0.42, 0);
+    tankGroup.add(rightGlass);
+
+    // 顶部金属包边与四角立柱
+    const cornerGeo = new THREE.BoxGeometry(0.07, 0.76, 0.07);
+    [[-3.04, -0.88], [3.04, -0.88], [-3.04, 0.88], [3.04, 0.88]].forEach(([cx, cz]) => {
+      const post = new THREE.Mesh(cornerGeo, frameMat);
+      post.position.set(cx, 0.42, cz);
+      post.castShadow = true;
+      tankGroup.add(post);
+    });
+
+    const rimLongGeo = new THREE.BoxGeometry(6.14, 0.04, 0.06);
+    [-0.86, 0.86].forEach((rz) => {
+      const rim = new THREE.Mesh(rimLongGeo, frameMat);
+      rim.position.set(0, 0.78, rz);
+      rim.castShadow = true;
+      tankGroup.add(rim);
+    });
+    const rimShortGeo = new THREE.BoxGeometry(0.06, 0.04, 1.76);
+    [-3.02, 3.02].forEach((rx) => {
+      const rim = new THREE.Mesh(rimShortGeo, frameMat);
+      rim.position.set(rx, 0.78, 0);
+      rim.castShadow = true;
+      tankGroup.add(rim);
+    });
+
+    // 水体 + 水面波纹纹理
+    function createWaterTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(0, 0, 512, 256);
+      for (let i = 0; i < 65; i++) {
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(14,165,233,0.28)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        const y = (i / 65) * 256;
+        for (let x = 0; x <= 512; x += 24) {
+          ctx.lineTo(x, y + Math.sin(x * 0.04 + i) * 4);
+        }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1.5);
+      return tex;
+    }
+
+    const waterTex = createWaterTexture();
+    const waterBody = new THREE.Mesh(
+      new THREE.BoxGeometry(5.98, 0.50, 1.66),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.32,
+        roughness: 0.15,
+        metalness: 0.05,
+        depthWrite: false
+      })
+    );
+    waterBody.position.set(0, 0.31, 0);
+    tankGroup.add(waterBody);
+
+    const waterSurface = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.98, 1.66),
+      new THREE.MeshStandardMaterial({
+        map: waterTex,
+        transparent: true,
+        opacity: 0.42,
+        roughness: 0.12,
+        metalness: 0.12,
+        depthWrite: false
+      })
+    );
+    waterSurface.rotation.x = -Math.PI / 2;
+    waterSurface.position.set(0, WATER_SURFACE_Y, 0);
+    tankGroup.add(waterSurface);
+
+    // 数字计时器表盘（置于水槽后右方实验台）
+    const timerCanvas = document.createElement('canvas');
+    timerCanvas.width = 512;
+    timerCanvas.height = 320;
+    const timerCtx = timerCanvas.getContext('2d');
+    const timerTex = new THREE.CanvasTexture(timerCanvas);
+    timerTex.colorSpace = THREE.SRGBColorSpace;
+
+    function updateTimerDial(timeSec, distCm, driftCm, statusText, statusColor) {
+      timerCtx.fillStyle = '#0f172a';
+      timerCtx.fillRect(0, 0, 512, 320);
+      timerCtx.strokeStyle = '#334155';
+      timerCtx.lineWidth = 10;
+      timerCtx.strokeRect(10, 10, 492, 300);
+
+      timerCtx.fillStyle = '#94a3b8';
+      timerCtx.font = 'bold 26px sans-serif';
+      timerCtx.fillText('LAB TIMER · 试航计时器', 32, 52);
+
+      timerCtx.fillStyle = statusColor;
+      timerCtx.beginPath();
+      timerCtx.arc(460, 42, 12, 0, Math.PI * 2);
+      timerCtx.fill();
+
+      timerCtx.fillStyle = '#38bdf8';
+      timerCtx.font = 'bold 92px monospace';
+      timerCtx.fillText(`${timeSec.toFixed(2)} s`, 36, 158);
+
+      timerCtx.fillStyle = '#e2e8f0';
+      timerCtx.font = 'bold 28px sans-serif';
+      timerCtx.fillText(`航程: ${distCm.toFixed(0)} / 200 cm`, 36, 224);
+      timerCtx.fillText(`偏航: ${Math.abs(driftCm).toFixed(1)} cm  [${statusText}]`, 36, 272);
+      timerTex.needsUpdate = true;
+    }
+
+    const timerGroup = new THREE.Group();
+    timerGroup.position.set(2.3, 0, -1.55);
+    timerGroup.rotation.y = -0.32;
+    scene.add(timerGroup);
+
+    const timerFoot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.08, 0.52),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.4 })
+    );
+    timerFoot.position.set(0, 0.04, 0);
+    timerFoot.castShadow = true;
+    timerFoot.receiveShadow = true;
+    timerGroup.add(timerFoot);
+
+    const timerBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.06, 0.68, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.35 })
+    );
+    timerBody.position.set(0, 0.42, 0);
+    timerBody.rotation.x = -0.22;
+    timerBody.castShadow = true;
+    timerGroup.add(timerBody);
+
+    const timerScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.94, 0.58),
+      new THREE.MeshBasicMaterial({ map: timerTex })
+    );
+    timerScreen.position.set(0, 0.42, 0.083);
+    timerScreen.rotation.x = -0.22;
+    timerGroup.add(timerScreen);
+
+    // 建造流线双体/尖艏小船
+    const boatGroup = new THREE.Group();
+    scene.add(boatGroup);
+
+    const hullWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.32, metalness: 0.08 });
+    const hullBlueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.12 });
+    const accentOrangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35, metalness: 0.1 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.78 });
+
+    // 甲板刻度贴图
+    function createDeckTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(0, 0, 512, 256);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(12, 12, 488, 232);
+
+      // 滑轨中心刻度
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(90, 128);
+      ctx.lineTo(422, 128);
+      ctx.stroke();
+
+      for (let i = -2; i <= 2; i++) {
+        const x = 256 + i * 76;
+        ctx.beginPath();
+        ctx.moveTo(x, 108);
+        ctx.lineTo(x, 148);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('尾', 42, 138);
+      ctx.fillText('中', 243, 92);
+      ctx.fillText('头', 444, 138);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 两个流线浮筒 (左/右舷)
+    [-0.145, 0.145].forEach((pz) => {
+      const pontoon = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.10, 0.10), hullBlueMat);
+      pontoon.position.set(-0.08, -0.02, pz);
+      pontoon.castShadow = true;
+      pontoon.receiveShadow = true;
+      boatGroup.add(pontoon);
+
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.24, 16), hullBlueMat);
+      nose.rotation.z = -Math.PI / 2;
+      nose.scale.set(1, 1, 0.72);
+      nose.position.set(0.35, -0.015, pz);
+      nose.castShadow = true;
+      boatGroup.add(nose);
+    });
+
+    // 主甲板与尖艏导流罩
+    const deckMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.64, 0.05, 0.36),
+      new THREE.MeshStandardMaterial({ map: createDeckTexture(), roughness: 0.45, metalness: 0.05 })
+    );
+    deckMesh.position.set(-0.06, 0.045, 0);
+    deckMesh.castShadow = true;
+    deckMesh.receiveShadow = true;
+    boatGroup.add(deckMesh);
+
+    const bowFairing = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.26, 4), hullWhiteMat);
+    bowFairing.rotation.z = -Math.PI / 2;
+    bowFairing.rotation.x = Math.PI / 4;
+    bowFairing.scale.set(0.28, 1, 1.0);
+    bowFairing.position.set(0.36, 0.04, 0);
+    bowFairing.castShadow = true;
+    boatGroup.add(bowFairing);
+
+    // 配重滑轨
+    [-0.045, 0.045].forEach((rz) => {
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.50, 10), metalMat);
+      rail.rotation.z = Math.PI / 2;
+      rail.position.set(-0.03, 0.082, rz);
+      boatGroup.add(rail);
+    });
+
+    // 可前后滑动的金属配重块
+    const weightGroup = new THREE.Group();
+    weightGroup.position.set(0, 0.125, 0);
+    boatGroup.add(weightGroup);
+
+    const weightBlock = new THREE.Mesh(
+      new THREE.BoxGeometry(0.13, 0.085, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.28, metalness: 0.72 })
+    );
+    weightBlock.castShadow = true;
+    weightBlock.receiveShadow = true;
+    weightGroup.add(weightBlock);
+
+    const weightKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.03, 14), metalMat);
+    weightKnob.position.y = 0.055;
+    weightGroup.add(weightKnob);
+
+    // 可旋转船尾舵片
+    const rudderPivot = new THREE.Group();
+    rudderPivot.position.set(-0.40, 0.02, 0);
+    boatGroup.add(rudderPivot);
+
+    const rudderShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.18, 10), metalMat);
+    rudderShaft.position.y = -0.02;
+    rudderPivot.add(rudderShaft);
+
+    const rudderBlade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.014), accentOrangeMat);
+    rudderBlade.position.set(-0.05, -0.075, 0);
+    rudderBlade.castShadow = true;
+    rudderPivot.add(rudderBlade);
+
+    const rudderTiller = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.014, 0.018), accentOrangeMat);
+    rudderTiller.position.set(0.035, 0.068, 0);
+    rudderPivot.add(rudderTiller);
+
+    // 动力部件 A：风力风扇 (船尾支架 + 保护环 + 3叶扇)
+    const fanAssembly = new THREE.Group();
+    fanAssembly.position.set(-0.31, 0.07, 0);
+    boatGroup.add(fanAssembly);
+
+    const fanMast = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.20, 0.04), metalMat);
+    fanMast.position.y = 0.10;
+    fanMast.castShadow = true;
+    fanAssembly.add(fanMast);
+
+    const fanMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.09, 16), hullBlueMat);
+    fanMotor.rotation.z = Math.PI / 2;
+    fanMotor.position.y = 0.21;
+    fanMotor.castShadow = true;
+    fanAssembly.add(fanMotor);
+
+    const fanShroud = new THREE.Mesh(
+      new THREE.TorusGeometry(0.115, 0.01, 10, 28),
+      accentOrangeMat
+    );
+    fanShroud.rotation.y = Math.PI / 2;
+    fanShroud.position.set(-0.04, 0.21, 0);
+    fanAssembly.add(fanShroud);
+
+    const fanRotor = new THREE.Group();
+    fanRotor.position.set(-0.055, 0.21, 0);
+    fanAssembly.add(fanRotor);
+    for (let i = 0; i < 3; i++) {
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.012, 0.095, 0.028),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 })
+      );
+      const ang = (i * Math.PI * 2) / 3;
+      blade.position.set(0, Math.cos(ang) * 0.052, Math.sin(ang) * 0.052);
+      blade.rotation.x = ang;
+      blade.rotation.y = 0.38;
+      fanRotor.add(blade);
+    }
+
+    // 动力部件 B：水下电动螺旋桨 (尾舱电池 + 水下尾桨)
+    const propAssembly = new THREE.Group();
+    boatGroup.add(propAssembly);
+
+    const batteryBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.065, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.4, metalness: 0.2 })
+    );
+    batteryBox.position.set(-0.30, 0.10, 0);
+    batteryBox.castShadow = true;
+    propAssembly.add(batteryBox);
+
+    const propStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.17, 10), metalMat);
+    propStrut.position.set(-0.34, 0.01, 0);
+    propStrut.rotation.z = 0.25;
+    propAssembly.add(propStrut);
+
+    const propPod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.08, 12), metalMat);
+    propPod.rotation.z = Math.PI / 2;
+    propPod.position.set(-0.37, -0.065, 0);
+    propAssembly.add(propPod);
+
+    const propRotor = new THREE.Group();
+    propRotor.position.set(-0.415, -0.065, 0);
+    propAssembly.add(propRotor);
+    for (let i = 0; i < 3; i++) {
+      const pBlade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.01, 0.048, 0.018),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.65 })
+      );
+      const ang = (i * Math.PI * 2) / 3;
+      pBlade.position.set(0, Math.cos(ang) * 0.026, Math.sin(ang) * 0.026);
+      pBlade.rotation.x = ang;
+      pBlade.rotation.y = 0.45;
+      propRotor.add(pBlade);
+    }
+
+    // 尾流气泡 / 气流粒子池
+    const wakeParticles = [];
+    const wakeGeo = new THREE.SphereGeometry(0.016, 8, 8);
+    const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.78 });
+    const windMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
+    for (let i = 0; i < 38; i++) {
+      const m = new THREE.Mesh(wakeGeo, bubbleMat);
+      m.visible = false;
+      scene.add(m);
+      wakeParticles.push({ mesh: m, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0 });
+    }
+
+    // 状态变量
+    const state = {
+      motorType: 'propeller', // 'fan' | 'propeller'
+      weightNorm: 0,          // -1 (尾) ~ +1 (头)
+      rudderDeg: 0,           // -20 ~ +20
+      running: false,
+      finished: false,
+      bumpedWall: false,
+      elapsed: 0,
+      boatX: START_X - BOAT_BOW_LOCAL_X,
+      boatZ: 0,
+      speed: 0,
+      yaw: 0,
+      wavePhase: 0,
+      spawnTimer: 0
+    };
+
+    // UI 元素
+    const motorFanBtn = document.getElementById('motor-fan');
+    const motorPropBtn = document.getElementById('motor-prop');
+    const weightSlider = document.getElementById('weight-slider');
+    const weightVal = document.getElementById('weight-val');
+    const rudderSlider = document.getElementById('rudder-slider');
+    const rudderVal = document.getElementById('rudder-val');
+    const launchBtn = document.getElementById('launch-btn');
+    const resetBoatBtn = document.getElementById('reset-boat-btn');
+    const resetViewBtn = document.getElementById('reset-view-btn');
+    const recordBtn = document.getElementById('record-btn');
+
+    const statusPill = document.getElementById('status-pill');
+    const obsMotor = document.getElementById('obs-motor');
+    const obsDist = document.getElementById('obs-dist');
+    const obsTime = document.getElementById('obs-time');
+    const obsStability = document.getElementById('obs-stability');
+    const obsDrift = document.getElementById('obs-drift');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function applyStaticBoatConfig() {
+      // 切换动力显隐
+      const isFan = state.motorType === 'fan';
+      fanAssembly.visible = isFan;
+      propAssembly.visible = !isFan;
+      obsMotor.textContent = isFan ? '风力风扇' : '水下螺旋桨';
+
+      // 配重前后滑移 (-0.23 ~ +0.20)
+      weightGroup.position.x = -0.02 + state.weightNorm * 0.21;
+
+      // 船舵转向 (-20° ~ +20°)
+      rudderPivot.rotation.y = THREE.MathUtils.degToRad(-state.rudderDeg);
+    }
+
+    function computeTrimAndRocking() {
+      // 纵倾角：配重偏头(>0) -> 船头下沉(绕Z负旋转)；偏尾(<0) -> 船头上翘(绕Z正旋转)
+      const staticPitchDeg = -state.weightNorm * 7.5;
+      // 晃动幅度：居中(0)最稳，偏头/偏尾且高速时纵摇与横摇加剧
+      const imbalance = Math.abs(state.weightNorm);
+      const speedFactor = Math.min(1, state.speed / 1.1);
+      const rockAmpDeg = 0.4 + imbalance * (1.6 + 2.8 * speedFactor);
+      const pitchOscDeg = Math.sin(state.wavePhase * 4.5) * rockAmpDeg * 0.65;
+      const rollOscDeg = Math.cos(state.wavePhase * 3.7) * rockAmpDeg * 0.45;
+      return { staticPitchDeg, rockAmpDeg, pitchOscDeg, rollOscDeg };
+    }
+
+    function updateHUDAndDial() {
+      const bowX = state.boatX + Math.cos(state.yaw) * BOAT_BOW_LOCAL_X;
+      const distCm = THREE.MathUtils.clamp(((bowX - START_X) / COURSE_LEN) * 200, 0, 200);
+      const driftCm = state.boatZ * 50; // 1 unit = 50 cm
+
+      const { staticPitchDeg, rockAmpDeg } = computeTrimAndRocking();
+      const stabilityDesc = rockAmpDeg < 1.2 ? '平稳' : (rockAmpDeg < 2.6 ? '轻微晃动' : '明显摇晃');
+
+      obsDist.textContent = `${distCm.toFixed(1)} / 200 cm`;
+      obsTime.textContent = `${state.elapsed.toFixed(2)} s`;
+      obsStability.textContent = `${staticPitchDeg > 0 ? '翘' : (staticPitchDeg < 0 ? '压' : '')}${Math.abs(staticPitchDeg).toFixed(1)}° / ${stabilityDesc}`;
+
+      const dirLabel = Math.abs(driftCm) < 1.5 ? '居中' : (driftCm > 0 ? '右偏' : '左偏');
+      obsDrift.textContent = `${Math.abs(driftCm).toFixed(1)} cm (${dirLabel})`;
+
+      let dialStatus = '待命';
+      let dialColor = '#94a3b8';
+      statusPill.className = 'status-pill';
+      if (state.finished) {
+        statusPill.textContent = '已过终点';
+        statusPill.classList.add('finished');
+        dialStatus = '到达终点';
+        dialColor = '#22c55e';
+      } else if (state.bumpedWall) {
+        statusPill.textContent = '碰壁停靠';
+        statusPill.classList.add('bumped');
+        dialStatus = '碰壁偏航';
+        dialColor = '#f59e0b';
+      } else if (state.running) {
+        statusPill.textContent = '试航中';
+        statusPill.classList.add('sailing');
+        dialStatus = '航行中';
+        dialColor = '#38bdf8';
+      } else {
+        statusPill.textContent = '起点待命';
+      }
+
+      updateTimerDial(state.elapsed, distCm, driftCm, dialStatus, dialColor);
+    }
+
+    function resetBoatToStart() {
+      state.running = false;
+      state.finished = false;
+      state.bumpedWall = false;
+      state.elapsed = 0;
+      state.boatX = START_X - BOAT_BOW_LOCAL_X;
+      state.boatZ = 0;
+      state.speed = 0;
+      state.yaw = 0;
+      launchBtn.textContent = '⛵ 起航试航';
+      for (const p of wakeParticles) {
+        p.life = 0;
+        p.mesh.visible = false;
+      }
+      applyStaticBoatConfig();
+      updateHUDAndDial();
+    }
+
+    function setMotorType(type) {
+      state.motorType = type;
+      motorFanBtn.classList.toggle('active', type === 'fan');
+      motorPropBtn.classList.toggle('active', type === 'propeller');
+      applyStaticBoatConfig();
+      updateHUDAndDial();
+    }
+
+    motorFanBtn.addEventListener('click', () => setMotorType('fan'));
+    motorPropBtn.addEventListener('click', () => setMotorType('propeller'));
+
+    weightSlider.addEventListener('input', () => {
+      const val = Number(weightSlider.value);
+      state.weightNorm = val / 100;
+      weightVal.textContent = val === 0 ? '居中' : (val > 0 ? `偏头 +${val}%` : `偏尾 ${val}%`);
+      applyStaticBoatConfig();
+      updateHUDAndDial();
+    });
+
+    rudderSlider.addEventListener('input', () => {
+      state.rudderDeg = Number(rudderSlider.value);
+      rudderVal.textContent = `${state.rudderDeg > 0 ? '+' : ''}${state.rudderDeg}°`;
+      applyStaticBoatConfig();
+    });
+
+    launchBtn.addEventListener('click', () => {
+      if (state.finished || state.bumpedWall) {
+        resetBoatToStart();
+      }
+      state.running = true;
+      launchBtn.textContent = '⛵ 航行中…';
+      updateHUDAndDial();
+    });
+
+    resetBoatBtn.addEventListener('click', () => {
+      resetBoatToStart();
+      showToast('小船已归位起航线');
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const bowX = state.boatX + Math.cos(state.yaw) * BOAT_BOW_LOCAL_X;
+      const distCm = THREE.MathUtils.clamp(((bowX - START_X) / COURSE_LEN) * 200, 0, 200);
+      const driftCm = state.boatZ * 50;
+      const condition = `动力:${obsMotor.textContent} | 配重:${weightVal.textContent} | 舵角:${rudderVal.textContent}`;
+      const observation = `航程 ${distCm.toFixed(1)} cm, 用时 ${state.elapsed.toFixed(2)} s, 姿态(${obsStability.textContent}), 偏航 ${Math.abs(driftCm).toFixed(1)} cm`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前试航实验现象');
+    }
+
+    resetViewBtn.addEventListener('click', () => {
+      resetView();
+      showToast('已重置实验视角');
+    });
+    recordBtn.addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function spawnWakeParticle() {
+      const slot = wakeParticles.find((p) => p.life <= 0);
+      if (!slot) return;
+      const isFan = state.motorType === 'fan';
+      slot.mesh.material = isFan ? windMat : bubbleMat;
+      slot.life = 1.0;
+      slot.maxLife = isFan ? 0.42 : 0.72;
+
+      const localPos = isFan
+        ? new THREE.Vector3(-0.42, 0.27, (Math.random() - 0.5) * 0.14)
+        : new THREE.Vector3(-0.45, -0.05, (Math.random() - 0.5) * 0.08);
+      localPos.applyAxisAngle(new THREE.Vector3(0, 1, 0), state.yaw);
+
+      slot.mesh.position.set(
+        state.boatX + localPos.x,
+        WATER_SURFACE_Y + localPos.y,
+        state.boatZ + localPos.z
+      );
+      slot.vx = -Math.cos(state.yaw) * (isFan ? 1.8 : 1.1) + (Math.random() - 0.5) * 0.15;
+      slot.vy = isFan ? (Math.random() - 0.5) * 0.12 : 0.09 + Math.random() * 0.06;
+      slot.vz = Math.sin(state.yaw) * (isFan ? 1.8 : 1.1) + (Math.random() - 0.5) * 0.25;
+      slot.mesh.scale.setScalar(isFan ? 0.7 : 1.0);
+      slot.mesh.visible = true;
+    }
+
+    // 初始化
+    resetBoatToStart();
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      state.wavePhase += dt;
+      waterTex.offset.x -= dt * 0.045;
+
+      if (state.running && !state.finished && !state.bumpedWall) {
+        state.elapsed += dt;
+
+        // 螺旋桨推力更强，配重偏离中心产生额外水阻，舵角过大略微降速
+        const baseMaxSpeed = state.motorType === 'propeller' ? 1.24 : 0.88;
+        const trimPenalty = 1.0 - 0.28 * Math.pow(Math.abs(state.weightNorm), 1.35);
+        const rudderDrag = 1.0 - 0.12 * Math.abs(state.rudderDeg / 20);
+        const targetSpeed = baseMaxSpeed * trimPenalty * rudderDrag;
+
+        const accel = state.motorType === 'propeller' ? 1.7 : 1.1;
+        state.speed += (targetSpeed - state.speed) * Math.min(1, accel * dt);
+
+        // 舵角转向角速度 (向右侧正舵角 -> +Z 方向右偏，即 yaw 减小)
+        const turnRate = -THREE.MathUtils.degToRad(state.rudderDeg) * 1.15 * (state.speed / 1.0);
+        state.yaw += turnRate * dt;
+
+        state.boatX += Math.cos(state.yaw) * state.speed * dt;
+        state.boatZ -= Math.sin(state.yaw) * state.speed * dt;
+
+        // 扇叶/螺旋桨高速旋转
+        const spinRate = state.motorType === 'propeller' ? 28 : 22;
+        fanRotor.rotation.x += spinRate * dt;
+        propRotor.rotation.x += spinRate * dt;
+
+        // 尾流粒子生成
+        state.spawnTimer += dt;
+        if (state.spawnTimer > (state.motorType === 'propeller' ? 0.025 : 0.04)) {
+          state.spawnTimer = 0;
+          spawnWakeParticle();
+        }
+
+        // 检查终点线与水槽侧壁
+        const bowX = state.boatX + Math.cos(state.yaw) * BOAT_BOW_LOCAL_X;
+        if (Math.abs(state.boatZ) >= TANK_INNER_HALF_Z - 0.20) {
+          state.boatZ = Math.sign(state.boatZ) * (TANK_INNER_HALF_Z - 0.20);
+          state.bumpedWall = true;
+          state.running = false;
+          state.speed = 0;
+          launchBtn.textContent = '⛵ 重新起航';
+          showToast('小船偏航触碰水槽侧壁');
+        } else if (bowX >= FINISH_X) {
+          state.finished = true;
+          state.running = false;
+          state.speed = 0;
+          launchBtn.textContent = '⛵ 再次试航';
+          showToast(`抵达终点！用时 ${state.elapsed.toFixed(2)} s`);
+        }
+
+        updateHUDAndDial();
+      } else {
+        // 停泊时微弱随水波轻晃
+        fanRotor.rotation.x *= 0.99;
+      }
+
+      // 更新尾流粒子
+      for (const p of wakeParticles) {
+        if (p.life > 0) {
+          p.life -= dt / p.maxLife;
+          if (p.life <= 0) {
+            p.mesh.visible = false;
+          } else {
+            p.mesh.position.x += p.vx * dt;
+            p.mesh.position.y = Math.min(WATER_SURFACE_Y + 0.35, p.mesh.position.y + p.vy * dt);
+            p.mesh.position.z += p.vz * dt;
+            p.mesh.scale.setScalar(0.5 + (1 - p.life) * 0.9);
+          }
+        }
+      }
+
+      // 更新船体空间位置与纵倾/横摇姿态
+      const { staticPitchDeg, pitchOscDeg, rollOscDeg } = computeTrimAndRocking();
+      const sinkOffset = Math.abs(state.weightNorm) * 0.012;
+      boatGroup.position.set(
+        state.boatX,
+        WATER_SURFACE_Y - 0.015 - sinkOffset + Math.sin(state.wavePhase * 2.2) * 0.005,
+        state.boatZ
+      );
+      boatGroup.rotation.order = 'YXZ';
+      boatGroup.rotation.y = state.yaw;
+      boatGroup.rotation.z = THREE.MathUtils.degToRad(staticPitchDeg + pitchOscDeg);
+      boatGroup.rotation.x = THREE.MathUtils.degToRad(rollOscDeg);
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>昼夜交替现象 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #0b162c;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #f1f5f9;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 14px;
+      box-shadow: 0 10px 28px rgba(2, 6, 23, 0.45);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 330px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #7dd3fc;
+      background: rgba(14, 165, 233, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #f8fafc;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+    .hud-right {
+      right: 14px;
+      width: 268px;
+    }
+    .obs-header {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #e2e8f0;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 4.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.24);
+      gap: 8px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #94a3b8; white-space: nowrap; }
+    .obs-val { font-weight: 600; color: #f8fafc; text-align: right; font-variant-numeric: tabular-nums; }
+    .phase-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .phase-day { background: rgba(250, 204, 21, 0.22); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.4); }
+    .phase-dawn { background: rgba(251, 146, 60, 0.24); color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.45); }
+    .phase-dusk { background: rgba(192, 132, 252, 0.22); color: #d8b4fe; border: 1px solid rgba(192, 132, 252, 0.4); }
+    .phase-night { background: rgba(51, 65, 85, 0.7); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.25); }
+    .compare-box {
+      margin-top: 7px;
+      padding: 7px 9px;
+      border-radius: 10px;
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #e2e8f0;
+    }
+    .compare-title {
+      color: #38bdf8;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 9px 12px;
+      max-width: calc(100% - 24px);
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.5);
+      padding: 10px 14px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+    .ctrl-val {
+      min-width: 38px;
+      font-variant-numeric: tabular-nums;
+      color: #38bdf8;
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 115px;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .seg-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.4);
+    }
+    .action-btn {
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      background: rgba(30, 41, 59, 0.85);
+      color: #f1f5f9;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .action-btn:hover {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(148, 163, 184, 0.6);
+    }
+    .action-btn.running {
+      background: rgba(14, 165, 233, 0.25);
+      border-color: #38bdf8;
+      color: #7dd3fc;
+    }
+    .action-btn.primary {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      color: #ffffff;
+    }
+    .action-btn.primary:hover {
+      background: #0369a1;
+    }
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: rgba(15, 23, 42, 0.94);
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 30;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 680px) {
+      .hud-right { width: 220px; padding: 10px 12px; }
+      .hud-left { max-width: 220px; padding: 10px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">六年级上 · 第二单元 地球的运动</div>
+    <div class="hud-title">《昼夜交替现象》</div>
+    <div class="hud-tip">拖动或自动旋转地球仪，观察不同城市进出照亮区与背光区的先后顺序。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>🔭 实时昼夜观测</span>
+      <span id="dir-badge" class="phase-pill phase-day">自西向东</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">地球自转角度</span>
+      <span class="obs-val" id="obs-angle">0°</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">聚焦城市</span>
+      <span class="obs-val" id="obs-city">北京 (116°E)</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">当前光照时段</span>
+      <span class="obs-val" id="obs-phase">正午强光</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">向阳夹角余弦</span>
+      <span class="obs-val" id="obs-sun-dot">0.00</span>
+    </div>
+    <div class="compare-box">
+      <div class="compare-title">北京 vs 乌鲁木齐 晨光对比</div>
+      <div id="obs-compare">正在观测两地进出晨昏线顺序…</div>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <div class="ctrl-group">
+      <label for="rot-slider">地球自转角度</label>
+      <input id="rot-slider" type="range" min="0" max="360" step="1" value="220" />
+      <span class="ctrl-val" id="rot-val">220°</span>
+    </div>
+
+    <button id="btn-auto" class="action-btn">▶ 自动自转</button>
+
+    <div class="ctrl-group">
+      <span>自转方向</span>
+      <div class="seg-group" id="dir-group">
+        <button class="seg-btn active" data-dir="1">自西向东</button>
+        <button class="seg-btn" data-dir="-1">反向(自东向西)</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span>聚焦观测城市</span>
+      <div class="seg-group" id="city-group">
+        <button class="seg-btn active" data-city="beijing">北京</button>
+        <button class="seg-btn" data-city="london">伦敦</button>
+        <button class="seg-btn" data-city="newyork">纽约</button>
+      </div>
+    </div>
+
+    <button id="btn-reset" class="action-btn">🔄 重置视角</button>
+    <button id="btn-record" class="action-btn primary">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast">已记录当前实验观测现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0b162c');
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // Three-point soft lighting (low ambient for crisp day/night contrast)
+    const ambientLight = new THREE.AmbientLight(0xbcd4f5, 0.25);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0x9ec5ff, 0x263449, 0.25);
+    hemiLight.position.set(0, 6, 0);
+    scene.add(hemiLight);
+
+    const sunDirLight = new THREE.DirectionalLight(0xfff4d6, 3.1);
+    sunDirLight.position.set(3.2, 1.32, 0);
+    sunDirLight.target.position.set(-1.15, 1.32, 0);
+    sunDirLight.castShadow = true;
+    sunDirLight.shadow.mapSize.set(1024, 1024);
+    sunDirLight.shadow.camera.near = 0.5;
+    sunDirLight.shadow.camera.far = 10;
+    sunDirLight.shadow.camera.left = -2.4;
+    sunDirLight.shadow.camera.right = 2.4;
+    sunDirLight.shadow.camera.top = 2.4;
+    sunDirLight.shadow.camera.bottom = -2.4;
+    sunDirLight.shadow.bias = -0.0005;
+    scene.add(sunDirLight);
+    scene.add(sunDirLight.target);
+
+    // Subtle procedural starfield backdrop
+    function createStars() {
+      const count = 260;
+      const pos = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(Math.random() * 0.85 + 0.1);
+        const r = 18 + Math.random() * 14;
+        pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        pos[i * 3 + 1] = r * Math.cos(phi) + 1.0;
+        pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.08, transparent: true, opacity: 0.65 });
+      scene.add(new THREE.Points(geo, mat));
+    }
+    createStars();
+
+    // Procedural light wood texture for lab bench
+    function createWoodTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#d9bc94';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 160; i++) {
+        const y = Math.random() * 512;
+        const h = 1 + Math.random() * 4;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(181, 138, 86, 0.16)' : 'rgba(244, 224, 194, 0.18)';
+        ctx.fillRect(0, y, 512, h);
+      }
+      ctx.strokeStyle = 'rgba(148, 106, 62, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 28; i++) {
+        const y0 = (i / 28) * 512;
+        ctx.beginPath();
+        ctx.moveTo(0, y0);
+        for (let x = 0; x <= 512; x += 32) {
+          ctx.lineTo(x, y0 + Math.sin(x * 0.025 + i) * 4.5);
+        }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.4);
+      return tex;
+    }
+
+    // Lab bench at y = 0
+    const benchGeo = new THREE.BoxGeometry(7.6, 0.24, 5.0);
+    const benchMat = new THREE.MeshStandardMaterial({
+      map: createWoodTexture(),
+      roughness: 0.72,
+      metalness: 0.04
+    });
+    const bench = new THREE.Mesh(benchGeo, benchMat);
+    bench.position.set(0, -0.12, 0);
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    // High-resolution procedural Earth texture with continents + lat/lon grid
+    function createEarthTexture() {
+      const w = 1024;
+      const h = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      const oceanGrad = ctx.createLinearGradient(0, 0, 0, h);
+      oceanGrad.addColorStop(0, '#1e4b85');
+      oceanGrad.addColorStop(0.5, '#1963a8');
+      oceanGrad.addColorStop(1, '#1e4b85');
+      ctx.fillStyle = oceanGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      const lonToX = (lon) => ((lon + 180) / 360) * w;
+      const latToY = (lat) => ((90 - lat) / 180) * h;
+
+      function drawPoly(points, fill, stroke = 'rgba(255,255,255,0.22)') {
+        ctx.beginPath();
+        points.forEach(([lon, lat], idx) => {
+          const x = lonToX(lon);
+          const y = latToY(lat);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      // North America
+      drawPoly([[-168,65],[-140,70],[-105,72],[-82,66],[-60,52],[-66,44],[-76,35],[-82,25],[-95,28],[-102,19],[-85,10],[-78,9],[-92,16],[-108,24],[-118,32],[-125,48],[-138,58],[-158,56]], '#5ca85a');
+      // Greenland
+      drawPoly([[-55,60],[-20,70],[-18,82],[-62,80]], '#dbeafe');
+      // South America
+      drawPoly([[-78,10],[-62,10],[-48,0],[-35,-6],[-39,-18],[-48,-27],[-58,-38],[-68,-54],[-75,-46],[-72,-30],[-81,-5]], '#67b261');
+      // Europe
+      drawPoly([[-10,36],[3,43],[-4,49],[2,52],[10,56],[16,68],[32,70],[50,67],[58,55],[42,45],[28,41],[18,40],[10,44],[2,38]], '#72b868');
+      // Africa
+      drawPoly([[-16,15],[-6,36],[12,35],[32,31],[42,12],[51,11],[41,-4],[35,-24],[20,-35],[14,-22],[9,4],[-8,5],[-17,12]], '#c5ae6c');
+      // Asia
+      drawPoly([[42,45],[58,55],[62,69],[104,75],[142,70],[170,66],[162,55],[142,50],[135,42],[122,38],[121,31],[115,22],[108,15],[103,2],[98,16],[88,22],[78,8],[68,23],[56,26],[46,32]], '#63a95f');
+      // Subtle China highlight outline
+      drawPoly([[75,40],[88,48],[105,42],[122,52],[134,47],[124,38],[121,31],[114,22],[106,22],[98,28],[84,29],[76,35]], 'rgba(250, 204, 21, 0.24)', 'rgba(253, 224, 71, 0.55)');
+      // Australia
+      drawPoly([[114,-22],[130,-12],[144,-14],[153,-26],[147,-38],[132,-33],[116,-34]], '#c89b5e');
+      // Polar ice caps
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, w, latToY(78));
+      ctx.fillRect(0, latToY(-72), w, h - latToY(-72));
+
+      // Longitude & latitude lines
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.28)';
+      ctx.lineWidth = 1;
+      for (let lon = -150; lon <= 180; lon += 30) {
+        const x = lonToX(lon);
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let lat = -60; lat <= 60; lat += 30) {
+        const y = latToY(lat);
+        ctx.beginPath();
+        if (lat === 0) {
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+          ctx.lineWidth = 2;
+        } else {
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.26)';
+          ctx.lineWidth = 1;
+        }
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // Subtle map markings
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+      ctx.font = 'bold 16px "Microsoft YaHei", sans-serif';
+      ctx.fillText('赤道 0°', lonToX(-15), latToY(0) - 6);
+      ctx.font = '13px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.75)';
+      ctx.fillText('太平洋', lonToX(-165), latToY(12));
+      ctx.fillText('大西洋', lonToX(-42), latToY(20));
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Left: Globe assembly around (-1.15, 1.32, 0)
+    const globeCenter = new THREE.Vector3(-1.15, 1.32, 0);
+    const globeRadius = 0.92;
+    const globeRig = new THREE.Group();
+    globeRig.position.set(globeCenter.x, 0, globeCenter.z);
+    scene.add(globeRig);
+
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.78 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.3, metalness: 0.72 });
+    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.65, metalness: 0.08 });
+
+    // Base sitting cleanly on y = 0
+    const gBase = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.64, 0.12, 48), darkWoodMat);
+    gBase.position.y = 0.06;
+    gBase.castShadow = true;
+    gBase.receiveShadow = true;
+    globeRig.add(gBase);
+
+    const gCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.18, 32), brassMat);
+    gCollar.position.y = 0.21;
+    gCollar.castShadow = true;
+    globeRig.add(gCollar);
+
+    // Meridian bow on -X side so it never blocks sunlight from +X
+    const meridianArc = new THREE.Mesh(
+      new THREE.TorusGeometry(1.06, 0.032, 16, 64, Math.PI),
+      metalMat
+    );
+    meridianArc.position.y = 1.32;
+    meridianArc.rotation.z = Math.PI * 0.5;
+    meridianArc.castShadow = true;
+    globeRig.add(meridianArc);
+
+    // Axis rod passing through North and South poles
+    const axisRod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.22, 20), brassMat);
+    axisRod.position.y = 1.32;
+    axisRod.castShadow = true;
+    globeRig.add(axisRod);
+
+    const northCap = new THREE.Mesh(new THREE.SphereGeometry(0.048, 20, 16), brassMat);
+    northCap.position.y = 2.41;
+    globeRig.add(northCap);
+
+    // Rotating globe mesh
+    const globeSpinGroup = new THREE.Group();
+    globeSpinGroup.position.y = 1.32;
+    globeRig.add(globeSpinGroup);
+
+    const globeMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(globeRadius, 64, 48),
+      new THREE.MeshStandardMaterial({
+        map: createEarthTexture(),
+        roughness: 0.68,
+        metalness: 0.05
+      })
+    );
+    globeMesh.castShadow = true;
+    globeMesh.receiveShadow = true;
+    globeSpinGroup.add(globeMesh);
+
+    // Faint terminator circle ring in the YZ plane (dividing day +X and night -X)
+    const terminatorRing = new THREE.Mesh(
+      new THREE.TorusGeometry(globeRadius + 0.04, 0.008, 12, 80),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.36 })
+    );
+    terminatorRing.position.y = 1.32;
+    terminatorRing.rotation.y = Math.PI * 0.5;
+    globeRig.add(terminatorRing);
+
+    // Helper: lat/lon to sphere local position matching SphereGeometry UV
+    function latLonToVec3(latDeg, lonDeg, r) {
+      const lat = THREE.MathUtils.degToRad(latDeg);
+      const lon = THREE.MathUtils.degToRad(lonDeg);
+      const x = r * Math.cos(lat) * Math.cos(lon);
+      const y = r * Math.sin(lat);
+      const z = -r * Math.cos(lat) * Math.sin(lon);
+      return new THREE.Vector3(x, y, z);
+    }
+
+    function createCityLabelSprite(text, hexColor) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 220;
+      canvas.height = 68;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(10, 10, 200, 48, 24);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = hexColor;
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 26px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 110, 35);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+      sprite.scale.set(0.46, 0.142, 1);
+      return sprite;
+    }
+
+    const cities = {
+      beijing: { name: '北京 (116°E)', short: '北京', lat: 39.9, lon: 116.4, color: '#facc15', hex: 0xfacc15, size: 0.042 },
+      urumqi: { name: '乌鲁木齐 (88°E)', short: '乌鲁木齐', lat: 43.8, lon: 87.6, color: '#22d3ee', hex: 0x22d3ee, size: 0.036 },
+      london: { name: '伦敦 (0°)', short: '伦敦', lat: 51.5, lon: -0.1, color: '#c084fc', hex: 0xc084fc, size: 0.036 },
+      newyork: { name: '纽约 (74°W)', short: '纽约', lat: 40.7, lon: -74.0, color: '#f472b6', hex: 0xf472b6, size: 0.036 }
+    };
+
+    const cityMarkers = {};
+    let focusRingMesh = null;
+
+    Object.entries(cities).forEach(([key, cfg]) => {
+      const surfacePos = latLonToVec3(cfg.lat, cfg.lon, globeRadius);
+      const normal = surfacePos.clone().normalize();
+      const pinGroup = new THREE.Group();
+      pinGroup.position.copy(surfacePos);
+      pinGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.008, 0.008, 0.09, 10),
+        metalMat
+      );
+      stem.position.y = 0.045;
+      pinGroup.add(stem);
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(cfg.size, 20, 16),
+        new THREE.MeshStandardMaterial({
+          color: cfg.hex,
+          emissive: cfg.hex,
+          emissiveIntensity: 0.9,
+          roughness: 0.25
+        })
+      );
+      head.position.y = 0.095;
+      pinGroup.add(head);
+
+      const label = createCityLabelSprite(cfg.short, cfg.color);
+      label.position.y = 0.22;
+      pinGroup.add(label);
+
+      if (key === 'beijing') {
+        focusRingMesh = new THREE.Mesh(
+          new THREE.RingGeometry(0.065, 0.088, 32),
+          new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+        );
+        focusRingMesh.rotation.x = Math.PI * 0.5;
+        focusRingMesh.position.y = 0.012;
+        pinGroup.add(focusRingMesh);
+      }
+
+      globeSpinGroup.add(pinGroup);
+      cityMarkers[key] = { pinGroup, head, cfg };
+    });
+
+    // Right: Fixed Sun Lamp stand at (+2.35, 0..1.32, 0)
+    const lampRig = new THREE.Group();
+    lampRig.position.set(2.35, 0, 0);
+    scene.add(lampRig);
+
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.1, 36), darkWoodMat);
+    lampBase.position.y = 0.05;
+    lampBase.castShadow = true;
+    lampBase.receiveShadow = true;
+    lampRig.add(lampBase);
+
+    const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.24, 24), metalMat);
+    lampPole.position.y = 0.71;
+    lampPole.castShadow = true;
+    lampRig.add(lampPole);
+
+    const lampJoint = new THREE.Mesh(new THREE.SphereGeometry(0.08, 20, 16), brassMat);
+    lampJoint.position.y = 1.32;
+    lampRig.add(lampJoint);
+
+    // Lamp barrel pointing toward -X (toward the globe)
+    const lampBarrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.24, 0.42, 32),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 })
+    );
+    lampBarrel.position.set(-0.14, 1.32, 0);
+    lampBarrel.rotation.z = Math.PI * 0.5;
+    lampBarrel.castShadow = true;
+    lampRig.add(lampBarrel);
+
+    const lampLens = new THREE.Mesh(
+      new THREE.SphereGeometry(0.21, 24, 20),
+      new THREE.MeshStandardMaterial({
+        color: 0xfff3c4,
+        emissive: 0xfbbf24,
+        emissiveIntensity: 2.4,
+        roughness: 0.15
+      })
+    );
+    lampLens.scale.set(0.45, 1, 1);
+    lampLens.position.set(-0.35, 1.32, 0);
+    lampRig.add(lampLens);
+
+    // Soft glowing sunbeam cone from lamp toward globe
+    const beamCone = new THREE.Mesh(
+      new THREE.ConeGeometry(1.02, 2.75, 40, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xfde68a,
+        transparent: true,
+        opacity: 0.065,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    beamCone.position.set(-1.72, 1.32, 0);
+    beamCone.rotation.z = -Math.PI * 0.5;
+    scene.add(beamCone);
+
+    // State
+    let rotDeg = 220;
+    let autoRotate = false;
+    let rotDir = 1; // 1: 自西向东 (+Y), -1: 反向自东向西 (-Y)
+    let focusCity = 'beijing';
+
+    const rotSlider = document.getElementById('rot-slider');
+    const rotValEl = document.getElementById('rot-val');
+    const btnAuto = document.getElementById('btn-auto');
+    const dirBadge = document.getElementById('dir-badge');
+    const obsAngle = document.getElementById('obs-angle');
+    const obsCity = document.getElementById('obs-city');
+    const obsPhase = document.getElementById('obs-phase');
+    const obsSunDot = document.getElementById('obs-sun-dot');
+    const obsCompare = document.getElementById('obs-compare');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    const sunDir = new THREE.Vector3(1, 0, 0);
+    const omegaVec = new THREE.Vector3(0, 1, 0);
+    const tmpWorld = new THREE.Vector3();
+    const tmpNormal = new THREE.Vector3();
+    const tmpVel = new THREE.Vector3();
+
+    function getCityStatus(key) {
+      const marker = cityMarkers[key];
+      marker.head.getWorldPosition(tmpWorld);
+      tmpNormal.subVectors(tmpWorld, globeCenter).normalize();
+      const dot = tmpNormal.dot(sunDir);
+      omegaVec.set(0, rotDir, 0);
+      tmpVel.crossVectors(omegaVec, tmpNormal);
+      const movingIntoLight = tmpVel.dot(sunDir) > 0;
+
+      let label = '';
+      let cssClass = 'phase-night';
+      if (dot > 0.72) {
+        label = '正午强光';
+        cssClass = 'phase-day';
+      } else if (dot > 0.14) {
+        label = movingIntoLight ? '上午白昼' : '下午白昼';
+        cssClass = 'phase-day';
+      } else if (dot >= -0.14) {
+        label = movingIntoLight ? '黎明(日出)' : '黄昏(日落)';
+        cssClass = movingIntoLight ? 'phase-dawn' : 'phase-dusk';
+      } else {
+        label = '黑夜背光';
+        cssClass = 'phase-night';
+      }
+      return { dot, label, cssClass, isDay: dot > 0 };
+    }
+
+    function updateSimulation() {
+      globeSpinGroup.rotation.y = THREE.MathUtils.degToRad(rotDeg);
+      globeSpinGroup.updateMatrixWorld(true);
+
+      rotSlider.value = Math.round(rotDeg);
+      rotValEl.textContent = `${Math.round(rotDeg)}°`;
+      obsAngle.textContent = `${Math.round(rotDeg)}°`;
+
+      const cityInfo = cities[focusCity];
+      const st = getCityStatus(focusCity);
+      obsCity.textContent = cityInfo.name;
+      obsPhase.innerHTML = `<span class="phase-pill ${st.cssClass}">${st.label}</span>`;
+      obsSunDot.textContent = st.dot.toFixed(2);
+
+      const bj = getCityStatus('beijing');
+      const ur = getCityStatus('urumqi');
+      let compareText = `北京：${bj.label} ｜ 乌鲁木齐：${ur.label}`;
+      if (bj.isDay && !ur.isDay) {
+        compareText += '<br>当前北京处于亮区，乌鲁木齐仍在夜区。';
+      } else if (!bj.isDay && ur.isDay) {
+        compareText += '<br>当前乌鲁木齐处于亮区，北京位于夜区。';
+      } else if (bj.dot > ur.dot + 0.08) {
+        compareText += '<br>北京向阳程度更高。';
+      } else if (ur.dot > bj.dot + 0.08) {
+        compareText += '<br>乌鲁木齐向阳程度更高。';
+      } else {
+        compareText += '<br>两地当前均处于同侧昼/夜半区。';
+      }
+      obsCompare.innerHTML = compareText;
+    }
+
+    function setFocusCity(key) {
+      focusCity = key;
+      document.querySelectorAll('#city-group .seg-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.city === key);
+      });
+      if (focusRingMesh && cityMarkers[key]) {
+        cityMarkers[key].pinGroup.add(focusRingMesh);
+      }
+      // Rotate globe slightly to bring city into clear view if not auto-rotating
+      if (!autoRotate) {
+        const targetLon = cities[key].lon;
+        rotDeg = ((270 - targetLon) % 360 + 360) % 360;
+      }
+      updateSimulation();
+    }
+
+    rotSlider.addEventListener('input', (e) => {
+      rotDeg = Number(e.target.value);
+      updateSimulation();
+    });
+
+    btnAuto.addEventListener('click', () => {
+      autoRotate = !autoRotate;
+      btnAuto.textContent = autoRotate ? '⏸ 暂停自转' : '▶ 自动自转';
+      btnAuto.classList.toggle('running', autoRotate);
+    });
+
+    document.querySelectorAll('#dir-group .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        rotDir = Number(btn.dataset.dir);
+        document.querySelectorAll('#dir-group .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        dirBadge.textContent = rotDir === 1 ? '自西向东' : '反向(自东向西)';
+        dirBadge.className = `phase-pill ${rotDir === 1 ? 'phase-day' : 'phase-dusk'}`;
+        updateSimulation();
+      });
+    });
+
+    document.querySelectorAll('#city-group .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setFocusCity(btn.dataset.city));
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const bj = getCityStatus('beijing');
+      const ur = getCityStatus('urumqi');
+      const focus = getCityStatus(focusCity);
+      const condition = `方向:${rotDir === 1 ? '自西向东' : '反向(自东向西)'}, 自转角:${Math.round(rotDeg)}°, 观测城市:${cities[focusCity].short}`;
+      const observation = `${cities[focusCity].short}处于${focus.label}(向阳余弦 ${focus.dot.toFixed(2)})；北京:${bj.label}，乌鲁木齐:${ur.label}`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前昼夜观测现象');
+    }
+
+    document.getElementById('btn-reset').addEventListener('click', resetView);
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastTime = performance.now();
+    updateSimulation();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      if (autoRotate) {
+        rotDeg = (rotDeg + rotDir * dt * 28 + 360) % 360;
+        updateSimulation();
+      }
+      if (focusRingMesh) {
+        const s = 1 + 0.18 * Math.sin(now * 0.005);
+        focusRingMesh.scale.set(s, s, 1);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

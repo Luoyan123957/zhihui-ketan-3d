@@ -1,5 +1,6 @@
 import { buildLessonNotes, CLASSROOM_FLOW } from './lesson_plan.js';
 import { getDefaultPlaybookForLesson } from './agent_planner.js';
+import { STUDIO_MODES } from './studio_lessons.js';
 
 function text(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -29,6 +30,7 @@ export function buildLessonHtml({
   const resolvedPlaybook = (playbook && Array.isArray(playbook.acts) && playbook.acts.length)
     ? playbook
     : getDefaultPlaybookForLesson(lesson, direction);
+  const teacherTip = STUDIO_MODES[direction?.initialPreset?.mode || resolvedPlaybook?.studioMode]?.teacherTip;
   const playbookRows = (resolvedPlaybook?.acts || []).map((act) => `<tr>
     <td>${text(act.title)}</td>
     <td>${text(act.goal)}</td>
@@ -60,7 +62,8 @@ export function buildLessonHtml({
   <section><h2>二、课堂教学流程</h2><p><strong>本课讲授切入点</strong> · ${text(lesson.pedagogyTip)}</p>
   <ol>${CLASSROOM_FLOW.map((step) => `<li>${step}</li>`).join('')}</ol>
   ${direction ? `<p><strong>实验操作</strong> · ${text(direction.description)}</p>` : ''}
-  ${customNote ? `<p><strong>备课补充</strong> · ${text(customNote)}</p>` : ''}</section>
+  ${customNote ? `<p><strong>备课补充</strong> · ${text(customNote)}</p>` : ''}
+  ${teacherTip ? `<details class="teacher-background"><summary>💡 教师锦囊（备课拓展）</summary><p>${text(teacherTip)}</p></details>` : ''}</section>
   <section><h2>🎬 智能体课堂 3D 演练剧本</h2>
   <table class="playbook-table"><thead><tr><th>幕次</th><th>环节目标</th><th>推荐讲授话术</th><th>3D 舞台动作</th></tr></thead><tbody>${playbookRows}</tbody></table></section>
   <section><h2>三、高频易错点与课堂追问</h2>

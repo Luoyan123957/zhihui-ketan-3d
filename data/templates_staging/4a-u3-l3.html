@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>设计制作小车 - 小学科学 3D 交互实验</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #eaf1f8;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    color: #1e293b;
+    user-select: none;
+  }
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+  }
+  .hud-card {
+    position: fixed;
+    top: 14px;
+    z-index: 10;
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 14px;
+    padding: 11px 15px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    pointer-events: auto;
+  }
+  #hud-left {
+    left: 14px;
+    max-width: 335px;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #0369a1;
+    background: #e0f2fe;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 5px;
+  }
+  #hud-left h1 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 4px;
+  }
+  #hud-left p {
+    font-size: 12px;
+    line-height: 1.45;
+    color: #475569;
+  }
+  #hud-right {
+    right: 14px;
+    width: 288px;
+  }
+  .hud-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .status-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #0369a1;
+  }
+  .status-pill.running {
+    background: #ffedd5;
+    color: #c2410c;
+  }
+  .status-pill.done {
+    background: #dcfce7;
+    color: #15803d;
+  }
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  .metric-label { color: #64748b; }
+  .metric-val {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #0f172a;
+  }
+  .obs-box {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(148, 163, 184, 0.45);
+    font-size: 12px;
+    line-height: 1.45;
+    color: #334155;
+  }
+  #control-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: calc(100% - 24px);
+    padding: 9px 14px;
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.11);
+  }
+  .seg-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(248, 250, 252, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 10px;
+    padding: 3px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+  }
+  .seg-label {
+    padding: 0 4px 0 2px;
+    color: #64748b;
+  }
+  .slider-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(248, 250, 252, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #334155;
+  }
+  input[type="range"] {
+    width: 84px;
+    accent-color: #0284c7;
+    cursor: pointer;
+  }
+  .btn {
+    border: none;
+    border-radius: 9px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #f1f5f9;
+    color: #334155;
+    transition: background 0.15s, color 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #e2e8f0; }
+  .btn:active { transform: scale(0.97); }
+  .btn.seg-btn { padding: 4px 8px; background: transparent; }
+  .btn.seg-btn.active { background: #0284c7; color: #ffffff; }
+  .btn.launch { background: #ea580c; color: #ffffff; }
+  .btn.launch:hover { background: #c2410c; }
+  .btn.launch:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn.record { background: #0f766e; color: #ffffff; }
+  .btn.record:hover { background: #115e59; }
+  #toast {
+    position: fixed;
+    top: 76px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    z-index: 30;
+    background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 8px 15px;
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<div id="hud-left" class="hud-card">
+  <span class="badge">四年级上 · 第三单元 运动和力</span>
+  <h1>设计制作小车</h1>
+  <p>点击底部按钮或直接点击小车车轮、喷嘴、气球更换配置，点击释放试跑对比距离与方向稳定性。</p>
+</div>
+
+<div id="hud-right" class="hud-card">
+  <div class="hud-title">
+    <span>试车实时观测</span>
+    <span id="status-pill" class="status-pill">待命准备</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">当前装配</span>
+    <span id="config-val" class="metric-val">中轮 / 2中 / 细喷嘴</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">实时速度</span>
+    <span id="speed-val" class="metric-val">0 cm/s</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">行驶距离</span>
+    <span id="dist-val" class="metric-val">0 cm</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">左右偏航量</span>
+    <span id="yaw-val" class="metric-val">居中 0 mm</span>
+  </div>
+  <div id="obs-text" class="obs-box">小车已装配并停在起跑线 0 cm 处，可更换轮径、气球充气量或喷嘴后试跑。</div>
+</div>
+
+<div id="control-bar">
+  <div class="seg-group" role="group" aria-label="车轮轮径">
+    <span class="seg-label">轮径</span>
+    <button class="btn seg-btn wheel-btn" data-wheel="small" type="button">小轮</button>
+    <button class="btn seg-btn wheel-btn active" data-wheel="medium" type="button">中轮</button>
+    <button class="btn seg-btn wheel-btn" data-wheel="large" type="button">大轮</button>
+  </div>
+
+  <div class="slider-group">
+    <label for="inflation-slider">气球充气量</label>
+    <input id="inflation-slider" type="range" min="1" max="3" step="1" value="2" />
+    <span id="inflation-label">2中</span>
+  </div>
+
+  <div class="seg-group" role="group" aria-label="喷嘴口径">
+    <span class="seg-label">喷嘴</span>
+    <button class="btn seg-btn nozzle-btn active" data-nozzle="thin" type="button">细喷嘴</button>
+    <button class="btn seg-btn nozzle-btn" data-nozzle="thick" type="button">粗喷嘴</button>
+  </div>
+
+  <button id="launch-btn" class="btn launch" type="button">🚀 释放试跑</button>
+  <button id="reset-car-btn" class="btn" type="button">↺ 复位起点</button>
+  <button id="reset-view-btn" class="btn" type="button">🔄 重置视角</button>
+  <button id="record-btn" class="btn record" type="button">📝 记录当前现象</button>
+</div>
+
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeaf1f8);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 60);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+camera.position.set(4, 3.2, 5.5);
+controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.target.set(0, 0.8, 0);
+controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+// 三点柔光
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+scene.add(ambientLight);
+const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+dirLight.position.set(4.5, 7.2, 4.8);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.camera.near = 1;
+dirLight.shadow.camera.far = 22;
+dirLight.shadow.camera.left = -5.0;
+dirLight.shadow.camera.right = 5.0;
+dirLight.shadow.camera.top = 4.5;
+dirLight.shadow.camera.bottom = -4.5;
+dirLight.shadow.bias = -0.0005;
+scene.add(dirLight);
+
+// 1. 浅色木纹实验台面 (y = 0)
+function createTableTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f3ede2';
+  ctx.fillRect(0, 0, 1024, 1024);
+
+  for (let i = 0; i < 140; i++) {
+    const y = (i / 140) * 1024;
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(180, 155, 125, 0.14)' : 'rgba(205, 185, 158, 0.10)';
+    ctx.lineWidth = 2 + (i % 4);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(320, y + Math.sin(i * 0.4) * 8, 700, y - Math.cos(i * 0.3) * 8, 1024, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+  ctx.lineWidth = 1.5;
+  for (let p = 0; p <= 1024; p += 64) {
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 1024); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(1024, p); ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+const tableMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(7.6, 0.24, 5.0),
+  new THREE.MeshStandardMaterial({ map: createTableTexture(), roughness: 0.72, metalness: 0.04 })
+);
+tableMesh.position.set(0, -0.12, 0);
+tableMesh.receiveShadow = true;
+scene.add(tableMesh);
+
+// 2. 6.8m 试车直轨道 (0 ~ 300 cm 标尺，1 cm = 0.02 世界单位，起跑线 x = -3.0，终点 300 cm = +3.0)
+const TRACK_LEN = 6.8;
+const TRACK_W = 1.06;
+const TRACK_H = 0.045;
+const START_X = -3.0;
+const CM_TO_UNIT = 0.02; // 300 cm = 6.0 units
+
+function createTrackTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // 浅灰蓝实验轨道底色
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 2048, 512);
+
+  // 两侧跑道浅色带
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(0, 0, 2048, 34);
+  ctx.fillRect(0, 478, 2048, 34);
+
+  const pxPerUnit = 2048 / TRACK_LEN;
+  const startPx = (0.4) * pxPerUnit; // x = -3.0 对应轨道左端起跑留白 0.4
+
+  // 左右偏航参考辅助线 (±50 mm, ±100 mm)
+  const centerY = 256;
+  const pxPerUnitZ = 512 / TRACK_W;
+  [0.10, -0.10, 0.20, -0.20].forEach((zOff, idx) => {
+    const y = centerY + zOff * pxPerUnitZ;
+    ctx.strokeStyle = idx < 2 ? 'rgba(148, 163, 184, 0.35)' : 'rgba(148, 163, 184, 0.20)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 10]);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(2048, y);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+
+  // 跑偏参考中心线
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([18, 12]);
+  ctx.beginPath();
+  ctx.moveTo(startPx, centerY);
+  ctx.lineTo(startPx + 300 * CM_TO_UNIT * pxPerUnit, centerY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 起点红线
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(startPx, 36);
+  ctx.lineTo(startPx, 476);
+  ctx.stroke();
+
+  ctx.fillStyle = '#dc2626';
+  ctx.font = 'bold 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('起跑线', startPx - 48, 224);
+
+  // 0 ~ 300 cm 刻度
+  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = '#334155';
+  ctx.textAlign = 'center';
+  for (let cm = 0; cm <= 300; cm += 5) {
+    const x = startPx + cm * CM_TO_UNIT * pxPerUnit;
+    const isMajor = cm % 50 === 0;
+    const isMid = cm % 10 === 0;
+    const tickLen = isMajor ? 46 : (isMid ? 28 : 16);
+    ctx.lineWidth = isMajor ? 3.5 : (isMid ? 2 : 1.2);
+    ctx.beginPath();
+    ctx.moveTo(x, 36);
+    ctx.lineTo(x, 36 + tickLen);
+    ctx.moveTo(x, 476);
+    ctx.lineTo(x, 476 - tickLen);
+    ctx.stroke();
+
+    if (isMajor) {
+      ctx.font = 'bold 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(`${cm} cm`, x, 108);
+      ctx.fillText(`${cm} cm`, x, 420);
+    }
+  }
+
+  ctx.fillStyle = '#0284c7';
+  ctx.font = 'bold 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('中心参考线（观察偏航）', startPx + 18, centerY - 12);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+const trackGroup = new THREE.Group();
+scene.add(trackGroup);
+
+const trackDeck = new THREE.Mesh(
+  new THREE.BoxGeometry(TRACK_LEN, TRACK_H, TRACK_W),
+  new THREE.MeshStandardMaterial({ map: createTrackTexture(), roughness: 0.65, metalness: 0.05 })
+);
+trackDeck.position.set(0, TRACK_H * 0.5, 0);
+trackDeck.receiveShadow = true;
+trackDeck.castShadow = true;
+trackGroup.add(trackDeck);
+
+const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.35 });
+[-TRACK_W * 0.5 - 0.025, TRACK_W * 0.5 + 0.025].forEach((zPos) => {
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(TRACK_LEN, 0.068, 0.05), railMat);
+  rail.position.set(0, 0.034, zPos);
+  rail.castShadow = true;
+  rail.receiveShadow = true;
+  trackGroup.add(rail);
+});
+
+// 终点缓冲条
+const endStop = new THREE.Mesh(
+  new THREE.BoxGeometry(0.06, 0.075, TRACK_W),
+  new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 })
+);
+endStop.position.set(TRACK_LEN * 0.5 - 0.04, 0.038, 0);
+endStop.castShadow = true;
+trackGroup.add(endStop);
+
+// 行驶轨迹线
+const maxTrailPts = 180;
+const trailPositions = new Float32Array(maxTrailPts * 3);
+const trailGeo = new THREE.BufferGeometry();
+trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+trailGeo.setDrawRange(0, 0);
+const trailLine = new THREE.Line(
+  trailGeo,
+  new THREE.LineBasicMaterial({ color: 0xf97316, linewidth: 2 })
+);
+scene.add(trailLine);
+
+// 停稳距离指示牌 Sprite
+const flagGroup = new THREE.Group();
+flagGroup.visible = false;
+scene.add(flagGroup);
+const flagPole = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.01, 0.01, 0.55, 10),
+  new THREE.MeshStandardMaterial({ color: 0x0f172a })
+);
+flagPole.position.set(0, 0.275, 0);
+flagGroup.add(flagPole);
+
+const flagCanvas = document.createElement('canvas');
+flagCanvas.width = 256;
+flagCanvas.height = 96;
+const flagCtx = flagCanvas.getContext('2d');
+const flagTex = new THREE.CanvasTexture(flagCanvas);
+flagTex.colorSpace = THREE.SRGBColorSpace;
+const flagSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flagTex, transparent: true }));
+flagSprite.scale.set(0.56, 0.21, 1);
+flagSprite.position.set(0, 0.62, 0);
+flagGroup.add(flagSprite);
+
+function updateDistanceFlag(xPos, distCm) {
+  flagCtx.clearRect(0, 0, 256, 96);
+  flagCtx.fillStyle = '#0f172a';
+  flagCtx.beginPath();
+  flagCtx.roundRect(12, 12, 232, 72, 18);
+  flagCtx.fill();
+  flagCtx.strokeStyle = '#38bdf8';
+  flagCtx.lineWidth = 4;
+  flagCtx.stroke();
+  flagCtx.fillStyle = '#f8fafc';
+  flagCtx.font = 'bold 34px "PingFang SC", "Microsoft YaHei", sans-serif';
+  flagCtx.textAlign = 'center';
+  flagCtx.textBaseline = 'middle';
+  flagCtx.fillText(`${distCm.toFixed(0)} cm`, 128, 49);
+  flagTex.needsUpdate = true;
+  flagGroup.position.set(xPos, TRACK_H, -0.44);
+  flagGroup.visible = true;
+}
+
+// 3. 模块化 3D 动力小车 (车架 + 轮轴 + 4个车轮 + 气球动力件)
+const wheelConfigs = {
+  small:  { name: '小轮', radius: 0.072, width: 0.044, trackHalf: 0.165, drag: 0.56, mass: 0.90 },
+  medium: { name: '中轮', radius: 0.108, width: 0.052, trackHalf: 0.195, drag: 0.34, mass: 1.00 },
+  large:  { name: '大轮', radius: 0.148, width: 0.060, trackHalf: 0.228, drag: 0.41, mass: 1.16 }
+};
+const inflationConfigs = {
+  1: { name: '1小', scale: 0.64, energy: 0.56 },
+  2: { name: '2中', scale: 1.00, energy: 1.00 },
+  3: { name: '3大', scale: 1.38, energy: 1.48 }
+};
+const nozzleConfigs = {
+  thin:  { name: '细喷嘴', thrust: 1.62, burnDuration: 2.65, yawNoise: 0.012 },
+  thick: { name: '粗喷嘴', thrust: 3.35, burnDuration: 1.05, yawNoise: 0.092 }
+};
+
+let currentWheel = 'medium';
+let currentInflation = 2;
+let currentNozzle = 'thin';
+
+const carGroup = new THREE.Group();
+scene.add(carGroup);
+
+const clickableParts = [];
+function tagPart(obj, partType) {
+  obj.traverse((child) => {
+    if (child.isMesh) {
+      child.userData.partType = partType;
+      clickableParts.push(child);
+    }
+  });
+}
+
+// 车架主体组（随轮径自动升降）
+const bodyAssembly = new THREE.Group();
+carGroup.add(bodyAssembly);
+
+const chassisMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.38, metalness: 0.15 });
+const woodDeckMat = new THREE.MeshStandardMaterial({ color: 0xe6c89c, roughness: 0.6 });
+const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.32, metalness: 0.65 });
+
+const chassisPlate = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.036, 0.26), woodDeckMat);
+chassisPlate.castShadow = true;
+chassisPlate.receiveShadow = true;
+bodyAssembly.add(chassisPlate);
+
+[-0.135, 0.135].forEach((zRail) => {
+  const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.046, 0.022), chassisMat);
+  sideRail.position.set(0, 0.005, zRail);
+  sideRail.castShadow = true;
+  bodyAssembly.add(sideRail);
+});
+
+// 车头尖端指示器（对齐 0 cm 刻度）
+const nosePointer = new THREE.Mesh(
+  new THREE.ConeGeometry(0.036, 0.09, 16),
+  new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
+);
+nosePointer.rotation.z = -Math.PI / 2;
+nosePointer.position.set(0.325, 0.005, 0);
+nosePointer.castShadow = true;
+bodyAssembly.add(nosePointer);
+
+// 轮轴与轴承座
+const axlePositionsX = [0.19, -0.19];
+const axles = [];
+axlePositionsX.forEach((ax) => {
+  const bearing = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.032, 0.26), darkMetalMat);
+  bearing.position.set(ax, -0.028, 0);
+  bodyAssembly.add(bearing);
+
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.44, 16), darkMetalMat);
+  axle.rotation.x = Math.PI / 2;
+  axle.position.set(ax, -0.034, 0);
+  axle.castShadow = true;
+  bodyAssembly.add(axle);
+  axles.push(axle);
+});
+
+// 4 个车轮纹理与网格
+function createWheelTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.arc(128, 128, 86, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#0284c7';
+  ctx.lineWidth = 14;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(128, 128);
+    ctx.lineTo(128 + Math.cos(a) * 82, 128 + Math.sin(a) * 82);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ea580c';
+  ctx.beginPath();
+  ctx.arc(128, 128, 26, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const wheelSideTex = createWheelTexture();
+const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78 });
+const wheelSideMat = new THREE.MeshStandardMaterial({ map: wheelSideTex, roughness: 0.42 });
+
+const wheels = [];
+axlePositionsX.forEach((ax) => {
+  [-1, 1].forEach((side) => {
+    const wg = new THREE.Group();
+    const cyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(1, 1, 1, 28),
+      [tireMat, wheelSideMat, wheelSideMat]
+    );
+    cyl.rotation.x = Math.PI / 2;
+    cyl.castShadow = true;
+    wg.add(cyl);
+    carGroup.add(wg);
+    tagPart(wg, 'wheel');
+    wheels.push({ group: wg, x: ax, side });
+  });
+});
+
+// 气球动力支架 + 喷嘴 + 气球
+const powerMount = new THREE.Group();
+powerMount.position.set(-0.14, 0.04, 0);
+bodyAssembly.add(powerMount);
+
+const mountBracket = new THREE.Mesh(
+  new THREE.BoxGeometry(0.14, 0.08, 0.14),
+  new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 })
+);
+mountBracket.position.set(0, 0.03, 0);
+mountBracket.castShadow = true;
+powerMount.add(mountBracket);
+
+const nozzleGroup = new THREE.Group();
+nozzleGroup.position.set(-0.07, 0.06, 0);
+powerMount.add(nozzleGroup);
+
+const thinNozzleMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.018, 0.022, 0.18, 18),
+  new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.3, metalness: 0.4 })
+);
+thinNozzleMesh.rotation.z = Math.PI / 2;
+thinNozzleMesh.position.set(-0.04, 0, 0);
+thinNozzleMesh.castShadow = true;
+nozzleGroup.add(thinNozzleMesh);
+
+const thickNozzleMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.042, 0.028, 0.18, 18),
+  new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.45 })
+);
+thickNozzleMesh.rotation.z = Math.PI / 2;
+thickNozzleMesh.position.set(-0.04, 0, 0);
+thickNozzleMesh.castShadow = true;
+nozzleGroup.add(thickNozzleMesh);
+tagPart(nozzleGroup, 'nozzle');
+
+// 气球（LatheGeometry 梨形）
+const balloonPts = [
+  new THREE.Vector2(0.022, 0.00),
+  new THREE.Vector2(0.032, 0.04),
+  new THREE.Vector2(0.115, 0.11),
+  new THREE.Vector2(0.165, 0.22),
+  new THREE.Vector2(0.150, 0.34),
+  new THREE.Vector2(0.085, 0.43),
+  new THREE.Vector2(0.000, 0.46)
+];
+const balloonGeo = new THREE.LatheGeometry(balloonPts, 32);
+const balloonMat = new THREE.MeshPhysicalMaterial({
+  color: 0xf43f5e,
+  roughness: 0.25,
+  metalness: 0.0,
+  clearcoat: 0.6,
+  clearcoatRoughness: 0.2
+});
+const balloonAnchor = new THREE.Group();
+balloonAnchor.position.set(0.04, 0.06, 0);
+balloonAnchor.rotation.z = -Math.PI * 0.42; // 向车头斜上方鼓起，避免穿模
+powerMount.add(balloonAnchor);
+
+const balloonMesh = new THREE.Mesh(balloonGeo, balloonMat);
+balloonMesh.castShadow = true;
+balloonAnchor.add(balloonMesh);
+tagPart(balloonAnchor, 'balloon');
+
+// 4. 喷出白色气流推进粒子池
+const airParticles = [];
+const airGeo = new THREE.SphereGeometry(0.03, 10, 10);
+for (let i = 0; i < 48; i++) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
+  const mesh = new THREE.Mesh(airGeo, mat);
+  mesh.visible = false;
+  scene.add(mesh);
+  airParticles.push({
+    mesh,
+    vel: new THREE.Vector3(),
+    life: 0,
+    maxLife: 0.45
+  });
+}
+let airSpawnTimer = 0;
+
+// 物理与状态
+const CAR_NOSE_OFFSET = 0.37; // 车头尖端相对 carGroup 原点的 X 偏移
+let runState = 'idle'; // 'idle' | 'thrust' | 'coast' | 'done'
+let carX = START_X - CAR_NOSE_OFFSET;
+let carZ = 0;
+let carYaw = 0;
+let speedX = 0;
+let elapsedThrust = 0;
+let currentBurnDuration = 0;
+let activeEnergyLeft = 0;
+let yawDirection = 1;
+let swapBounce = 0;
+let trailCount = 0;
+let lastTime = performance.now();
+
+// DOM
+const statusPill = document.getElementById('status-pill');
+const configVal = document.getElementById('config-val');
+const speedVal = document.getElementById('speed-val');
+const distVal = document.getElementById('dist-val');
+const yawVal = document.getElementById('yaw-val');
+const obsText = document.getElementById('obs-text');
+const inflationSlider = document.getElementById('inflation-slider');
+const inflationLabel = document.getElementById('inflation-label');
+const wheelBtns = Array.from(document.querySelectorAll('.wheel-btn'));
+const nozzleBtns = Array.from(document.querySelectorAll('.nozzle-btn'));
+const launchBtn = document.getElementById('launch-btn');
+const resetCarBtn = document.getElementById('reset-car-btn');
+const resetViewBtn = document.getElementById('reset-view-btn');
+const recordBtn = document.getElementById('record-btn');
+const toastEl = document.getElementById('toast');
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+
+function getCurrentDistCm() {
+  return Math.max(0, (carX + CAR_NOSE_OFFSET - START_X) / CM_TO_UNIT);
+}
+
+function getCurrentYawMm() {
+  return (carZ / CM_TO_UNIT) * 10; // 1 cm = 10 mm
+}
+
+function formatYawText(mm) {
+  const absMm = Math.abs(mm);
+  if (absMm < 1.5) return '居中 0 mm';
+  return `${mm < 0 ? '左偏' : '右偏'} ${absMm.toFixed(0)} mm`;
+}
+
+function applyPartGeometry() {
+  const wc = wheelConfigs[currentWheel];
+  const ic = inflationConfigs[currentInflation];
+
+  // 车轮尺寸与轮距
+  wheels.forEach((w) => {
+    w.group.scale.set(wc.radius, wc.radius, wc.width);
+    w.group.position.set(w.x, TRACK_H + wc.radius, w.side * wc.trackHalf);
+  });
+
+  // 轮轴长度与车身高度（严丝合缝落在 TRACK_H + wc.radius + 0.034）
+  const axleLen = wc.trackHalf * 2 + 0.04;
+  axles.forEach((a) => {
+    a.scale.set(1, axleLen / 0.44, 1);
+  });
+  bodyAssembly.position.y = TRACK_H + wc.radius + 0.034 + swapBounce;
+
+  // 喷嘴显隐
+  thinNozzleMesh.visible = currentNozzle === 'thin';
+  thickNozzleMesh.visible = currentNozzle === 'thick';
+
+  // 气球充气大小（若在跑动中则按剩余能量缩放）
+  const baseScale = runState === 'idle' ? ic.scale : THREE.MathUtils.lerp(0.30, ic.scale, activeEnergyLeft);
+  balloonMesh.scale.setScalar(baseScale);
+
+  // 更新按钮高亮与读数
+  wheelBtns.forEach((b) => b.classList.toggle('active', b.dataset.wheel === currentWheel));
+  nozzleBtns.forEach((b) => b.classList.toggle('active', b.dataset.nozzle === currentNozzle));
+  inflationSlider.value = String(currentInflation);
+  inflationLabel.textContent = ic.name;
+  configVal.textContent = `${wc.name} / ${ic.name} / ${nozzleConfigs[currentNozzle].name}`;
+}
+
+function updateHUD() {
+  const speedCm = speedX / CM_TO_UNIT;
+  const distCm = getCurrentDistCm();
+  const yawMm = getCurrentYawMm();
+
+  speedVal.textContent = `${speedCm.toFixed(0)} cm/s`;
+  distVal.textContent = `${distCm.toFixed(0)} cm`;
+  yawVal.textContent = formatYawText(yawMm);
+
+  statusPill.classList.remove('running', 'done');
+  if (runState === 'idle') {
+    statusPill.textContent = '待命准备';
+    obsText.textContent = '小车已装配并停在起跑线 0 cm 处，可更换轮径、气球充气量或喷嘴后试跑。';
+  } else if (runState === 'thrust') {
+    statusPill.textContent = '喷气加速';
+    statusPill.classList.add('running');
+    obsText.textContent = currentNozzle === 'thick'
+      ? '粗喷嘴猛烈喷出白色气流，小车快速冲出并伴随明显车身摆动。'
+      : '细喷嘴持续平稳喷出白色气流，小车沿参考中心线加速前行。';
+  } else if (runState === 'coast') {
+    statusPill.textContent = '惯性滑行';
+    statusPill.classList.add('running');
+    obsText.textContent = '气球已放气变瘪，小车依靠惯性继续向前滑行并逐渐减速。';
+  } else {
+    statusPill.textContent = '已停稳';
+    statusPill.classList.add('done');
+    obsText.textContent = `小车已停稳，实测行驶 ${distCm.toFixed(0)} cm，轨迹相对中心线${formatYawText(yawMm)}。`;
+  }
+}
+
+function resetCar() {
+  runState = 'idle';
+  carX = START_X - CAR_NOSE_OFFSET;
+  carZ = 0;
+  carYaw = 0;
+  speedX = 0;
+  elapsedThrust = 0;
+  activeEnergyLeft = 1;
+  trailCount = 0;
+  trailGeo.setDrawRange(0, 0);
+  flagGroup.visible = false;
+  launchBtn.disabled = false;
+
+  airParticles.forEach((p) => {
+    p.life = 0;
+    p.mesh.visible = false;
+  });
+
+  wheels.forEach((w) => { w.group.rotation.z = 0; });
+  carGroup.position.set(carX, 0, carZ);
+  carGroup.rotation.y = 0;
+  applyPartGeometry();
+  updateHUD();
+}
+
+function launchCar() {
+  if (runState === 'thrust' || runState === 'coast') return;
+  resetCar();
+  const ic = inflationConfigs[currentInflation];
+  const nc = nozzleConfigs[currentNozzle];
+  const wc = wheelConfigs[currentWheel];
+
+  runState = 'thrust';
+  currentBurnDuration = nc.burnDuration * ic.energy;
+  activeEnergyLeft = 1.0;
+  elapsedThrust = 0;
+  // 粗喷嘴更易产生单侧推力偏斜，小车会向一侧跑偏
+  yawDirection = (currentWheel === 'large' ? 1 : -1) * (currentInflation % 2 === 0 ? 1 : -1);
+  if (wc.name === '中轮') yawDirection = 1;
+
+  launchBtn.disabled = true;
+  updateHUD();
+}
+
+function triggerSwapBounce() {
+  swapBounce = 0.075;
+}
+
+wheelBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentWheel = btn.dataset.wheel;
+    if (runState !== 'idle') resetCar();
+    triggerSwapBounce();
+    applyPartGeometry();
+    updateHUD();
+  });
+});
+
+nozzleBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentNozzle = btn.dataset.nozzle;
+    if (runState !== 'idle') resetCar();
+    triggerSwapBounce();
+    applyPartGeometry();
+    updateHUD();
+  });
+});
+
+inflationSlider.addEventListener('input', () => {
+  currentInflation = parseInt(inflationSlider.value, 10);
+  if (runState !== 'idle') resetCar();
+  applyPartGeometry();
+  updateHUD();
+});
+
+launchBtn.addEventListener('click', launchCar);
+resetCarBtn.addEventListener('click', resetCar);
+
+function resetView() {
+  camera.position.set(4, 3.2, 5.5);
+  controls.target.set(0, 0.8, 0);
+  controls.update();
+}
+resetViewBtn.addEventListener('click', resetView);
+
+function recordObservation() {
+  const wc = wheelConfigs[currentWheel];
+  const ic = inflationConfigs[currentInflation];
+  const nc = nozzleConfigs[currentNozzle];
+  const distCm = getCurrentDistCm().toFixed(0);
+  const yawText = formatYawText(getCurrentYawMm());
+  const condition = `轮径：${wc.name}｜充气量：${ic.name}｜喷嘴：${nc.name}`;
+  const observation = runState === 'idle'
+    ? '小车停于起点 0 cm，尚未释放试跑。'
+    : `行驶距离 ${distCm} cm，左右偏航 ${yawText}（${statusPill.textContent}）。`;
+  window.parent.postMessage({
+    type: 'SANDBOX_TELEMETRY',
+    record: { condition, observation, conclusion: '待多组对照后归纳' }
+  }, '*');
+  showToast(`已记录：${wc.name} / ${ic.name} / ${nc.name}（${distCm} cm）`);
+}
+recordBtn.addEventListener('click', recordObservation);
+
+window.addEventListener('message', (event) => {
+  if (event.data?.type === 'SANDBOX_CONTROL') {
+    const cmd = event.data.command || event.data || {};
+    if (cmd.reset) resetView();
+    if (cmd.record) recordObservation();
+  }
+});
+
+// 3D 点击直接换装小车部件（车轮、喷嘴、气球）
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let pointerDown = { x: 0, y: 0 };
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  pointerDown = { x: e.clientX, y: e.clientY };
+});
+
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y) > 5) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(clickableParts, false);
+  if (hits.length === 0) return;
+
+  const part = hits[0].object.userData.partType;
+  if (part === 'wheel') {
+    const order = ['small', 'medium', 'large'];
+    currentWheel = order[(order.indexOf(currentWheel) + 1) % order.length];
+    if (runState !== 'idle') resetCar();
+    triggerSwapBounce();
+    applyPartGeometry();
+    updateHUD();
+    showToast(`已更换为：${wheelConfigs[currentWheel].name}`);
+  } else if (part === 'nozzle') {
+    currentNozzle = currentNozzle === 'thin' ? 'thick' : 'thin';
+    if (runState !== 'idle') resetCar();
+    triggerSwapBounce();
+    applyPartGeometry();
+    updateHUD();
+    showToast(`已更换为：${nozzleConfigs[currentNozzle].name}`);
+  } else if (part === 'balloon') {
+    currentInflation = (currentInflation % 3) + 1;
+    if (runState !== 'idle') resetCar();
+    applyPartGeometry();
+    updateHUD();
+    showToast(`气球充气量：${inflationConfigs[currentInflation].name}`);
+  }
+});
+
+function spawnAirParticle() {
+  const p = airParticles.find((item) => item.life <= 0);
+  if (!p) return;
+  const worldNozzle = new THREE.Vector3(-0.34, bodyAssembly.position.y + 0.10, 0);
+  worldNozzle.applyAxisAngle(new THREE.Vector3(0, 1, 0), carYaw);
+  worldNozzle.x += carX;
+  worldNozzle.z += carZ;
+
+  const spread = currentNozzle === 'thick' ? 0.45 : 0.16;
+  p.mesh.position.copy(worldNozzle);
+  p.mesh.visible = true;
+  p.mesh.scale.setScalar(currentNozzle === 'thick' ? 1.45 : 0.8);
+  p.life = currentNozzle === 'thick' ? 0.42 : 0.34;
+  p.maxLife = p.life;
+  p.vel.set(
+    -1.6 - Math.random() * (currentNozzle === 'thick' ? 1.8 : 0.9),
+    (Math.random() - 0.5) * spread,
+    (Math.random() - 0.5) * spread * 1.4
+  );
+}
+
+function stepPhysics(dt) {
+  if (swapBounce > 0.001) {
+    swapBounce *= Math.pow(0.001, dt);
+    if (swapBounce < 0.002) swapBounce = 0;
+  }
+
+  const wc = wheelConfigs[currentWheel];
+  const nc = nozzleConfigs[currentNozzle];
+
+  if (runState === 'thrust') {
+    elapsedThrust += dt;
+    activeEnergyLeft = Math.max(0, 1 - elapsedThrust / currentBurnDuration);
+
+    // 随放气逐渐衰减的推力 + 滚动阻力
+    const pressureFactor = 0.35 + 0.65 * activeEnergyLeft;
+    const accel = (nc.thrust * pressureFactor) / wc.mass - wc.drag * (0.28 + 0.5 * speedX);
+    speedX = Math.max(0, speedX + accel * dt);
+
+    // 偏航摆动：粗喷嘴摆动与漂移显著大于细喷嘴，大轮略放大横向摆动
+    const wheelSwayAmp = currentWheel === 'large' ? 1.28 : (currentWheel === 'small' ? 1.12 : 0.85);
+    const flutter = Math.sin(elapsedThrust * 17) * nc.yawNoise * 0.45 * wheelSwayAmp;
+    const driftStep = yawDirection * nc.yawNoise * wheelSwayAmp * dt * 0.55;
+    carYaw = THREE.MathUtils.clamp(carYaw + driftStep + flutter * dt, -0.22, 0.22);
+
+    airSpawnTimer += dt;
+    const interval = currentNozzle === 'thick' ? 0.018 : 0.032;
+    while (airSpawnTimer >= interval) {
+      airSpawnTimer -= interval;
+      spawnAirParticle();
+    }
+
+    if (activeEnergyLeft <= 0) {
+      runState = 'coast';
+    }
+  } else if (runState === 'coast') {
+    const decel = wc.drag * (0.62 + 0.25 * speedX);
+    speedX = Math.max(0, speedX - decel * dt);
+    carYaw *= Math.pow(0.45, dt);
+    if (speedX <= 0.015) {
+      speedX = 0;
+      runState = 'done';
+      launchBtn.disabled = false;
+      updateDistanceFlag(carX + CAR_NOSE_OFFSET, getCurrentDistCm());
+    }
+  }
+
+  if (runState === 'thrust' || runState === 'coast') {
+    const dx = Math.cos(carYaw) * speedX * dt;
+    const dz = -Math.sin(carYaw) * speedX * dt;
+    carX += dx;
+    carZ = THREE.MathUtils.clamp(carZ + dz, -0.34, 0.34);
+
+    // 轨道护栏轻碰限位
+    if (Math.abs(carZ) >= 0.338) {
+      carYaw *= -0.35;
+    }
+
+    // 终点阻挡保护 (310 cm)
+    const maxNoseX = START_X + 308 * CM_TO_UNIT;
+    if (carX + CAR_NOSE_OFFSET >= maxNoseX) {
+      carX = maxNoseX - CAR_NOSE_OFFSET;
+      speedX = 0;
+      runState = 'done';
+      launchBtn.disabled = false;
+      updateDistanceFlag(carX + CAR_NOSE_OFFSET, getCurrentDistCm());
+    }
+
+    // 车轮按真实线速度滚动 (v = ω * r)
+    const dTheta = (speedX * dt) / wc.radius;
+    wheels.forEach((w) => { w.group.rotation.z -= dTheta; });
+
+    // 记录轨迹
+    if (trailCount < maxTrailPts) {
+      const idx = trailCount * 3;
+      trailPositions[idx] = carX + CAR_NOSE_OFFSET;
+      trailPositions[idx + 1] = TRACK_H + 0.008;
+      trailPositions[idx + 2] = carZ;
+      trailCount++;
+      trailGeo.attributes.position.needsUpdate = true;
+      trailGeo.setDrawRange(0, trailCount);
+    }
+
+    updateHUD();
+  }
+
+  // 气流粒子更新
+  airParticles.forEach((p) => {
+    if (p.life > 0) {
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.mesh.visible = false;
+      } else {
+        p.mesh.position.addScaledVector(p.vel, dt);
+        const ratio = p.life / p.maxLife;
+        p.mesh.material.opacity = ratio * 0.65;
+        p.mesh.scale.addScalar(dt * 2.2);
+      }
+    }
+  });
+
+  carGroup.position.set(carX, 0, carZ);
+  carGroup.rotation.y = carYaw;
+  applyPartGeometry();
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+resetCar();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  stepPhysics(dt);
+  controls.update();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

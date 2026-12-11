@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>电和磁（奥斯特实验） · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #0f172a;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 318px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.45;
+    }
+    .hud-right {
+      right: 14px;
+      width: 232px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #475569;
+    }
+    .status-pill.active {
+      background: #fef3c7;
+      color: #b45309;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 8px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; white-space: nowrap; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; }
+
+    .control-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      max-width: calc(100% - 24px);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 10px;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+      z-index: 12;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:hover {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+    .btn:active { transform: translateY(0); }
+    .btn-primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: #0369a1;
+      border-color: #0369a1;
+    }
+    .btn-active {
+      background: #f59e0b;
+      border-color: #d97706;
+      color: #ffffff;
+    }
+    .btn-active:hover {
+      background: #d97706;
+      border-color: #b45309;
+    }
+    .btn-record {
+      background: #10b981;
+      border-color: #059669;
+      color: #ffffff;
+    }
+    .btn-record:hover {
+      background: #059669;
+      border-color: #047857;
+    }
+    .slider-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      white-space: nowrap;
+    }
+    .slider-group input[type="range"] {
+      width: 96px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .slider-val {
+      min-width: 44px;
+      text-align: right;
+      color: #0369a1;
+      font-variant-numeric: tabular-nums;
+    }
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-14px);
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">六年级上 · 第四单元 能量</div>
+    <div class="hud-title">电和磁（奥斯特实验）</div>
+    <div class="hud-tip">操作提示：可拖动导线支架移至指南针上方，开合开关或调换电池极性观察磁针偏转。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>实时观测数据</span>
+      <span id="status-pill" class="status-pill">电路断开</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">电源极性</span>
+      <span id="obs-polarity" class="obs-val">正向 (+ → -)</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">导线形态</span>
+      <span id="obs-mode" class="obs-val">单根直导线</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">导线高度</span>
+      <span id="obs-height" class="obs-val">1.5 cm</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">水平位置</span>
+      <span id="obs-offset" class="obs-val">正上方</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">磁针偏转</span>
+      <span id="obs-angle" class="obs-val">0.0° (指北)</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <button id="btn-switch" class="btn btn-primary" type="button">⚡ 开合开关</button>
+    <button id="btn-polarity" class="btn" type="button">🔋 调换电池正负极</button>
+    <label class="slider-group">
+      <span>导线距指南针高度</span>
+      <input id="slider-height" type="range" min="1" max="8" step="0.5" value="1.5" />
+      <span id="height-readout" class="slider-val">1.5 cm</span>
+    </label>
+    <button id="btn-wire-mode" class="btn" type="button">导线形态：单根直导线</button>
+    <button id="btn-reset" class="btn" type="button">🔄 重置视角</button>
+    <button id="btn-record" class="btn btn-record" type="button">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // --- 1. 场景、渲染器与标准舞台 ---
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 60);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    camera.position.set(4, 3.2, 5.5);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(5.2, 7.5, 4.6);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // --- 2. 程序化纹理生成 ---
+    function createTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e7dcc8';
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      for (let i = 0; i < 160; i++) {
+        const y = (i / 160) * 1024;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(180, 148, 108, 0.10)' : 'rgba(255, 248, 235, 0.14)';
+        ctx.lineWidth = 2 + (i % 3);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(320, y + Math.sin(i * 0.4) * 10, 700, y - Math.cos(i * 0.3) * 10, 1024, y);
+        ctx.stroke();
+      }
+
+      // 柔和实验台网格参考线
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.08)';
+      ctx.lineWidth = 1.5;
+      for (let g = 0; g <= 1024; g += 64) {
+        ctx.beginPath();
+        ctx.moveTo(g, 0); ctx.lineTo(g, 1024);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, g); ctx.lineTo(1024, g);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createCompassDialTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+      const cx = 512, cy = 512, r = 460;
+
+      ctx.fillStyle = '#fdfefe';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 512, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 外圈淡蓝装饰环
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 320, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 360度刻度（0度在正上方 -> 对应三维世界 -Z 北方）
+      for (let deg = 0; deg < 360; deg += 5) {
+        const rad = (deg - 90) * (Math.PI / 180);
+        const isMajor = deg % 30 === 0;
+        const isMid = deg % 15 === 0;
+        const inner = isMajor ? r - 38 : isMid ? r - 26 : r - 15;
+        ctx.strokeStyle = isMajor ? '#1e293b' : '#64748b';
+        ctx.lineWidth = isMajor ? 5 : isMid ? 3 : 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(rad) * inner, cy + Math.sin(rad) * inner);
+        ctx.lineTo(cx + Math.cos(rad) * r, cy + Math.sin(rad) * r);
+        ctx.stroke();
+
+        if (isMajor && deg % 90 !== 0) {
+          const labelDist = r - 70;
+          const labelDeg = deg > 180 ? 360 - deg : deg;
+          ctx.fillStyle = '#475569';
+          ctx.font = 'bold 28px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(labelDeg), cx + Math.cos(rad) * labelDist, cy + Math.sin(rad) * labelDist);
+        }
+      }
+
+      // 东西南北文字
+      const dirs = [
+        { txt: '北 N', deg: 0, color: '#dc2626', size: 46 },
+        { txt: '东 E', deg: 90, color: '#0f172a', size: 40 },
+        { txt: '南 S', deg: 180, color: '#334155', size: 40 },
+        { txt: '西 W', deg: 270, color: '#0f172a', size: 40 }
+      ];
+      for (const d of dirs) {
+        const rad = (d.deg - 90) * (Math.PI / 180);
+        const dist = 365;
+        ctx.fillStyle = d.color;
+        ctx.font = `bold ${d.size}px "Microsoft YaHei", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(d.txt, cx + Math.cos(rad) * dist, cy + Math.sin(rad) * dist);
+      }
+
+      // 中心十字准星
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 290, cy); ctx.lineTo(cx + 290, cy);
+      ctx.moveTo(cx, cy - 290); ctx.lineTo(cx, cy + 290);
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createBatteryTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      // 电池主体底色（红黑双段）
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(0, 0, 512, 190);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(0, 184, 512, 16);
+
+      // 正极 + 标贴
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 84px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+', 128, 96);
+      ctx.fillText('+', 384, 96);
+
+      // 负极 - 标贴
+      ctx.fillStyle = '#93c5fd';
+      ctx.font = 'bold 92px sans-serif';
+      ctx.fillText('-', 128, 412);
+      ctx.fillText('-', 384, 412);
+
+      // 电压文字
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 42px "Microsoft YaHei", sans-serif';
+      ctx.fillText('1.5V 干电池', 256, 290);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createLabelPlateTexture(text, bg = '#f8fafc', fg = '#0f172a') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 160);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, 504, 152);
+      ctx.fillStyle = fg;
+      ctx.font = 'bold 54px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 80);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // --- 3. 搭建实验台与核心器材 ---
+    const tableMat = new THREE.MeshStandardMaterial({
+      map: createTableTexture(),
+      roughness: 0.78,
+      metalness: 0.05
+    });
+    const tableMesh = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.24, 5.0), tableMat);
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // 3.1 中央高精度 3D 指南针 (置于 (0, 0, 0))
+    const compassGroup = new THREE.Group();
+    scene.add(compassGroup);
+
+    const compassBaseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.35 });
+    const compassBase = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.98, 0.14, 48), compassBaseMat);
+    compassBase.position.y = 0.07;
+    compassBase.castShadow = true;
+    compassBase.receiveShadow = true;
+    compassGroup.add(compassBase);
+
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.28, metalness: 0.8 });
+    const compassRim = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.055, 20, 64), brassMat);
+    compassRim.rotation.x = Math.PI / 2;
+    compassRim.position.y = 0.17;
+    compassRim.castShadow = true;
+    compassGroup.add(compassRim);
+
+    const dialMat = new THREE.MeshStandardMaterial({
+      map: createCompassDialTexture(),
+      roughness: 0.55,
+      metalness: 0.05
+    });
+    const dialMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.02, 48), dialMat);
+    dialMesh.position.y = 0.145;
+    dialMesh.rotation.y = Math.PI; // 让贴图上方(北N)朝向 -Z
+    dialMesh.receiveShadow = true;
+    compassGroup.add(dialMesh);
+
+    // 指南针中心铜轴
+    const pivotPin = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.11, 16), brassMat);
+    pivotPin.position.y = 0.20;
+    compassGroup.add(pivotPin);
+
+    // 3D 菱形磁针（红针指北 -Z，白银针指南 +Z）
+    const needleGroup = new THREE.Group();
+    needleGroup.position.set(0, 0.215, 0);
+    compassGroup.add(needleGroup);
+
+    function createHalfNeedleGeo() {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0.66);
+      shape.lineTo(0.075, 0);
+      shape.lineTo(-0.075, 0);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 });
+      geo.rotateX(-Math.PI / 2); // +Y -> -Z (北)
+      return geo;
+    }
+
+    const northNeedleMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3, metalness: 0.2 });
+    const southNeedleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32, metalness: 0.35 });
+    const northHalf = new THREE.Mesh(createHalfNeedleGeo(), northNeedleMat);
+    northHalf.castShadow = true;
+    needleGroup.add(northHalf);
+
+    const southHalf = new THREE.Mesh(createHalfNeedleGeo(), southNeedleMat);
+    southHalf.rotation.y = Math.PI;
+    southHalf.castShadow = true;
+    needleGroup.add(southHalf);
+
+    const needleCap = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.036, 20), brassMat);
+    needleCap.position.y = 0.01;
+    needleGroup.add(needleCap);
+
+    // 透明玻璃罩
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf8fafc,
+      transparent: true,
+      opacity: 0.22,
+      roughness: 0.06,
+      metalness: 0.05,
+      transmission: 0.6,
+      depthWrite: false
+    });
+    const glassLid = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.035, 48), glassMat);
+    glassLid.position.y = 0.285;
+    compassGroup.add(glassLid);
+
+    // 3.2 可反接电池盒 (位于左侧 (-2.1, 0, 0.75))
+    const batteryAssembly = new THREE.Group();
+    batteryAssembly.position.set(-2.1, 0, 0.75);
+    scene.add(batteryAssembly);
+
+    const holderMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.15 });
+    const holderBase = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.12, 1.36), holderMat);
+    holderBase.position.y = 0.06;
+    holderBase.castShadow = true;
+    holderBase.receiveShadow = true;
+    batteryAssembly.add(holderBase);
+
+    const terminalMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.25, metalness: 0.82 });
+    const batTermFront = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.14, 16), terminalMat);
+    batTermFront.position.set(0, 0.15, 0.60);
+    batTermFront.castShadow = true;
+    batteryAssembly.add(batTermFront);
+
+    const batTermBack = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.14, 16), terminalMat);
+    batTermBack.position.set(0, 0.15, -0.60);
+    batTermBack.castShadow = true;
+    batteryAssembly.add(batTermBack);
+
+    // 可旋转的干电池本体
+    const batteryPivot = new THREE.Group();
+    batteryPivot.position.set(0, 0.29, 0);
+    batteryAssembly.add(batteryPivot);
+
+    const batBodyMat = new THREE.MeshStandardMaterial({
+      map: createBatteryTexture(),
+      roughness: 0.35,
+      metalness: 0.2
+    });
+    const batCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.94, 32), batBodyMat);
+    // 默认：+ 朝 -Z（背面接线柱），- 朝 +Z（正面接线柱）
+    batCylinder.rotation.x = -Math.PI / 2;
+    batCylinder.castShadow = true;
+    batteryPivot.add(batCylinder);
+
+    const batCapPlus = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.06, 20), terminalMat);
+    batCapPlus.rotation.x = Math.PI / 2;
+    batCapPlus.position.z = -0.49;
+    batteryPivot.add(batCapPlus);
+
+    const batLabelPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.72, 0.22),
+      new THREE.MeshStandardMaterial({ map: createLabelPlateTexture('1.5V 电源', '#e0f2fe', '#0369a1'), roughness: 0.6 })
+    );
+    batLabelPlate.rotation.x = -Math.PI / 2;
+    batLabelPlate.position.set(0, 0.008, 0.84);
+    batteryAssembly.add(batLabelPlate);
+
+    // 3.3 金属闸刀开关 (位于右侧 (2.05, 0, 0.75))
+    const switchAssembly = new THREE.Group();
+    switchAssembly.position.set(2.05, 0, 0.75);
+    scene.add(switchAssembly);
+
+    const switchBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 1.24), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 }));
+    switchBase.position.y = 0.06;
+    switchBase.castShadow = true;
+    switchBase.receiveShadow = true;
+    switchAssembly.add(switchBase);
+
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.26, metalness: 0.86 });
+    const swPostA = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 16), copperMat);
+    swPostA.position.set(0, 0.18, -0.44);
+    swPostA.castShadow = true;
+    switchAssembly.add(swPostA);
+
+    const swPostB = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 16), copperMat);
+    swPostB.position.set(0, 0.18, 0.44);
+    swPostB.castShadow = true;
+    switchAssembly.add(swPostB);
+
+    const jawClip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 0.09), copperMat);
+    jawClip.position.set(0, 0.22, 0.34);
+    jawClip.castShadow = true;
+    switchAssembly.add(jawClip);
+
+    const knifePivot = new THREE.Group();
+    knifePivot.position.set(0, 0.22, -0.38);
+    switchAssembly.add(knifePivot);
+
+    const knifeBlade = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.07, 0.78), copperMat);
+    knifeBlade.position.set(0, 0, 0.39);
+    knifeBlade.castShadow = true;
+    knifePivot.add(knifeBlade);
+
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.38 });
+    const knifeHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.038, 0.24, 16), handleMat);
+    knifeHandle.rotation.x = Math.PI / 2;
+    knifeHandle.position.set(0, 0.03, 0.86);
+    knifeHandle.castShadow = true;
+    knifePivot.add(knifeHandle);
+
+    const swLabelPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.72, 0.22),
+      new THREE.MeshStandardMaterial({ map: createLabelPlateTexture('闸刀开关', '#fef3c7', '#b45309'), roughness: 0.6 })
+    );
+    swLabelPlate.rotation.x = -Math.PI / 2;
+    swLabelPlate.position.set(0, 0.008, 0.78);
+    switchAssembly.add(swLabelPlate);
+
+    // 3.4 可升降 / 可拖拽的绝缘导线支架与通电导线组
+    const standGroup = new THREE.Group();
+    scene.add(standGroup);
+
+    const standBaseMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.35 });
+    const insulMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+
+    // 前后两个绝缘立柱底座（围绕指南针南北两侧，允许载线架横向平移）
+    const railBaseBack = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 0.26), standBaseMat);
+    railBaseBack.position.set(0, 0.04, -1.35);
+    railBaseBack.castShadow = true;
+    railBaseBack.receiveShadow = true;
+    standGroup.add(railBaseBack);
+
+    const railBaseFront = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 0.26), standBaseMat);
+    railBaseFront.position.set(0, 0.04, 1.35);
+    railBaseFront.castShadow = true;
+    railBaseFront.receiveShadow = true;
+    standGroup.add(railBaseFront);
+
+    // 可水平滑动的桥架底座
+    const wireBridgeGroup = new THREE.Group();
+    standGroup.add(wireBridgeGroup);
+
+    const sliderFootBack = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.10, 0.30), insulMat);
+    sliderFootBack.position.set(0, 0.11, -1.35);
+    sliderFootBack.castShadow = true;
+    wireBridgeGroup.add(sliderFootBack);
+
+    const sliderFootFront = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.10, 0.30), insulMat);
+    sliderFootFront.position.set(0, 0.11, 1.35);
+    sliderFootFront.castShadow = true;
+    wireBridgeGroup.add(sliderFootFront);
+
+    const postBack = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.35, 16), chromeMat);
+    postBack.position.set(0, 0.82, -1.35);
+    postBack.castShadow = true;
+    wireBridgeGroup.add(postBack);
+
+    const postFront = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.35, 16), chromeMat);
+    postFront.position.set(0, 0.82, 1.35);
+    postFront.castShadow = true;
+    wireBridgeGroup.add(postFront);
+
+    // 上下升降的导线横梁夹具
+    const wireCarrier = new THREE.Group();
+    wireBridgeGroup.add(wireCarrier);
+
+    const clampBack = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.14), insulMat);
+    clampBack.position.set(0, 0, -1.35);
+    clampBack.castShadow = true;
+    wireCarrier.add(clampBack);
+
+    const clampFront = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.14), insulMat);
+    clampFront.position.set(0, 0, 1.35);
+    clampFront.castShadow = true;
+    wireCarrier.add(clampFront);
+
+    // 单根直导线网格
+    const conductorCopperMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.25, metalness: 0.82 });
+    const straightWireMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 2.72, 16), conductorCopperMat);
+    straightWireMesh.rotation.x = Math.PI / 2;
+    straightWireMesh.castShadow = true;
+    wireCarrier.add(straightWireMesh);
+
+    // 5匝通电线圈网格（竖直跑道型，底边正好穿过指南针正上方）
+    const coilGroup = new THREE.Group();
+    coilGroup.visible = false;
+    wireCarrier.add(coilGroup);
+
+    function build5TurnCoil() {
+      const pts = [];
+      const turns = 5;
+      const halfL = 1.18;
+      const loopH = 0.56;
+      const xSpread = 0.12;
+      // 进线
+      pts.push(new THREE.Vector3(0, 0, -1.35));
+      for (let t = 0; t < turns; t++) {
+        const xOff = -xSpread * 0.5 + (t / (turns - 1)) * xSpread;
+        pts.push(new THREE.Vector3(xOff, 0, -halfL));
+        pts.push(new THREE.Vector3(xOff, 0, halfL));
+        pts.push(new THREE.Vector3(xOff, loopH, halfL));
+        pts.push(new THREE.Vector3(xOff, loopH, -halfL));
+      }
+      pts.push(new THREE.Vector3(xSpread * 0.5, 0, -halfL));
+      pts.push(new THREE.Vector3(0, 0, 1.35));
+      // 为了确保清晰5匝矩形环，每匝单独画光滑跑道环
+      const group = new THREE.Group();
+      for (let t = 0; t < turns; t++) {
+        const xOff = -xSpread * 0.5 + (t / (turns - 1)) * xSpread;
+        const loopPts = [
+          new THREE.Vector3(xOff, 0, -halfL),
+          new THREE.Vector3(xOff, 0, 0),
+          new THREE.Vector3(xOff, 0, halfL),
+          new THREE.Vector3(xOff + 0.015, loopH * 0.5, halfL + 0.05),
+          new THREE.Vector3(xOff + 0.015, loopH, halfL),
+          new THREE.Vector3(xOff + 0.015, loopH, 0),
+          new THREE.Vector3(xOff + 0.015, loopH, -halfL),
+          new THREE.Vector3(xOff, loopH * 0.5, -halfL - 0.05),
+          new THREE.Vector3(xOff, 0, -halfL)
+        ];
+        const curve = new THREE.CatmullRomCurve3(loopPts, true, 'catmullrom', 0.2);
+        const geo = new THREE.TubeGeometry(curve, 72, 0.016, 8, true);
+        const mesh = new THREE.Mesh(geo, conductorCopperMat);
+        mesh.castShadow = true;
+        group.add(mesh);
+      }
+      // 前后接入引线
+      const leadBack = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 10), conductorCopperMat);
+      leadBack.rotation.x = Math.PI / 2;
+      leadBack.position.set(0, 0, -1.26);
+      group.add(leadBack);
+
+      const leadFront = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 10), conductorCopperMat);
+      leadFront.rotation.x = Math.PI / 2;
+      leadFront.position.set(0, 0, 1.26);
+      group.add(leadFront);
+      return group;
+    }
+    coilGroup.add(build5TurnCoil());
+
+    // 隐形宽碰撞盒方便用户直接鼠标拖拽导线支架
+    const dragHitBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.6, 1.1, 2.9),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    dragHitBox.position.set(0, 0.55, 0);
+    wireBridgeGroup.add(dragHitBox);
+
+    // 3.5 动态连接线与电流微粒流
+    const leadWireMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.45 });
+    const redLeadMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
+    const dynamicWireGroup = new THREE.Group();
+    scene.add(dynamicWireGroup);
+
+    let activeCircuitCurve = null;
+    const wireMeshes = [];
+
+    // 电流黄色发光微粒
+    const particleCount = 34;
+    const particles = [];
+    const particleGeo = new THREE.SphereGeometry(0.036, 12, 12);
+    const particleMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    for (let i = 0; i < particleCount; i++) {
+      const p = new THREE.Mesh(particleGeo, particleMat);
+      p.visible = false;
+      scene.add(p);
+      particles.push(p);
+    }
+
+    // 导线周围淡蓝磁场指示圈（通电时渐显）
+    const fieldRingGroup = new THREE.Group();
+    wireCarrier.add(fieldRingGroup);
+    const fieldRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide
+    });
+    for (const zPos of [-0.45, 0, 0.45]) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.14, 32), fieldRingMat);
+      ring.position.set(0, 0, zPos);
+      fieldRingGroup.add(ring);
+    }
+
+    // --- 4. 实验状态与物理参数 ---
+    const state = {
+      switchClosed: false,
+      reversedPolarity: false, // false: 正向 (+在-Z); true: 反向 (+在+Z)
+      heightCm: 1.5,           // 1.0 ~ 8.0 cm
+      coilMode: false,         // false: 单根直导线, true: 5匝通电线圈
+      bridgeOffsetX: 0,        // -1.0 ~ 1.0
+      needleAngleDeg: 0,
+      needleVelDeg: 0,
+      batteryRotY: 0,
+      switchBladeAngle: 0.72,  // 弧度：打开约 41 度
+      particlePhase: 0
+    };
+
+    function getWireY() {
+      // 1cm -> y = 0.37 (贴近指南针玻璃盖上方), 8cm -> y = 0.93
+      return 0.37 + (state.heightCm - 1.0) * 0.08;
+    }
+
+    function rebuildCircuitWires() {
+      for (const m of wireMeshes) {
+        m.geometry.dispose();
+        dynamicWireGroup.remove(m);
+      }
+      wireMeshes.length = 0;
+
+      const wy = getWireY();
+      const bx = state.bridgeOffsetX;
+      wireBridgeGroup.position.x = bx;
+      wireCarrier.position.y = wy;
+
+      // 路径 1: 电池后端 (-2.1, 0.18, 0.15) -> 支架后端 (bx, wy, -1.35)
+      const pBatBack = new THREE.Vector3(-2.1, 0.18, 0.15);
+      const pStandBack = new THREE.Vector3(bx, wy, -1.35);
+      const c1 = new THREE.CatmullRomCurve3([
+        pBatBack,
+        new THREE.Vector3(-2.1, 0.12, -0.55),
+        new THREE.Vector3(-1.3, 0.06, -1.55),
+        new THREE.Vector3(bx, 0.12, -1.55),
+        pStandBack
+      ]);
+
+      // 路径 2: 支架前端 (bx, wy, 1.35) -> 开关后端 (2.05, 0.20, 0.31)
+      const pStandFront = new THREE.Vector3(bx, wy, 1.35);
+      const pSwBack = new THREE.Vector3(2.05, 0.20, 0.31);
+      const c2 = new THREE.CatmullRomCurve3([
+        pStandFront,
+        new THREE.Vector3(bx, 0.12, 1.55),
+        new THREE.Vector3(1.25, 0.06, 1.55),
+        new THREE.Vector3(2.05, 0.10, 0.05),
+        pSwBack
+      ]);
+
+      // 路径 3: 开关前端 (2.05, 0.20, 1.19) -> 电池前端 (-2.1, 0.18, 1.35)
+      const pSwFront = new THREE.Vector3(2.05, 0.20, 1.19);
+      const pBatFront = new THREE.Vector3(-2.1, 0.18, 1.35);
+      const c3 = new THREE.CatmullRomCurve3([
+        pSwFront,
+        new THREE.Vector3(2.05, 0.06, 1.82),
+        new THREE.Vector3(0.0, 0.04, 1.95),
+        new THREE.Vector3(-2.1, 0.06, 1.82),
+        pBatFront
+      ]);
+
+      const specs = [
+        { curve: c1, mat: redLeadMat },
+        { curve: c2, mat: leadWireMat },
+        { curve: c3, mat: leadWireMat }
+      ];
+      for (const s of specs) {
+        const geo = new THREE.TubeGeometry(s.curve, 36, 0.017, 8, false);
+        const mesh = new THREE.Mesh(geo, s.mat);
+        mesh.castShadow = true;
+        dynamicWireGroup.add(mesh);
+        wireMeshes.push(mesh);
+      }
+
+      // 构建完整闭合回路供黄色电流粒子沿线流动
+      const loopPts = [
+        ...c1.getPoints(16),
+        new THREE.Vector3(bx, wy, -0.6),
+        new THREE.Vector3(bx, wy, 0.6),
+        ...c2.getPoints(16),
+        new THREE.Vector3(2.05, 0.22, 0.75),
+        ...c3.getPoints(16),
+        new THREE.Vector3(-2.1, 0.28, 0.75)
+      ];
+      activeCircuitCurve = new THREE.CatmullRomCurve3(loopPts, true, 'catmullrom', 0.15);
+    }
+
+    rebuildCircuitWires();
+
+    // --- 5. DOM 元素与交互绑定 ---
+    const btnSwitch = document.getElementById('btn-switch');
+    const btnPolarity = document.getElementById('btn-polarity');
+    const sliderHeight = document.getElementById('slider-height');
+    const heightReadout = document.getElementById('height-readout');
+    const btnWireMode = document.getElementById('btn-wire-mode');
+    const btnReset = document.getElementById('btn-reset');
+    const btnRecord = document.getElementById('btn-record');
+
+    const statusPill = document.getElementById('status-pill');
+    const obsPolarity = document.getElementById('obs-polarity');
+    const obsMode = document.getElementById('obs-mode');
+    const obsHeight = document.getElementById('obs-height');
+    const obsOffset = document.getElementById('obs-offset');
+    const obsAngle = document.getElementById('obs-angle');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function updateHudControls() {
+      btnSwitch.classList.toggle('btn-active', state.switchClosed);
+      btnSwitch.textContent = state.switchClosed ? '⚡ 断开开关' : '⚡ 闭合开关';
+      statusPill.textContent = state.switchClosed ? '电路闭合 (通电)' : '电路断开';
+      statusPill.classList.toggle('active', state.switchClosed);
+
+      obsPolarity.textContent = state.reversedPolarity ? '反向 (- → +)' : '正向 (+ → -)';
+      obsMode.textContent = state.coilMode ? '5匝通电线圈' : '单根直导线';
+      btnWireMode.textContent = `导线形态：${state.coilMode ? '5匝通电线圈' : '单根直导线'}`;
+      heightReadout.textContent = `${state.heightCm.toFixed(1)} cm`;
+      obsHeight.textContent = `${state.heightCm.toFixed(1)} cm`;
+
+      const absOff = Math.abs(state.bridgeOffsetX);
+      if (absOff < 0.08) {
+        obsOffset.textContent = '正上方';
+      } else {
+        const dirTxt = state.bridgeOffsetX > 0 ? '偏东' : '偏西';
+        obsOffset.textContent = `${dirTxt} ${(absOff * 5).toFixed(1)} cm`;
+      }
+    }
+
+    btnSwitch.addEventListener('click', () => {
+      state.switchClosed = !state.switchClosed;
+      updateHudControls();
+    });
+
+    btnPolarity.addEventListener('click', () => {
+      state.reversedPolarity = !state.reversedPolarity;
+      updateHudControls();
+    });
+
+    sliderHeight.addEventListener('input', (e) => {
+      state.heightCm = parseFloat(e.target.value);
+      rebuildCircuitWires();
+      updateHudControls();
+    });
+
+    btnWireMode.addEventListener('click', () => {
+      state.coilMode = !state.coilMode;
+      straightWireMesh.visible = !state.coilMode;
+      coilGroup.visible = state.coilMode;
+      updateHudControls();
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function computeTargetDeflectionDeg() {
+      if (!state.switchClosed) return 0;
+      const distFactor = 1.0 / (0.62 + state.heightCm * 0.42);
+      const lateralFactor = 1.0 / (1.0 + state.bridgeOffsetX * state.bridgeOffsetX * 3.8);
+      const coilMult = state.coilMode ? 2.15 : 1.0;
+      const rawDeg = 54 * distFactor * lateralFactor * coilMult;
+      const clampedDeg = Math.min(78, rawDeg);
+      const sign = state.reversedPolarity ? -1 : 1;
+      return sign * clampedDeg;
+    }
+
+    function recordObservation() {
+      const condition = `开关:${state.switchClosed ? '闭合' : '断开'} | 极性:${state.reversedPolarity ? '反向' : '正向'} | 形态:${state.coilMode ? '5匝线圈' : '直导线'} | 高度:${state.heightCm.toFixed(1)}cm`;
+      const absA = Math.abs(state.needleAngleDeg);
+      const dir = absA < 0.8 ? '静止指北' : (state.needleAngleDeg > 0 ? `向东偏转 ${absA.toFixed(1)}°` : `向西偏转 ${absA.toFixed(1)}°`);
+      const observation = `磁针${dir}`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast(`已记录现象：${observation}`);
+    }
+
+    btnReset.addEventListener('click', resetView);
+    btnRecord.addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    // --- 6. 鼠标拖拽导线支架左右移近/移远指南针 ---
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.5);
+    const hitPoint = new THREE.Vector3();
+    let isDraggingBridge = false;
+    let dragStartOffsetX = 0;
+    let dragStartWorldX = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObject(dragHitBox, false);
+      if (hits.length > 0 && raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+        isDraggingBridge = true;
+        dragStartOffsetX = state.bridgeOffsetX;
+        dragStartWorldX = hitPoint.x;
+        controls.enabled = false;
+        renderer.domElement.style.cursor = 'grabbing';
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDraggingBridge) return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+        const dx = hitPoint.x - dragStartWorldX;
+        state.bridgeOffsetX = Math.max(-1.05, Math.min(1.05, dragStartOffsetX + dx));
+        if (Math.abs(state.bridgeOffsetX) < 0.05) state.bridgeOffsetX = 0;
+        rebuildCircuitWires();
+        updateHudControls();
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (isDraggingBridge) {
+        isDraggingBridge = false;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+      }
+    });
+
+    // --- 7. 主循环与物理动画 ---
+    let lastTime = performance.now();
+    updateHudControls();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // 1) 闸刀平滑开合
+      const targetBlade = state.switchClosed ? 0.0 : 0.72;
+      state.switchBladeAngle += (targetBlade - state.switchBladeAngle) * Math.min(1, dt * 14);
+      knifePivot.rotation.x = -state.switchBladeAngle;
+
+      // 2) 电池极性反转旋转动画（附带微抬避让防止穿模）
+      const targetBatRot = state.reversedPolarity ? Math.PI : 0;
+      const rotDiff = targetBatRot - state.batteryRotY;
+      state.batteryRotY += rotDiff * Math.min(1, dt * 10);
+      batteryPivot.rotation.y = state.batteryRotY;
+      batteryPivot.position.y = 0.29 + Math.sin(state.batteryRotY) * 0.14;
+
+      // 3) 磁针安培力阻尼震荡物理模型
+      const targetDeg = computeTargetDeflectionDeg();
+      const stiffness = 42.0;
+      const damping = 5.4;
+      const accel = (targetDeg - state.needleAngleDeg) * stiffness - state.needleVelDeg * damping;
+      state.needleVelDeg += accel * dt;
+      state.needleAngleDeg += state.needleVelDeg * dt;
+      // 顺时针偏转为向东（-Y 旋转在 Three.js 为顺时针）
+      needleGroup.rotation.y = -THREE.MathUtils.degToRad(state.needleAngleDeg);
+
+      // 更新实时偏转角读数
+      const absA = Math.abs(state.needleAngleDeg);
+      if (absA < 0.6) {
+        obsAngle.textContent = '0.0° (指北)';
+      } else {
+        obsAngle.textContent = state.needleAngleDeg > 0 ? `东偏 ${absA.toFixed(1)}°` : `西偏 ${absA.toFixed(1)}°`;
+      }
+
+      // 4) 黄色电流微粒流动与磁场指示环
+      if (state.switchClosed && activeCircuitCurve) {
+        const speed = (state.coilMode ? 0.42 : 0.34) * (state.reversedPolarity ? -1 : 1);
+        state.particlePhase = (state.particlePhase + speed * dt + 10) % 1;
+        for (let i = 0; i < particleCount; i++) {
+          const u = (state.particlePhase + i / particleCount) % 1;
+          const pt = activeCircuitCurve.getPointAt(u);
+          particles[i].position.copy(pt);
+          particles[i].visible = true;
+        }
+        const pulse = 0.28 + 0.14 * Math.sin(now * 0.008);
+        fieldRingMat.opacity += (pulse - fieldRingMat.opacity) * Math.min(1, dt * 8);
+      } else {
+        for (let i = 0; i < particleCount; i++) {
+          particles[i].visible = false;
+        }
+        fieldRingMat.opacity += (0 - fieldRingMat.opacity) * Math.min(1, dt * 10);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

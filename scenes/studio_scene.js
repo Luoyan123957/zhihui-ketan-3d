@@ -58,12 +58,14 @@ export function createStudioLessonScene(container, callbacks, mode, view, build)
   }]));
   const visuals = createFaultVisuals(rig, shots, callbacks.onFaultViewChange);
   const state = { ...lesson.baseline, engine: lesson.engine, mode, faultType: 'none',
-    elapsed: 0, running: false, paused: false, scaleNotice: lesson.scaleNotice ? SCALE_NOTICE : '' };
+    elapsed: 0, running: false, paused: false,
+    scaleNotice: typeof lesson.scaleNotice === 'string' ? lesson.scaleNotice : (lesson.scaleNotice ? SCALE_NOTICE : '') };
   let settings = { ...lesson.baseline };
   let outcome;
   let previousTime;
   let emission = 0;
   let pendingRecord = false;
+  let lastSoundKey = '';
 
   function getState() { return { ...state, ...outcome }; }
   function recordCurrent() {
@@ -76,6 +78,12 @@ export function createStudioLessonScene(container, callbacks, mode, view, build)
     const active = state.running && !state.paused;
     if (active) state.elapsed += dt;
     outcome = model.update(state, state.paused ? 0 : dt);
+    if (outcome?.soundKey && outcome.soundKey !== lastSoundKey) {
+      lastSoundKey = outcome.soundKey;
+      callbacks.onSound?.(outcome.soundEffect || 'short');
+    } else if (!outcome?.soundKey) {
+      lastSoundKey = '';
+    }
     if (active && outcome.done) {
       state.running = false;
       if (pendingRecord && callbacks.canManipulate?.() !== false) recordCurrent();

@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>火山喷发的成因及作用 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 315px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #b45309;
+      background: #fef3c7;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      min-width: 255px;
+      max-width: 305px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; font-variant-numeric: tabular-nums; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #dcfce7;
+      color: #15803d;
+    }
+    .status-pill.rising {
+      background: #fef3c7;
+      color: #b45309;
+    }
+    .status-pill.erupting {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 10px;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      max-width: calc(100% - 24px);
+      z-index: 10;
+    }
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .ctrl-btn:hover {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+    .ctrl-btn:active { transform: translateY(0); }
+    .ctrl-btn.active-toggle {
+      background: #ffedd5;
+      border-color: #fb923c;
+      color: #c2410c;
+    }
+    .slider-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-radius: 10px;
+      padding: 5px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #9a3412;
+    }
+    .slider-wrap input[type="range"] {
+      width: 135px;
+      accent-color: #ea580c;
+      cursor: pointer;
+    }
+    .slider-val {
+      min-width: 38px;
+      text-align: right;
+      color: #c2410c;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #ffffff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 680px) {
+      .hud-left { max-width: 200px; padding: 9px 11px; }
+      .hud-right { min-width: 195px; padding: 9px 11px; }
+      .hud-title { font-size: 14.5px; }
+      .slider-wrap input[type="range"] { width: 92px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">五年级上 · 第二单元 地球表面的变化</div>
+    <div class="hud-title">《火山喷发的成因及作用》</div>
+    <div class="hud-tip">拖动旋转视角观察剖面；调节底部模拟热源强度，观察压力表、岩浆路径与地表变化。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>实时观测读数</span>
+      <span id="status-pill" class="status-pill">低压稳定</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">模拟热源强度</span>
+      <span id="obs-heat" class="obs-val">15 %</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">内部压力读数</span>
+      <span id="obs-pressure" class="obs-val">14.0 MPa</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">岩浆通道动态</span>
+      <span id="obs-magma" class="obs-val">聚积于底部岩浆房</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">地表形态观测</span>
+      <span id="obs-surface" class="obs-val">原始火山锥坡面</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <label class="slider-wrap">
+      <span>🔥 模拟热源强度</span>
+      <input id="heat-slider" type="range" min="0" max="100" step="1" value="15" />
+      <span id="heat-label" class="slider-val">15%</span>
+    </label>
+    <button id="btn-cutaway" class="ctrl-btn active-toggle">🪵 剖面 / 完整火山视角</button>
+    <button id="btn-reset-surface" class="ctrl-btn">🏔 重置火山地表</button>
+    <button id="btn-reset-view" class="ctrl-btn">🔄 重置视角</button>
+    <button id="btn-record" class="ctrl-btn">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 60);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 6, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 6.8, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 18;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0008;
+    scene.add(dirLight);
+
+    // 程序化 CanvasTexture
+    function createTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e7dccb';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 95; i++) {
+        const y = (i / 95) * 512;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(182, 152, 118, 0.14)' : 'rgba(255, 250, 240, 0.18)';
+        ctx.lineWidth = 1.5 + (i % 3);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= 512; x += 32) {
+          ctx.lineTo(x, y + Math.sin(x * 0.025 + i) * 3.5);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 512; g += 64) {
+        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(512, g); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.5);
+      return tex;
+    }
+
+    function createVolcanoSlopeTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#57534e');
+      grad.addColorStop(0.45, '#6d5c4d');
+      grad.addColorStop(1, '#58483c');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // 放射状火山沟壑与岩石颗粒
+      for (let i = 0; i < 42; i++) {
+        const x = (i / 42) * 512;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(41, 37, 36, 0.25)' : 'rgba(168, 162, 158, 0.14)';
+        ctx.lineWidth = 3 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + Math.sin(i * 1.9) * 14, 256);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 1600; i++) {
+        const x = (Math.sin(i * 19.7) * 41234.5 % 1 + 1) % 1 * 512;
+        const y = (Math.cos(i * 47.3) * 18345.2 % 1 + 1) % 1 * 256;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(28, 25, 23, 0.28)' : 'rgba(214, 211, 209, 0.12)';
+        ctx.fillRect(x, y, 2.2, 2.2);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createRockLayerTexture(baseHex, streakHex, speckHex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 128);
+      for (let y = 10; y < 128; y += 18) {
+        ctx.strokeStyle = streakHex;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= 256; x += 16) {
+          ctx.lineTo(x, y + Math.sin(x * 0.05 + y) * 3);
+        }
+        ctx.stroke();
+      }
+      for (let i = 0; i < 500; i++) {
+        const x = (Math.sin(i * 13.7) * 29123 % 1 + 1) % 1 * 256;
+        const y = (Math.cos(i * 31.1) * 17234 % 1 + 1) % 1 * 128;
+        ctx.fillStyle = speckHex;
+        ctx.fillRect(x, y, 2, 2);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createCrossSectionTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // 对应 y=0.16 ~ 1.72 在 0..512 高度的 4 个地壳层
+      const layers = [
+        { y0: 0, y1: 112, c1: '#44403c', c2: '#292524', name: '底层玄武岩' },
+        { y0: 112, y1: 230, c1: '#9a5b3c', c2: '#7c4328', name: '下沉积岩层' },
+        { y0: 230, y1: 356, c1: '#c69f68', c2: '#a67f48', name: '上沉积岩层' },
+        { y0: 356, y1: 512, c1: '#685b52', c2: '#4d433c', name: '火山灰岩层' }
+      ];
+
+      layers.forEach((lay) => {
+        const g = ctx.createLinearGradient(0, 512 - lay.y1, 0, 512 - lay.y0);
+        g.addColorStop(0, lay.c1);
+        g.addColorStop(1, lay.c2);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 512 - lay.y1, 512, lay.y1 - lay.y0);
+
+        // 沉积纹理波浪线
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 2;
+        for (let k = lay.y0 + 18; k < lay.y1 - 8; k += 24) {
+          const py = 512 - k;
+          ctx.beginPath();
+          ctx.moveTo(0, py);
+          for (let x = 0; x <= 512; x += 24) {
+            ctx.lineTo(x, py + Math.sin(x * 0.03 + k) * 4);
+          }
+          ctx.stroke();
+        }
+      });
+
+      // 层间分界线
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+      ctx.lineWidth = 3;
+      [112, 230, 356].forEach((y) => {
+        const py = 512 - y;
+        ctx.beginPath();
+        ctx.moveTo(0, py);
+        for (let x = 0; x <= 512; x += 24) {
+          ctx.lineTo(x, py + Math.sin(x * 0.025 + y) * 5);
+        }
+        ctx.stroke();
+      });
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createMagmaTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 256, 256);
+      grad.addColorStop(0, '#ea580c');
+      grad.addColorStop(0.5, '#f97316');
+      grad.addColorStop(1, '#dc2626');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+
+      // 炽热脉络与暗色半凝固斑块
+      for (let i = 0; i < 60; i++) {
+        const x = (Math.sin(i * 19.3) * 19234 % 1 + 1) % 1 * 256;
+        const y = (Math.cos(i * 41.7) * 23145 % 1 + 1) % 1 * 256;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(254, 240, 138, 0.72)' : 'rgba(127, 29, 29, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 8 + (i % 14), 5 + (i % 9), i, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createPressureGaugeTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      const cx = 256, cy = 256, r = 236;
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#334155';
+      ctx.stroke();
+
+      // 彩色压力弧区: 0..100 MPa 对应 135° -> 405° (顺时针 270°)
+      const startA = Math.PI * 0.75;
+      const spanA = Math.PI * 1.5;
+
+      function drawArcZone(fromPct, toPct, color) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 182, startA + fromPct * spanA, startA + toPct * spanA);
+        ctx.lineWidth = 22;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+      drawArcZone(0, 0.35, '#22c55e');
+      drawArcZone(0.35, 0.65, '#f59e0b');
+      drawArcZone(0.65, 1.0, '#ef4444');
+
+      // 刻度线与数字
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (let v = 0; v <= 100; v += 5) {
+        const a = startA + (v / 100) * spanA;
+        const isMajor = v % 20 === 0;
+        const rIn = isMajor ? 148 : 162;
+        const rOut = 194;
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = isMajor ? 4.5 : 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+        ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+        ctx.stroke();
+
+        if (isMajor) {
+          ctx.fillText(String(v), cx + Math.cos(a) * 118, cy + Math.sin(a) * 118);
+        }
+      }
+
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText('地壳内部压力', cx, cy + 72);
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 20px "PingFang SC", sans-serif';
+      ctx.fillText('MPa (兆帕)', cx, cy + 104);
+
+      // 喷发临界标记
+      const critA = startA + 0.65 * spanA;
+      ctx.fillStyle = '#dc2626';
+      ctx.font = 'bold 18px "PingFang SC", sans-serif';
+      ctx.fillText('临界', cx + Math.cos(critA) * 212, cy + Math.sin(critA) * 212);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createLabelTexture(title, sub) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 88;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 256, 88);
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(0, 0, 256, 10);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 252, 84);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 128, 44);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '18px "PingFang SC", sans-serif';
+      ctx.fillText(sub, 128, 72);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 实验台面 (y = 0)
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createTableTexture(), roughness: 0.72, metalness: 0.04 })
+    );
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // 1. 底部模拟热源炉盘 (y = 0 ~ 0.16)
+    const heaterGroup = new THREE.Group();
+    scene.add(heaterGroup);
+
+    const stoveMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.65 });
+    const stoveBody = new THREE.Mesh(new THREE.CylinderGeometry(1.74, 1.84, 0.16, 48), stoveMat);
+    stoveBody.position.set(0, 0.08, 0);
+    stoveBody.castShadow = true;
+    stoveBody.receiveShadow = true;
+    heaterGroup.add(stoveBody);
+
+    // 前置控制面板盒与旋钮
+    const ctrlBox = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.24), stoveMat);
+    ctrlBox.position.set(0, 0.07, 1.76);
+    ctrlBox.castShadow = true;
+    heaterGroup.add(ctrlBox);
+
+    const knobGroup = new THREE.Group();
+    knobGroup.position.set(0, 0.08, 1.89);
+    const knobBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.06, 0.05, 20),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.6 })
+    );
+    knobBody.rotation.x = Math.PI / 2;
+    knobGroup.add(knobBody);
+    const knobTick = new THREE.Mesh(
+      new THREE.BoxGeometry(0.012, 0.045, 0.02),
+      new THREE.MeshBasicMaterial({ color: 0xea580c })
+    );
+    knobTick.position.set(0, 0.025, 0.024);
+    knobGroup.add(knobTick);
+    heaterGroup.add(knobGroup);
+
+    const heaterLedMat = new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 0.4
+    });
+    const heaterLed = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 12), heaterLedMat);
+    heaterLed.position.set(0.24, 0.08, 1.88);
+    heaterGroup.add(heaterLed);
+
+    // 发热盘发光圈 (y = 0.164)
+    const heaterGlowMat = new THREE.MeshStandardMaterial({
+      color: 0x451a03,
+      emissive: 0xff4500,
+      emissiveIntensity: 0.25,
+      roughness: 0.4
+    });
+    const heaterDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.015, 36), heaterGlowMat);
+    heaterDisc.position.set(0, 0.165, 0);
+    heaterGroup.add(heaterDisc);
+
+    [0.32, 0.50, 0.66].forEach((r) => {
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(r, 0.02, 10, 36), heaterGlowMat);
+      coil.rotation.x = Math.PI / 2;
+      coil.position.set(0, 0.175, 0);
+      heaterGroup.add(coil);
+    });
+
+    const heatLight = new THREE.PointLight(0xff5500, 0.4, 4.5);
+    heatLight.position.set(0, 0.35, 0);
+    scene.add(heatLight);
+
+    // 热源铭牌
+    const heaterPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.22, 0.03),
+      new THREE.MeshStandardMaterial({ map: createLabelTexture('模拟热源', '地幔热能供给', '#ea580c'), roughness: 0.5 })
+    );
+    heaterPlate.position.set(0.95, 0.11, 1.72);
+    heaterPlate.rotation.x = -0.35;
+    heaterGroup.add(heaterPlate);
+
+    // 2. 分层火山地质模型 (置于 y = 0.16 上)
+    const volcanoShakeGroup = new THREE.Group();
+    scene.add(volcanoShakeGroup);
+
+    const volcanoGroup = new THREE.Group();
+    volcanoShakeGroup.add(volcanoGroup);
+
+    const layerDefs = [
+      { y0: 0.16, y1: 0.50, rBot: 1.62, rTop: 1.34, mat: new THREE.MeshStandardMaterial({ map: createRockLayerTexture('#44403c', 'rgba(28,25,23,0.4)', 'rgba(168,162,158,0.2)'), roughness: 0.92 }) },
+      { y0: 0.50, y1: 0.86, rBot: 1.34, rTop: 1.04, mat: new THREE.MeshStandardMaterial({ map: createRockLayerTexture('#9a5b3c', 'rgba(92,43,23,0.4)', 'rgba(254,215,170,0.2)'), roughness: 0.9 }) },
+      { y0: 0.86, y1: 1.24, rBot: 1.04, rTop: 0.73, mat: new THREE.MeshStandardMaterial({ map: createRockLayerTexture('#c69f68', 'rgba(120,83,39,0.35)', 'rgba(255,251,235,0.25)'), roughness: 0.88 }) },
+      { y0: 1.24, y1: 1.72, rBot: 0.73, rTop: 0.34, mat: new THREE.MeshStandardMaterial({ map: createVolcanoSlopeTexture(), roughness: 0.94 }) }
+    ];
+
+    // 3/4 主体 (thetaStart = PI/2, thetaLength = 1.5*PI -> 留出 [0, PI/2] 朝向相机)
+    layerDefs.forEach((ld) => {
+      const h = ld.y1 - ld.y0;
+      const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(ld.rTop, ld.rBot, h, 42, 1, false, Math.PI * 0.5, Math.PI * 1.5),
+        ld.mat
+      );
+      mesh.position.y = ld.y0 + h / 2;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      volcanoGroup.add(mesh);
+    });
+
+    // 火山口顶部环形凹陷与黑灰内壁
+    const craterRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.32, 0.045, 12, 32, Math.PI * 1.5),
+      new THREE.MeshStandardMaterial({ color: 0x3f3732, roughness: 0.95 })
+    );
+    craterRim.rotation.x = Math.PI / 2;
+    craterRim.rotation.z = -Math.PI / 2;
+    craterRim.position.y = 1.72;
+    volcanoGroup.add(craterRim);
+
+    // 可切合的 1/4 前右外壳块 (thetaStart = 0, thetaLength = PI/2)
+    const wedgeGroup = new THREE.Group();
+    layerDefs.forEach((ld) => {
+      const h = ld.y1 - ld.y0;
+      const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(ld.rTop, ld.rBot, h, 16, 1, false, 0, Math.PI * 0.5),
+        ld.mat
+      );
+      mesh.position.y = ld.y0 + h / 2;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      wedgeGroup.add(mesh);
+    });
+    const wedgeCraterRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.32, 0.045, 12, 16, Math.PI * 0.5),
+      new THREE.MeshStandardMaterial({ color: 0x3f3732, roughness: 0.95 })
+    );
+    wedgeCraterRim.rotation.x = Math.PI / 2;
+    wedgeCraterRim.rotation.z = 0;
+    wedgeCraterRim.position.y = 1.72;
+    wedgeGroup.add(wedgeCraterRim);
+    wedgeGroup.visible = false; // 默认开启剖面视角
+    volcanoGroup.add(wedgeGroup);
+
+    // 剖面两个垂直地质切面墙 (沿 +Z 和 +X)
+    const crossSectionGroup = new THREE.Group();
+    const csShape = new THREE.Shape();
+    csShape.moveTo(0.06, 0.16);
+    csShape.lineTo(1.62, 0.16);
+    csShape.lineTo(0.34, 1.72);
+    csShape.lineTo(0.06, 1.72);
+    csShape.closePath();
+
+    const csGeo = new THREE.ShapeGeometry(csShape);
+    // 归一化 UV 到 0..1 以便清晰映射 4 层地质贴图
+    const posAttr = csGeo.attributes.position;
+    const uvArr = [];
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i);
+      const y = posAttr.getY(i);
+      uvArr.push((x - 0.06) / 1.56, (y - 0.16) / 1.56);
+    }
+    csGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+
+    const csMat = new THREE.MeshStandardMaterial({
+      map: createCrossSectionTexture(),
+      roughness: 0.88,
+      side: THREE.DoubleSide
+    });
+
+    // +X 切面 (x >= 0, z = 0)
+    const faceX = new THREE.Mesh(csGeo, csMat);
+    faceX.receiveShadow = true;
+    crossSectionGroup.add(faceX);
+
+    // +Z 切面 (z >= 0, x = 0) -> 绕 Y 轴旋转 -90°
+    const faceZ = new THREE.Mesh(csGeo, csMat);
+    faceZ.rotation.y = -Math.PI / 2;
+    faceZ.receiveShadow = true;
+    crossSectionGroup.add(faceZ);
+    volcanoGroup.add(crossSectionGroup);
+
+    // 地幔岩浆房 (底部中央，受热膨胀)
+    const magmaTex = createMagmaTexture();
+    const magmaMat = new THREE.MeshStandardMaterial({
+      map: magmaTex,
+      emissive: 0xff4500,
+      emissiveMap: magmaTex,
+      emissiveIntensity: 0.85,
+      roughness: 0.35
+    });
+    const magmaChamber = new THREE.Mesh(new THREE.SphereGeometry(0.45, 28, 20), magmaMat);
+    magmaChamber.scale.set(1.18, 0.52, 1.18);
+    magmaChamber.position.set(0, 0.36, 0);
+    volcanoGroup.add(magmaChamber);
+
+    // 岩浆主通道外壳槽 (暗色通道壁) + 动态上涌岩浆柱
+    const conduitBack = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.13, 1.32, 20, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x291a14, roughness: 0.9, side: THREE.DoubleSide })
+    );
+    conduitBack.position.set(0, 1.06, 0);
+    volcanoGroup.add(conduitBack);
+
+    const magmaColumn = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.088, 0.105, 1, 20),
+      magmaMat
+    );
+    magmaColumn.position.set(0, 0.42, 0);
+    volcanoGroup.add(magmaColumn);
+
+    // 薄弱侧隙通道 (从主通道 y=0.88 向右前切面斜上伸向斜坡薄弱处)
+    const fissureGroup = new THREE.Group();
+    const fissureDir = new THREE.Vector3(0.56, 0.24, 0.56); // 指向右前斜坡薄弱点
+    const fissureLen = fissureDir.length();
+    const fissureTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.048, fissureLen, 14),
+      magmaMat
+    );
+    fissureTube.position.set(0.28, 1.00, 0.28);
+    fissureTube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), fissureDir.clone().normalize());
+    fissureGroup.add(fissureTube);
+
+    // 侧隙溢出小熔岩舌 (在压力较高时从侧翼薄弱点渗出)
+    const flankLava = new THREE.Mesh(
+      new THREE.SphereGeometry(0.095, 14, 12),
+      magmaMat
+    );
+    flankLava.scale.set(1.2, 0.65, 1.2);
+    flankLava.position.set(0.56, 1.12, 0.56);
+    flankLava.visible = false;
+    fissureGroup.add(flankLava);
+    volcanoGroup.add(fissureGroup);
+
+    // 火山口熔岩池顶面
+    const craterLava = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.18, 0.06, 24),
+      magmaMat
+    );
+    craterLava.position.set(0, 1.69, 0);
+    craterLava.visible = false;
+    volcanoGroup.add(craterLava);
+
+    // 3. 沿火山斜坡流淌的亮橙熔岩流 + 冷却凝固增厚的新岩浆堆积层
+    const lavaFlows = [];
+    const cooledCrusts = [];
+    const slopeAngles = [
+      { ang: Math.PI * 0.72, onWedge: false },
+      { ang: Math.PI * 1.05, onWedge: false },
+      { ang: Math.PI * 1.38, onWedge: false },
+      { ang: Math.PI * 1.72, onWedge: false },
+      { ang: Math.PI * 0.24, onWedge: true }
+    ];
+
+    const cooledRockMat = new THREE.MeshStandardMaterial({
+      color: 0x451a14,
+      emissive: 0x7c1d0c,
+      emissiveIntensity: 0.18,
+      roughness: 0.88,
+      metalness: 0.08
+    });
+    const activeLavaMat = new THREE.MeshStandardMaterial({
+      map: magmaTex,
+      emissive: 0xff5500,
+      emissiveMap: magmaTex,
+      emissiveIntensity: 1.45,
+      roughness: 0.25
+    });
+
+    // 斜坡几何斜率计算: (0.34, 1.72) -> (1.62, 0.16), dx=1.28, dy=-1.56, 斜边长 ≈ 2.018
+    const slopeLen = Math.hypot(1.28, 1.56);
+    const slopeTilt = Math.atan2(1.28, 1.56); // 相对竖直轴倾斜约 39.4°
+
+    slopeAngles.forEach((item, idx) => {
+      const parent = item.onWedge ? wedgeGroup : volcanoGroup;
+      const radialPivot = new THREE.Group();
+      radialPivot.rotation.y = item.ang;
+      parent.add(radialPivot);
+
+      // 流动的亮橙熔岩舌 (从顶部向下延展)
+      const flowPivot = new THREE.Group();
+      flowPivot.position.set(0, 1.72, 0.34);
+      flowPivot.rotation.x = slopeTilt;
+      radialPivot.add(flowPivot);
+
+      const flowRibbon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.065, 0.11, 1, 14),
+        activeLavaMat
+      );
+      flowRibbon.scale.set(1.2, 0.01, 0.45);
+      flowRibbon.position.set(0, -0.01, 0.02);
+      flowRibbon.visible = false;
+      flowPivot.add(flowRibbon);
+      lavaFlows.push({ mesh: flowRibbon, phase: idx * 0.2 });
+
+      // 冷却凝固增厚的深红褐岩浆堆积体 (真实加厚改变山坡形态!)
+      const crustMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.26, slopeLen * 0.92, 14),
+        cooledRockMat
+      );
+      crustMesh.position.set(0, -slopeLen * 0.46, 0.03);
+      crustMesh.scale.set(1.1, 1.0, 0.22);
+      crustMesh.visible = false;
+      crustMesh.castShadow = true;
+      crustMesh.receiveShadow = true;
+      flowPivot.add(crustMesh);
+
+      // 坡脚新堆积熔岩丘
+      const toeLobe = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 16, 12),
+        cooledRockMat
+      );
+      toeLobe.scale.set(1.15, 0.48, 0.95);
+      toeLobe.position.set(0, 0.20, 1.56);
+      toeLobe.visible = false;
+      toeLobe.castShadow = true;
+      toeLobe.receiveShadow = true;
+      radialPivot.add(toeLobe);
+
+      cooledCrusts.push({ crustMesh, toeLobe });
+    });
+
+    // 4. 喷发粒子系统: 亮橙熔岩喷泉粒子 + 灰白火山灰烟柱粒子
+    const lavaParticles = [];
+    const lavaGeo = new THREE.DodecahedronGeometry(0.042, 0);
+    const lavaParticleMat = new THREE.MeshBasicMaterial({ color: 0xff7a18 });
+    for (let i = 0; i < 65; i++) {
+      const m = new THREE.Mesh(lavaGeo, lavaParticleMat);
+      m.visible = false;
+      scene.add(m);
+      lavaParticles.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0 });
+    }
+
+    const ashParticles = [];
+    const ashGeo = new THREE.SphereGeometry(0.14, 10, 10);
+    for (let i = 0; i < 42; i++) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: i % 2 === 0 ? 0xd6d3d1 : 0x78716c,
+        transparent: true,
+        opacity: 0.65,
+        roughness: 1.0
+      });
+      const m = new THREE.Mesh(ashGeo, mat);
+      m.visible = false;
+      scene.add(m);
+      ashParticles.push({ mesh: m, mat, active: false, vx: 0, vy: 0, vz: 0, age: 0, maxAge: 2.2 });
+    }
+
+    function spawnLavaParticle(intensity) {
+      const p = lavaParticles.find((d) => !d.active);
+      if (!p) return;
+      p.active = true;
+      p.life = 0;
+      const ang = Math.random() * Math.PI * 2;
+      const speedOut = (0.35 + Math.random() * 0.75) * (0.7 + intensity * 0.6);
+      p.vx = Math.cos(ang) * speedOut;
+      p.vz = Math.sin(ang) * speedOut;
+      p.vy = (2.1 + Math.random() * 1.4) * (0.7 + intensity * 0.5);
+      p.mesh.position.set((Math.random() - 0.5) * 0.14, 1.72, (Math.random() - 0.5) * 0.14);
+      const s = 0.65 + Math.random() * 0.85;
+      p.mesh.scale.set(s, s, s);
+      p.mesh.visible = true;
+    }
+
+    function spawnAshParticle(intensity) {
+      const p = ashParticles.find((d) => !d.active);
+      if (!p) return;
+      p.active = true;
+      p.age = 0;
+      p.maxAge = 1.8 + Math.random() * 1.1;
+      const ang = Math.random() * Math.PI * 2;
+      p.vx = Math.cos(ang) * (0.12 + Math.random() * 0.25);
+      p.vz = Math.sin(ang) * (0.12 + Math.random() * 0.25);
+      p.vy = (0.95 + Math.random() * 0.55) * (0.8 + intensity * 0.45);
+      p.mesh.position.set((Math.random() - 0.5) * 0.22, 1.76, (Math.random() - 0.5) * 0.22);
+      p.mesh.scale.set(0.6, 0.6, 0.6);
+      p.mat.opacity = 0.68;
+      p.mesh.visible = true;
+    }
+
+    // 5. 高精度指针式压力表 (置于左前方台面)
+    const gaugeGroup = new THREE.Group();
+    gaugeGroup.position.set(-2.15, 0, 0.88);
+    gaugeGroup.rotation.y = 0.44;
+    scene.add(gaugeGroup);
+
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.75 });
+    const gaugeBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.06, 24), brassMat);
+    gaugeBase.position.y = 0.03;
+    gaugeBase.castShadow = true;
+    gaugeBase.receiveShadow = true;
+    gaugeGroup.add(gaugeBase);
+
+    const gaugeNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.36, 16), brassMat);
+    gaugeNeck.position.y = 0.24;
+    gaugeNeck.castShadow = true;
+    gaugeGroup.add(gaugeNeck);
+
+    const dialGroup = new THREE.Group();
+    dialGroup.position.set(0, 0.78, 0);
+    gaugeGroup.add(dialGroup);
+
+    const dialCase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 36), brassMat);
+    dialCase.rotation.x = Math.PI / 2;
+    dialCase.castShadow = true;
+    dialGroup.add(dialCase);
+
+    const dialFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.38, 36),
+      new THREE.MeshBasicMaterial({ map: createPressureGaugeTexture() })
+    );
+    dialFace.position.z = 0.062;
+    dialGroup.add(dialFace);
+
+    // 指针枢轴
+    const needlePivot = new THREE.Group();
+    needlePivot.position.set(0, 0, 0.072);
+    dialGroup.add(needlePivot);
+
+    const needleMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.022, 0.28, 0.01),
+      new THREE.MeshBasicMaterial({ color: 0xdc2626 })
+    );
+    needleMesh.position.y = 0.11;
+    needlePivot.add(needleMesh);
+
+    const needleCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.038, 0.018, 16),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 })
+    );
+    needleCap.rotation.x = Math.PI / 2;
+    needlePivot.add(needleCap);
+
+    // 导压金属管: 从火山底缘贴合台面连到压力表底部，无悬空
+    const pipeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-1.42, 0.24, 0.48),
+      new THREE.Vector3(-1.68, 0.04, 0.62),
+      new THREE.Vector3(-1.95, 0.04, 0.78),
+      new THREE.Vector3(-2.15, 0.04, 0.88)
+    ]);
+    const pipeMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(pipeCurve, 24, 0.028, 12, false),
+      brassMat
+    );
+    pipeMesh.castShadow = true;
+    scene.add(pipeMesh);
+
+    // 实验状态与交互控制
+    let heatTarget = 15;       // 0 ~ 100
+    let currentHeat = 15;      // 平滑过渡
+    let currentPressure = 14;  // 0 ~ 100 MPa
+    let isCutaway = true;
+    let depositLevel = 0;      // 0 ~ 1 凝固增厚新岩浆堆积程度 (喷发后保留)
+    let lavaTimer = 0;
+    let ashTimer = 0;
+
+    const heatSlider = document.getElementById('heat-slider');
+    const heatLabel = document.getElementById('heat-label');
+    const btnCutaway = document.getElementById('btn-cutaway');
+    const btnResetSurface = document.getElementById('btn-reset-surface');
+    const btnResetView = document.getElementById('btn-reset-view');
+    const btnRecord = document.getElementById('btn-record');
+
+    const statusPill = document.getElementById('status-pill');
+    const obsHeat = document.getElementById('obs-heat');
+    const obsPressure = document.getElementById('obs-pressure');
+    const obsMagma = document.getElementById('obs-magma');
+    const obsSurface = document.getElementById('obs-surface');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function updateHUD() {
+      const h = Math.round(heatTarget);
+      const p = currentPressure;
+      obsHeat.textContent = `${h} %`;
+      obsPressure.textContent = `${p.toFixed(1)} MPa`;
+      heatLabel.textContent = `${h}%`;
+
+      if (p >= 65) {
+        statusPill.textContent = '临界喷发中';
+        statusPill.className = 'status-pill erupting';
+        obsMagma.textContent = '沿主通道及侧隙剧烈喷出';
+      } else if (p >= 35) {
+        statusPill.textContent = '高压蓄积';
+        statusPill.className = 'status-pill rising';
+        obsMagma.textContent = '沿主通道与薄弱侧隙上涌';
+      } else {
+        statusPill.textContent = '低压稳定';
+        statusPill.className = 'status-pill';
+        obsMagma.textContent = p > 12 ? '岩浆房略微膨胀' : '聚积于底部岩浆房';
+      }
+
+      if (p >= 65) {
+        obsSurface.textContent = depositLevel > 0.35 ? '熔岩沿坡流淌并冷却增厚' : '火山口熔岩喷溢、斜坡漫流';
+      } else if (depositLevel > 0.08) {
+        const layers = depositLevel > 0.65 ? '明显增厚' : '局部堆积';
+        obsSurface.textContent = `坡面覆盖深红褐凝固岩浆层 (${layers})`;
+      } else {
+        obsSurface.textContent = '原始火山锥坡面';
+      }
+    }
+
+    function resetSurface() {
+      heatTarget = 0;
+      currentHeat = 0;
+      currentPressure = 2;
+      depositLevel = 0;
+      heatSlider.value = '0';
+      lavaParticles.forEach((p) => { p.active = false; p.mesh.visible = false; });
+      ashParticles.forEach((p) => { p.active = false; p.mesh.visible = false; });
+      lavaFlows.forEach((f) => { f.mesh.visible = false; });
+      cooledCrusts.forEach((c) => {
+        c.crustMesh.visible = false;
+        c.toeLobe.visible = false;
+      });
+      flankLava.visible = false;
+      craterLava.visible = false;
+      volcanoShakeGroup.position.set(0, 0, 0);
+      updateHUD();
+      showToast('已重置火山地表与热源状态');
+    }
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const h = Math.round(heatTarget);
+      const p = currentPressure.toFixed(1);
+      const viewMode = isCutaway ? '3/4 剖面视角' : '完整火山视角';
+      const condition = `模拟热源强度调至 ${h}%（${viewMode}），压力表读数 ${p} MPa`;
+      const observation = `岩浆状态：${obsMagma.textContent}；地表形态：${obsSurface.textContent}`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前火山模拟现象');
+    }
+
+    heatSlider.addEventListener('input', (e) => {
+      heatTarget = parseFloat(e.target.value);
+      updateHUD();
+    });
+
+    btnCutaway.addEventListener('click', () => {
+      isCutaway = !isCutaway;
+      crossSectionGroup.visible = isCutaway;
+      wedgeGroup.visible = !isCutaway;
+      btnCutaway.classList.toggle('active-toggle', isCutaway);
+      btnCutaway.textContent = isCutaway ? '🪵 剖面 / 完整火山视角' : '🌋 完整 / 剖面火山视角';
+    });
+
+    btnResetSurface.addEventListener('click', resetSurface);
+    btnResetView.addEventListener('click', resetView);
+    btnRecord.addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // 平滑更新热源与内部压力
+      currentHeat += (heatTarget - currentHeat) * Math.min(1, dt * 4.5);
+      const targetPressure = Math.min(98, 4 + currentHeat * 0.94);
+      currentPressure += (targetPressure - currentPressure) * Math.min(1, dt * 2.8);
+
+      const heatNorm = currentHeat / 100;
+      const pressNorm = currentPressure / 100;
+      const isErupting = currentPressure >= 65;
+      const eruptIntensity = isErupting ? Math.min(1, (currentPressure - 65) / 33) : 0;
+
+      // 1. 炉盘旋钮与发光强度
+      knobGroup.rotation.z = 2.2 - heatNorm * 4.4;
+      heaterGlowMat.emissiveIntensity = 0.15 + heatNorm * 2.2;
+      heaterLedMat.emissiveIntensity = 0.2 + heatNorm * 1.5;
+      heatLight.intensity = 0.2 + heatNorm * 2.6;
+
+      // 2. 岩浆纹理流动与岩浆房热膨胀
+      magmaTex.offset.y -= dt * (0.08 + pressNorm * 0.45);
+      magmaMat.emissiveIntensity = 0.65 + pressNorm * 1.35;
+      const pulse = 1 + Math.sin(elapsed * (2.5 + pressNorm * 4)) * 0.025 * pressNorm;
+      const chamberS = (1 + pressNorm * 0.24) * pulse;
+      magmaChamber.scale.set(1.18 * chamberS, 0.52 * chamberS, 1.18 * chamberS);
+
+      // 3. 岩浆主通道上涌高度 (0.38 -> 1.70)
+      const riseRatio = Math.min(1, Math.max(0.06, (currentPressure - 5) / 60));
+      const colH = 0.12 + riseRatio * 1.24;
+      magmaColumn.scale.set(1, colH, 1);
+      magmaColumn.position.y = 0.38 + colH / 2;
+
+      // 薄弱侧隙显示与侧翼溢流
+      const fissureScale = Math.max(0.01, Math.min(1, (currentPressure - 30) / 36));
+      fissureTube.visible = currentPressure > 30;
+      fissureTube.scale.set(0.75 + fissureScale * 0.3, fissureScale, 0.75 + fissureScale * 0.3);
+      flankLava.visible = currentPressure >= 60;
+      if (flankLava.visible) {
+        const flS = 0.5 + Math.min(1, (currentPressure - 60) / 30) * 0.7;
+        flankLava.scale.set(1.2 * flS, 0.65 * flS, 1.2 * flS);
+      }
+
+      // 火山口熔岩池
+      craterLava.visible = currentPressure >= 58;
+
+      // 4. 压力表指针准确偏转 (0..100MPa -> +0.75*PI .. -0.75*PI)
+      const a3d = -(0.75 * Math.PI + pressNorm * 1.5 * Math.PI);
+      const jitter = isErupting ? Math.sin(elapsed * 38) * 0.035 : 0;
+      needlePivot.rotation.z = a3d - Math.PI / 2 + jitter;
+
+      // 5. 喷发震动、粒子与斜坡熔岩流/冷却堆积增厚
+      if (isErupting) {
+        volcanoShakeGroup.position.x = Math.sin(elapsed * 47) * 0.008 * (0.4 + eruptIntensity);
+        volcanoShakeGroup.position.z = Math.cos(elapsed * 53) * 0.008 * (0.4 + eruptIntensity);
+
+        depositLevel = Math.min(1, depositLevel + dt * (0.11 + eruptIntensity * 0.12));
+
+        lavaTimer += dt;
+        if (lavaTimer >= 0.045 - eruptIntensity * 0.025) {
+          lavaTimer = 0;
+          spawnLavaParticle(eruptIntensity);
+        }
+        ashTimer += dt;
+        if (ashTimer >= 0.09 - eruptIntensity * 0.04) {
+          ashTimer = 0;
+          spawnAshParticle(eruptIntensity);
+        }
+
+        // 流动中的亮橙熔岩舌沿着斜坡向下延展
+        lavaFlows.forEach((f) => {
+          f.mesh.visible = true;
+          const len = Math.min(slopeLen * 0.92, (0.25 + depositLevel * 0.75) * slopeLen * 0.92);
+          const wave = 1 + Math.sin(elapsed * 5 + f.phase * 6) * 0.05;
+          f.mesh.scale.set(1.15 * wave, len, 0.45);
+          f.mesh.position.set(0, -len / 2, 0.045 + depositLevel * 0.05);
+        });
+      } else {
+        volcanoShakeGroup.position.set(0, 0, 0);
+        lavaFlows.forEach((f) => { f.mesh.visible = false; });
+      }
+
+      // 冷却凝固后的新岩浆堆积体（一旦喷发过就真实增厚并留在山坡上！）
+      if (depositLevel > 0.03) {
+        cooledCrusts.forEach((c) => {
+          c.crustMesh.visible = true;
+          const lenRatio = Math.min(1, depositLevel * 1.15);
+          const thick = 0.18 + depositLevel * 0.42;
+          c.crustMesh.scale.set(0.85 + depositLevel * 0.45, lenRatio, thick);
+          c.crustMesh.position.set(0, -(slopeLen * 0.92 * lenRatio) / 2, 0.015 + thick * 0.12);
+
+          if (depositLevel > 0.35) {
+            c.toeLobe.visible = true;
+            const lobeS = Math.min(1.25, (depositLevel - 0.35) * 1.85);
+            c.toeLobe.scale.set(1.15 * lobeS, 0.48 * lobeS, 0.95 * lobeS);
+          }
+        });
+      }
+
+      // 更新熔岩抛射粒子
+      lavaParticles.forEach((p) => {
+        if (!p.active) return;
+        p.life += dt;
+        p.vy -= 4.6 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        if (p.mesh.position.y <= 0.16 || p.life > 1.8) {
+          p.active = false;
+          p.mesh.visible = false;
+        }
+      });
+
+      // 更新火山灰烟柱粒子
+      ashParticles.forEach((p) => {
+        if (!p.active) return;
+        p.age += dt;
+        const k = p.age / p.maxAge;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        const s = 0.6 + k * 2.1;
+        p.mesh.scale.set(s, s * 0.85, s);
+        p.mat.opacity = Math.max(0, 0.65 * (1 - k));
+        if (k >= 1) {
+          p.active = false;
+          p.mesh.visible = false;
+        }
+      });
+
+      updateHUD();
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    updateHUD();
+    animate();
+  </script>
+</body>
+</html>

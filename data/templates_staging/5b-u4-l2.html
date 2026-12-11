@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>热在水中的传递 · 3D交互实验</title>
+  <script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 16px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: min(360px, calc(50vw - 24px));
+    }
+    .lesson-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: rgba(14, 165, 233, 0.12);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .lesson-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+    .lesson-hint {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    #hud-right {
+      right: 14px;
+      min-width: 248px;
+      max-width: min(320px, calc(48vw - 24px));
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .obs-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      display: inline-block;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 3.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.28);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; }
+    .obs-val {
+      font-weight: 600;
+      color: #0f172a;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+    .obs-val.hot { color: #dc2626; }
+    .obs-val.warm { color: #ea580c; }
+    .obs-val.cool { color: #0284c7; }
+
+    #control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 14px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+      padding: 10px 16px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: #334155;
+      font-weight: 600;
+    }
+    .ctrl-range-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .range-tag {
+      font-size: 11px;
+      color: #64748b;
+      font-weight: 500;
+    }
+    input[type="range"] {
+      width: 116px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+    }
+    .seg-btn.active.fire-mid { color: #d97706; }
+    .seg-btn.active.fire-high { color: #dc2626; }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .toggle-label input {
+      width: 15px;
+      height: 15px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .btn {
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #0369a1; border-color: #0369a1; }
+
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.24s ease;
+      z-index: 30;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="hud-left" class="hud-card">
+    <div class="lesson-badge">五年级下 · 第四单元 热</div>
+    <div class="lesson-title">《热在水中的传递》</div>
+    <div class="lesson-hint">拖动底部热源位置滑块并开启加热，拖拽旋转观察紫红示踪微粒运动与高低探头读数。</div>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="obs-header"><span class="obs-dot"></span>实时实验观测</div>
+    <div class="obs-row">
+      <span class="obs-label">热源位置 / 火力</span>
+      <span class="obs-val" id="obs-heat">中央 · 关闭</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">上部探头 (11 cm)</span>
+      <span class="obs-val cool" id="obs-temp-top">24.0 °C</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">下部探头 (2 cm)</span>
+      <span class="obs-val cool" id="obs-temp-bot">24.0 °C</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">上下温差 (上−下)</span>
+      <span class="obs-val" id="obs-diff">0.0 °C</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">示踪微粒现象</span>
+      <span class="obs-val" id="obs-motion">静止悬浮</span>
+    </div>
+  </div>
+
+  <div id="control-bar">
+    <div class="ctrl-group">
+      <span>底部热源位置</span>
+      <div class="ctrl-range-wrap">
+        <span class="range-tag">左侧</span>
+        <input id="heat-pos" type="range" min="-0.76" max="0.76" step="0.01" value="0" />
+        <span class="range-tag">右侧</span>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span>🔥 加热功率</span>
+      <div class="seg-group" id="power-group">
+        <button class="seg-btn active" data-power="0">关闭</button>
+        <button class="seg-btn" data-power="1">中火</button>
+        <button class="seg-btn" data-power="2">强火</button>
+      </div>
+    </div>
+
+    <label class="toggle-label">
+      <input id="toggle-arrows" type="checkbox" checked />
+      <span>显示对流路径箭头</span>
+    </label>
+
+    <button class="btn" id="btn-cool">↺ 冷却回室温重置</button>
+    <button class="btn" id="btn-reset-view">🔄 重置视角</button>
+    <button class="btn btn-primary" id="btn-record">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 80);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    camera.position.set(4, 3.2, 5.5);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.2, 4.8);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // 程序化纹理工具
+    function makeBenchTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e7dfd3';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let y = 0; y < 512; y += 4) {
+        ctx.fillStyle = y % 12 === 0 ? 'rgba(180, 158, 130, 0.16)' : 'rgba(205, 188, 165, 0.10)';
+        ctx.fillRect(0, y, 512, 2);
+      }
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 512; i += 64) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.5);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeMeshPadTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 256; i += 16) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.86)';
+      ctx.beginPath();
+      ctx.ellipse(128, 128, 92, 62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeRailScaleTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 96;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, 0, 512, 96);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 20; i++) {
+        const x = 36 + (i / 20) * 440;
+        const h = i % 5 === 0 ? 28 : 16;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      ctx.fillStyle = '#1e293b';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('左侧', 56, 68);
+      ctx.fillText('中央', 256, 68);
+      ctx.fillText('右侧', 456, 68);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeTankRulerTexture() {
+      const c = document.createElement('canvas');
+      c.width = 160; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 160, 512);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+      ctx.fillRect(10, 12, 132, 488);
+      ctx.strokeStyle = '#0f172a';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.textAlign = 'left';
+      for (let cm = 0; cm <= 14; cm++) {
+        const y = 474 - (cm / 14) * 432;
+        const len = cm % 2 === 0 ? 34 : 18;
+        ctx.lineWidth = cm % 2 === 0 ? 3 : 2;
+        ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(22 + len, y); ctx.stroke();
+        if (cm % 2 === 0) {
+          ctx.fillText(`${cm} cm`, 64, y + 7);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createProbeDisplay(title, accentColor) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 144;
+      const ctx = c.getContext('2d');
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      function update(temp) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 256, 144);
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(5, 5, 246, 134);
+        ctx.fillStyle = accentColor;
+        ctx.font = 'bold 26px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(title, 18, 40);
+        const isWarm = temp >= 35;
+        ctx.fillStyle = temp >= 50 ? '#fb7185' : isWarm ? '#fbbf24' : '#38bdf8';
+        ctx.font = 'bold 54px monospace';
+        ctx.fillText(`${temp.toFixed(1)}°C`, 18, 108);
+        const ratio = Math.max(0, Math.min(1, (temp - 20) / 65));
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(18, 120, 220, 10);
+        ctx.fillStyle = temp >= 50 ? '#f43f5e' : isWarm ? '#f59e0b' : '#38bdf8';
+        ctx.fillRect(18, 120, 220 * ratio, 10);
+        tex.needsUpdate = true;
+      }
+      update(24.0);
+      return { tex, update };
+    }
+
+    // 1. 实验台面 (y = 0)
+    const benchGeo = new THREE.BoxGeometry(7.6, 0.24, 5.0);
+    const benchMat = new THREE.MeshStandardMaterial({
+      map: makeBenchTexture(),
+      roughness: 0.78,
+      metalness: 0.05
+    });
+    const bench = new THREE.Mesh(benchGeo, benchMat);
+    bench.position.set(0, -0.12, 0);
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    // 2. 铁架台与石棉网托架 (位于水槽后方与两侧，绝不挡滑轨)
+    const standGroup = new THREE.Group();
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.65 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.85 });
+
+    const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.7), darkMetalMat);
+    standBase.position.set(-1.72, 0.03, -0.58);
+    standBase.castShadow = true;
+    standBase.receiveShadow = true;
+    standGroup.add(standBase);
+
+    const standRod = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 2.75, 20), steelMat);
+    standRod.position.set(-1.72, 1.40, -0.58);
+    standRod.castShadow = true;
+    standGroup.add(standRod);
+
+    // 托架立柱与底座（左侧和右侧各一支撑脚，留空中间给酒精灯滑轨）
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.56, 1.32), darkMetalMat);
+    leftLeg.position.set(-1.14, 0.28, 0);
+    leftLeg.castShadow = true;
+    leftLeg.receiveShadow = true;
+    standGroup.add(leftLeg);
+
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.56, 1.32), darkMetalMat);
+    rightLeg.position.set(1.14, 0.28, 0);
+    rightLeg.castShadow = true;
+    rightLeg.receiveShadow = true;
+    standGroup.add(rightLeg);
+
+    // 与铁架台连接的夹具臂
+    const lowerClamp = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.06, 0.09), darkMetalMat);
+    lowerClamp.position.set(-1.42, 0.56, -0.58);
+    lowerClamp.castShadow = true;
+    standGroup.add(lowerClamp);
+
+    // 镂空金属托框 + 中央导热石棉网
+    const frameBars = [
+      { size: [2.38, 0.035, 0.08], pos: [0, 0.575, 0.62] },
+      { size: [2.38, 0.035, 0.08], pos: [0, 0.575, -0.62] },
+      { size: [0.08, 0.035, 1.16], pos: [-1.15, 0.575, 0] },
+      { size: [0.08, 0.035, 1.16], pos: [1.15, 0.575, 0] }
+    ];
+    frameBars.forEach((b) => {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(...b.size), darkMetalMat);
+      bar.position.set(...b.pos);
+      bar.castShadow = true;
+      bar.receiveShadow = true;
+      standGroup.add(bar);
+    });
+
+    const wireGauze = new THREE.Mesh(
+      new THREE.BoxGeometry(2.22, 0.018, 1.16),
+      new THREE.MeshStandardMaterial({ map: makeMeshPadTexture(), roughness: 0.72, metalness: 0.35 })
+    );
+    wireGauze.position.set(0, 0.585, 0);
+    wireGauze.receiveShadow = true;
+    standGroup.add(wireGauze);
+
+    // 上部探头横杆夹具
+    const upperClamp = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.11), darkMetalMat);
+    upperClamp.position.set(-1.72, 2.38, -0.58);
+    standGroup.add(upperClamp);
+
+    const probeArmA = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.35, 12), steelMat);
+    probeArmA.rotation.z = Math.PI / 2;
+    probeArmA.position.set(-0.56, 2.38, -0.58);
+    standGroup.add(probeArmA);
+
+    const probeArmB = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.75, 12), steelMat);
+    probeArmB.rotation.x = Math.PI / 2;
+    probeArmB.position.set(0, 2.38, -0.22);
+    standGroup.add(probeArmB);
+
+    scene.add(standGroup);
+
+    // 3. 底部滑轨与可移动酒精灯热源
+    const railGroup = new THREE.Group();
+    const railBase = new THREE.Mesh(
+      new THREE.BoxGeometry(2.10, 0.04, 0.56),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.4, metalness: 0.55 })
+    );
+    railBase.position.set(0, 0.02, 0);
+    railBase.receiveShadow = true;
+    railBase.castShadow = true;
+    railGroup.add(railBase);
+
+    const railScale = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.96, 0.24),
+      new THREE.MeshStandardMaterial({ map: makeRailScaleTexture(), roughness: 0.6 })
+    );
+    railScale.rotation.x = -Math.PI / 2;
+    railScale.position.set(0, 0.042, 0.38);
+    railGroup.add(railScale);
+
+    const groove = new THREE.Mesh(
+      new THREE.BoxGeometry(1.88, 0.016, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.6 })
+    );
+    groove.position.set(0, 0.044, 0);
+    railGroup.add(groove);
+    scene.add(railGroup);
+
+    const heatSourceGroup = new THREE.Group();
+    const sliderBlock = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.36), darkMetalMat);
+    sliderBlock.position.set(0, 0.07, 0);
+    sliderBlock.castShadow = true;
+    heatSourceGroup.add(sliderBlock);
+
+    const lampBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.19, 0.20, 28),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe,
+        roughness: 0.18,
+        transmission: 0.55,
+        transparent: true,
+        opacity: 0.88
+      })
+    );
+    lampBody.position.set(0, 0.20, 0);
+    lampBody.castShadow = true;
+    heatSourceGroup.add(lampBody);
+
+    const alcoholLiquid = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.13, 0.165, 0.11, 24),
+      new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.72, roughness: 0.2 })
+    );
+    alcoholLiquid.position.set(0, 0.165, 0);
+    heatSourceGroup.add(alcoholLiquid);
+
+    const brassNeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.052, 0.068, 0.065, 20),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.82 })
+    );
+    brassNeck.position.set(0, 0.33, 0);
+    brassNeck.castShadow = true;
+    heatSourceGroup.add(brassNeck);
+
+    const wick = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.017, 0.055, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 })
+    );
+    wick.position.set(0, 0.38, 0);
+    heatSourceGroup.add(wick);
+
+    const outerFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.055, 0.16, 18),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.88 })
+    );
+    outerFlame.position.set(0, 0.47, 0);
+    outerFlame.visible = false;
+    heatSourceGroup.add(outerFlame);
+
+    const innerFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.028, 0.095, 16),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 })
+    );
+    innerFlame.position.set(0, 0.445, 0);
+    innerFlame.visible = false;
+    heatSourceGroup.add(innerFlame);
+
+    const flameGlow = new THREE.PointLight(0xff8c24, 0, 2.2);
+    flameGlow.position.set(0, 0.49, 0);
+    heatSourceGroup.add(flameGlow);
+
+    scene.add(heatSourceGroup);
+
+    // 4. 宽大透明方形玻璃水槽与水体 (底面 y = 0.60)
+    const TANK_W = 2.12;
+    const TANK_H = 1.42;
+    const TANK_D = 1.14;
+    const TANK_Y0 = 0.60;
+    const WATER_H = 1.24;
+    const WATER_Y0 = TANK_Y0 + 0.025;
+    const WATER_Y1 = WATER_Y0 + WATER_H;
+    const HALF_W = 0.99;
+    const HALF_D = 0.52;
+
+    const tankGroup = new THREE.Group();
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe6f4ff,
+      roughness: 0.08,
+      metalness: 0.02,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false
+    });
+
+    const tankBox = new THREE.Mesh(new THREE.BoxGeometry(TANK_W, TANK_H, TANK_D), glassMat);
+    tankBox.position.set(0, TANK_Y0 + TANK_H / 2, 0);
+    tankBox.renderOrder = 3;
+    tankGroup.add(tankBox);
+
+    const tankEdges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(TANK_W, TANK_H, TANK_D)),
+      new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 })
+    );
+    tankEdges.position.copy(tankBox.position);
+    tankGroup.add(tankEdges);
+
+    // 玻璃底部加厚板
+    const tankBottom = new THREE.Mesh(
+      new THREE.BoxGeometry(TANK_W, 0.03, TANK_D),
+      new THREE.MeshStandardMaterial({ color: 0xcbe4f9, transparent: true, opacity: 0.55, roughness: 0.15 })
+    );
+    tankBottom.position.set(0, TANK_Y0 + 0.015, 0);
+    tankBottom.receiveShadow = true;
+    tankGroup.add(tankBottom);
+
+    // 高度标尺贴于水槽前左侧
+    const rulerPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.28, 1.32),
+      new THREE.MeshBasicMaterial({ map: makeTankRulerTexture(), transparent: true, depthWrite: false })
+    );
+    rulerPlane.position.set(-TANK_W / 2 + 0.16, TANK_Y0 + 0.68, TANK_D / 2 + 0.004);
+    rulerPlane.renderOrder = 4;
+    tankGroup.add(rulerPlane);
+
+    // 水体与水面
+    const waterVolume = new THREE.Mesh(
+      new THREE.BoxGeometry(HALF_W * 2, WATER_H, HALF_D * 2),
+      new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.16,
+        roughness: 0.15,
+        depthWrite: false
+      })
+    );
+    waterVolume.position.set(0, WATER_Y0 + WATER_H / 2, 0);
+    waterVolume.renderOrder = 2;
+    tankGroup.add(waterVolume);
+
+    const waterSurface = new THREE.Mesh(
+      new THREE.PlaneGeometry(HALF_W * 2, HALF_D * 2),
+      new THREE.MeshStandardMaterial({
+        color: 0xbae6fd,
+        transparent: true,
+        opacity: 0.42,
+        roughness: 0.12,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    waterSurface.rotation.x = -Math.PI / 2;
+    waterSurface.position.set(0, WATER_Y1, 0);
+    waterSurface.renderOrder = 2;
+    tankGroup.add(waterSurface);
+
+    scene.add(tankGroup);
+
+    // 5. 高低两支金属温度探头 + 电子读数小屏
+    const topDisplay = createProbeDisplay('上层探头', '#f97316');
+    const botDisplay = createProbeDisplay('下层探头', '#38bdf8');
+
+    function buildProbe(x, tipY, displayTex) {
+      const g = new THREE.Group();
+      const topHousingY = 2.26;
+      const shaftLen = topHousingY - tipY;
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.016, 0.016, shaftLen, 16),
+        steelMat
+      );
+      shaft.position.set(x, tipY + shaftLen / 2, 0.08);
+      shaft.castShadow = true;
+      g.add(shaft);
+
+      const tip = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.024, 0.018, 0.09, 16),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 })
+      );
+      tip.position.set(x, tipY + 0.04, 0.08);
+      g.add(tip);
+
+      // 与上方横杆连接的夹环
+      const collar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.06, 0.24),
+        darkMetalMat
+      );
+      collar.position.set(x, 2.38, -0.02);
+      g.add(collar);
+
+      // 电子数显壳体
+      const housing = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.26, 0.08),
+        darkMetalMat
+      );
+      housing.position.set(x, topHousingY + 0.16, 0.12);
+      housing.rotation.x = -0.18;
+      housing.castShadow = true;
+      g.add(housing);
+
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.42, 0.22),
+        new THREE.MeshBasicMaterial({ map: displayTex })
+      );
+      screen.position.set(x, topHousingY + 0.16, 0.164);
+      screen.rotation.x = -0.18;
+      g.add(screen);
+      return g;
+    }
+
+    scene.add(buildProbe(0.32, 1.66, topDisplay.tex));
+    scene.add(buildProbe(-0.32, 0.78, botDisplay.tex));
+
+    // 6. 120 颗紫红色示踪微粒 + 轻柔对流轨迹线
+    const PARTICLE_COUNT = 120;
+    const pGeo = new THREE.SphereGeometry(0.028, 12, 10);
+    const pMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.35,
+      metalness: 0.08
+    });
+    const particleInst = new THREE.InstancedMesh(pGeo, pMat, PARTICLE_COUNT);
+    particleInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    particleInst.renderOrder = 1;
+    scene.add(particleInst);
+
+    const TRAIL_SEGMENTS = 5;
+    const trailPositions = new Float32Array(PARTICLE_COUNT * TRAIL_SEGMENTS * 2 * 3);
+    const trailColors = new Float32Array(PARTICLE_COUNT * TRAIL_SEGMENTS * 2 * 3);
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+    trailGeo.setAttribute('color', new THREE.BufferAttribute(trailColors, 3));
+    const trailMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.55
+    });
+    const trailLines = new THREE.LineSegments(trailGeo, trailMat);
+    trailLines.renderOrder = 1;
+    scene.add(trailLines);
+
+    const particles = [];
+    const dummy = new THREE.Object3D();
+    const coolColor = new THREE.Color(0x8b1e6b);
+    const warmColor = new THREE.Color(0xf472b6);
+    const hotColor = new THREE.Color(0xfbcfe8);
+    const tmpColor = new THREE.Color();
+
+    function initParticles() {
+      particles.length = 0;
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        // 初始主要集中在底部及中下部微粒分布，方便观察加热上升
+        const x = (Math.random() - 0.5) * (HALF_W * 1.65);
+        const y = WATER_Y0 + 0.05 + Math.pow(Math.random(), 1.5) * (WATER_H * 0.75);
+        const z = (Math.random() - 0.5) * (HALF_D * 1.55);
+        const history = [];
+        for (let h = 0; h <= TRAIL_SEGMENTS; h++) history.push(new THREE.Vector3(x, y, z));
+        particles.push({
+          pos: new THREE.Vector3(x, y, z),
+          heat: 0,
+          phase: Math.random() * Math.PI * 2,
+          history
+        });
+      }
+      updateParticleInstances(0);
+    }
+
+    // 7. 动态对流路径箭头 (随热源位置实时重构双环流 / 偏心环流)
+    const arrowGroup = new THREE.Group();
+    scene.add(arrowGroup);
+
+    const arrowMat = new THREE.MeshStandardMaterial({
+      color: 0xe11d48,
+      emissive: 0xbe123c,
+      emissiveIntensity: 0.25,
+      roughness: 0.35
+    });
+
+    function createLoopCurve(side, heatX) {
+      const margin = 0.14;
+      const wallX = side > 0 ? HALF_W - margin : -HALF_W + margin;
+      const span = Math.abs(wallX - heatX);
+      if (span < 0.22) return null;
+      const midX = (heatX + wallX) * 0.5;
+      const topY = WATER_Y1 - 0.13;
+      const botY = WATER_Y0 + 0.13;
+      const midY = (topY + botY) * 0.5;
+      const plumeX = heatX + side * Math.min(0.11, span * 0.18);
+      return new THREE.CatmullRomCurve3([
+        new THREE.Vector3(plumeX, botY + 0.12, 0),
+        new THREE.Vector3(plumeX, midY + 0.1, 0),
+        new THREE.Vector3(plumeX + side * span * 0.25, topY, 0),
+        new THREE.Vector3(midX + side * span * 0.15, topY, 0),
+        new THREE.Vector3(wallX, topY - 0.12, 0),
+        new THREE.Vector3(wallX, midY, 0),
+        new THREE.Vector3(wallX, botY + 0.10, 0),
+        new THREE.Vector3(midX, botY, 0)
+      ], true, 'centripetal');
+    }
+
+    let lastArrowHeatX = null;
+    function rebuildArrows(heatX) {
+      if (lastArrowHeatX !== null && Math.abs(lastArrowHeatX - heatX) < 0.02) return;
+      lastArrowHeatX = heatX;
+      while (arrowGroup.children.length > 0) {
+        const child = arrowGroup.children[0];
+        child.geometry?.dispose();
+        arrowGroup.remove(child);
+      }
+      [-1, 1].forEach((side) => {
+        const curve = createLoopCurve(side, heatX);
+        if (!curve) return;
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.014, 8, true), arrowMat);
+        arrowGroup.add(tube);
+
+        const coneGeo = new THREE.ConeGeometry(0.042, 0.11, 12);
+        [0.12, 0.38, 0.64, 0.88].forEach((t) => {
+          const pos = curve.getPointAt(t);
+          const tan = curve.getTangentAt(t).normalize();
+          const cone = new THREE.Mesh(coneGeo, arrowMat);
+          cone.position.copy(pos);
+          cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
+          arrowGroup.add(cone);
+        });
+      });
+    }
+
+    // 状态与控制逻辑
+    const state = {
+      heatX: 0,
+      power: 0, // 0: off, 1: mid, 2: high
+      showArrows: true,
+      tempTop: 24.0,
+      tempBot: 24.0,
+      elapsed: 0
+    };
+
+    const obsHeatEl = document.getElementById('obs-heat');
+    const obsTopEl = document.getElementById('obs-temp-top');
+    const obsBotEl = document.getElementById('obs-temp-bot');
+    const obsDiffEl = document.getElementById('obs-diff');
+    const obsMotionEl = document.getElementById('obs-motion');
+
+    const heatPosInput = document.getElementById('heat-pos');
+    const powerButtons = document.querySelectorAll('#power-group .seg-btn');
+    const toggleArrows = document.getElementById('toggle-arrows');
+
+    function getPosLabel(x) {
+      if (x < -0.25) return '偏左侧';
+      if (x > 0.25) return '偏右侧';
+      return '中央';
+    }
+
+    function getPowerLabel(p) {
+      return p === 2 ? '强火' : p === 1 ? '中火' : '关闭';
+    }
+
+    function refreshHUD() {
+      const posLabel = getPosLabel(state.heatX);
+      const powerLabel = getPowerLabel(state.power);
+      obsHeatEl.textContent = `${posLabel} · ${powerLabel}`;
+
+      obsTopEl.textContent = `${state.tempTop.toFixed(1)} °C`;
+      obsBotEl.textContent = `${state.tempBot.toFixed(1)} °C`;
+      const diff = state.tempTop - state.tempBot;
+      obsDiffEl.textContent = `${diff >= 0 ? '+' : ''}${diff.toFixed(1)} °C`;
+
+      obsTopEl.className = `obs-val ${state.tempTop >= 55 ? 'hot' : state.tempTop >= 35 ? 'warm' : 'cool'}`;
+      obsBotEl.className = `obs-val ${state.tempBot >= 55 ? 'hot' : state.tempBot >= 35 ? 'warm' : 'cool'}`;
+
+      if (state.power === 0) {
+        obsMotionEl.textContent = state.tempTop > 27 ? '余温缓慢回落中' : '微粒基本静止';
+      } else if (state.power === 1) {
+        obsMotionEl.textContent = `${posLabel}上方缓慢上升并循环`;
+      } else {
+        obsMotionEl.textContent = `${posLabel}上方快速上升并形成环流`;
+      }
+
+      topDisplay.update(state.tempTop);
+      botDisplay.update(state.tempBot);
+    }
+
+    heatPosInput.addEventListener('input', (e) => {
+      state.heatX = parseFloat(e.target.value);
+      heatSourceGroup.position.x = state.heatX;
+      rebuildArrows(state.heatX);
+      refreshHUD();
+    });
+
+    powerButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.power = parseInt(btn.dataset.power, 10);
+        powerButtons.forEach((b) => b.classList.remove('active', 'fire-mid', 'fire-high'));
+        btn.classList.add('active');
+        if (state.power === 1) btn.classList.add('fire-mid');
+        if (state.power === 2) btn.classList.add('fire-high');
+        outerFlame.visible = state.power > 0;
+        innerFlame.visible = state.power > 0;
+        flameGlow.intensity = state.power === 2 ? 1.8 : state.power === 1 ? 1.0 : 0;
+        refreshHUD();
+      });
+    });
+
+    toggleArrows.addEventListener('change', (e) => {
+      state.showArrows = e.target.checked;
+      arrowGroup.visible = state.showArrows && state.power > 0;
+    });
+
+    function coolReset() {
+      state.power = 0;
+      state.tempTop = 24.0;
+      state.tempBot = 24.0;
+      state.elapsed = 0;
+      powerButtons.forEach((b) => b.classList.remove('active', 'fire-mid', 'fire-high'));
+      powerButtons[0].classList.add('active');
+      outerFlame.visible = false;
+      innerFlame.visible = false;
+      flameGlow.intensity = 0;
+      initParticles();
+      refreshHUD();
+    }
+
+    document.getElementById('btn-cool').addEventListener('click', coolReset);
+    document.getElementById('btn-reset-view').addEventListener('click', resetView);
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function recordObservation() {
+      const condition = `热源位置：${getPosLabel(state.heatX)}(x=${state.heatX.toFixed(2)})，火力：${getPowerLabel(state.power)}`;
+      const observation = `上部探头 ${state.tempTop.toFixed(1)}°C，下部探头 ${state.tempBot.toFixed(1)}°C（温差 ${(state.tempTop - state.tempBot).toFixed(1)}°C）；${obsMotionEl.textContent}`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前实验条件与观测现象');
+    }
+
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    // 对流速度场：基于流函数的封闭双环流/偏心环流
+    function computeVelocity(x, y, z, heatX, strength, t) {
+      const u = THREE.MathUtils.clamp(x / HALF_W, -0.98, 0.98);
+      const v = THREE.MathUtils.clamp((y - WATER_Y0) / WATER_H, 0.02, 0.98);
+      const uh = THREE.MathUtils.clamp(heatX / HALF_W, -0.85, 0.85);
+
+      let vx = 0;
+      let vy = 0;
+      const side = u >= uh ? 1 : -1;
+      const span = side > 0 ? Math.max(0.14, 1 - uh) : Math.max(0.14, 1 + uh);
+      const s = side > 0 ? (u - uh) / span : (uh - u) / span; // [0, 1] 从热源到侧壁
+
+      // 越靠近热源正上方，上升羽流越集中快速
+      const plumeBoost = 1 + 1.45 * Math.exp(-Math.pow((x - heatX) / 0.24, 2));
+      const sinS = Math.sin(Math.PI * s);
+      const cosS = Math.cos(Math.PI * s);
+      const sinV = Math.sin(Math.PI * v);
+      const cosV = Math.cos(Math.PI * v);
+
+      const speedScale = strength * (0.48 + 0.52 * Math.min(1, span));
+      // 顶层向外散开，底层向热源回流
+      vx = -side * speedScale * Math.PI * sinS * cosV * 0.72;
+      // 热源上方上升，边缘缓慢下沉
+      vy = speedScale * Math.PI * cosS * sinV * 0.56 * (cosS > 0 ? plumeBoost : 0.75);
+
+      // 轻柔 3D z轴微扰动
+      const vz = strength * 0.08 * Math.sin(t * 1.4 + x * 3.1 + y * 2.2) - z * 0.12 * strength;
+      return { vx, vy, vz };
+    }
+
+    function updateParticleInstances(dt) {
+      const strength = state.power === 2 ? 0.62 : state.power === 1 ? 0.34 : 0.0;
+      const t = state.elapsed;
+      let segIdx = 0;
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const p = particles[i];
+        if (strength > 0) {
+          const { vx, vy, vz } = computeVelocity(p.pos.x, p.pos.y, p.pos.z, state.heatX, strength, t);
+          p.pos.x += vx * dt + Math.sin(t * 3 + p.phase) * 0.015 * dt;
+          p.pos.y += vy * dt + Math.cos(t * 2.6 + p.phase) * 0.012 * dt;
+          p.pos.z += vz * dt;
+
+          // 容器边界限制
+          const pad = 0.06;
+          p.pos.x = THREE.MathUtils.clamp(p.pos.x, -HALF_W + pad, HALF_W - pad);
+          p.pos.y = THREE.MathUtils.clamp(p.pos.y, WATER_Y0 + pad, WATER_Y1 - pad);
+          p.pos.z = THREE.MathUtils.clamp(p.pos.z, -HALF_D + pad, HALF_D - pad);
+
+          // 感温变色：在热源底部区域受热变浅粉红，沿外侧冷却回紫红
+          const nearHeat = Math.exp(-Math.pow((p.pos.x - state.heatX) / 0.28, 2)) *
+                           Math.exp(-Math.pow((p.pos.y - (WATER_Y0 + 0.14)) / 0.35, 2));
+          const targetHeat = Math.min(1, nearHeat * (state.power === 2 ? 1.15 : 0.85) + (p.pos.y - WATER_Y0) / WATER_H * 0.32);
+          p.heat += (targetHeat - p.heat) * Math.min(1, dt * (nearHeat > 0.3 ? 3.5 : 0.65));
+        } else {
+          // 关闭加热：微粒略微沉降并缓缓冷却
+          p.pos.y = Math.max(WATER_Y0 + 0.06, p.pos.y - 0.018 * dt);
+          p.heat = Math.max(0, p.heat - 0.35 * dt);
+        }
+
+        // 更新轨迹历史
+        if (strength > 0 && Math.random() < 0.45) {
+          for (let h = TRAIL_SEGMENTS; h > 0; h--) {
+            p.history[h].copy(p.history[h - 1]);
+          }
+          p.history[0].copy(p.pos);
+        } else if (strength === 0) {
+          for (let h = 0; h <= TRAIL_SEGMENTS; h++) p.history[h].copy(p.pos);
+        }
+
+        dummy.position.copy(p.pos);
+        const s = 0.92 + 0.22 * p.heat;
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        particleInst.setMatrixAt(i, dummy.matrix);
+
+        if (p.heat < 0.5) {
+          tmpColor.lerpColors(coolColor, warmColor, p.heat * 2);
+        } else {
+          tmpColor.lerpColors(warmColor, hotColor, (p.heat - 0.5) * 2);
+        }
+        particleInst.setColorAt(i, tmpColor);
+
+        // 写入轨迹线段顶点
+        for (let h = 0; h < TRAIL_SEGMENTS; h++) {
+          const a = p.history[h];
+          const b = p.history[h + 1];
+          const base = segIdx * 6;
+          trailPositions[base] = a.x;
+          trailPositions[base + 1] = a.y;
+          trailPositions[base + 2] = a.z;
+          trailPositions[base + 3] = b.x;
+          trailPositions[base + 4] = b.y;
+          trailPositions[base + 5] = b.z;
+
+          const fadeA = (1 - h / TRAIL_SEGMENTS) * (strength > 0 ? 1 : 0);
+          const fadeB = (1 - (h + 1) / TRAIL_SEGMENTS) * (strength > 0 ? 1 : 0);
+          trailColors[base] = tmpColor.r * fadeA;
+          trailColors[base + 1] = tmpColor.g * fadeA;
+          trailColors[base + 2] = tmpColor.b * fadeA;
+          trailColors[base + 3] = tmpColor.r * fadeB;
+          trailColors[base + 4] = tmpColor.g * fadeB;
+          trailColors[base + 5] = tmpColor.b * fadeB;
+          segIdx++;
+        }
+      }
+
+      particleInst.instanceMatrix.needsUpdate = true;
+      if (particleInst.instanceColor) particleInst.instanceColor.needsUpdate = true;
+      trailGeo.attributes.position.needsUpdate = true;
+      trailGeo.attributes.color.needsUpdate = true;
+    }
+
+    initParticles();
+    rebuildArrows(state.heatX);
+    arrowGroup.visible = false;
+    refreshHUD();
+
+    let lastTime = performance.now();
+    let hudAccum = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      state.elapsed += dt;
+
+      // 火焰跳动动画
+      if (state.power > 0) {
+        const baseScale = state.power === 2 ? 1.25 : 0.85;
+        const flicker = 1 + Math.sin(state.elapsed * 22) * 0.08 + Math.cos(state.elapsed * 37) * 0.06;
+        outerFlame.scale.set(baseScale * 0.95, baseScale * flicker, baseScale * 0.95);
+        innerFlame.scale.set(baseScale * 0.9, baseScale * (0.96 + flicker * 0.04), baseScale * 0.9);
+        flameGlow.intensity = (state.power === 2 ? 1.9 : 1.05) * flicker;
+      }
+
+      arrowGroup.visible = state.showArrows && state.power > 0;
+
+      // 温度模型：热对流使上部探头先快速升温并高于下部探头
+      if (state.power > 0) {
+        const targetTop = state.power === 2 ? 84.0 : 62.0;
+        const targetBot = state.power === 2 ? 66.0 : 48.0;
+        state.tempTop += (targetTop - state.tempTop) * dt * 0.14;
+        state.tempBot += (targetBot - state.tempBot) * dt * 0.055;
+      } else {
+        state.tempTop += (24.0 - state.tempTop) * dt * 0.08;
+        state.tempBot += (24.0 - state.tempBot) * dt * 0.06;
+      }
+
+      // 水面轻微波纹缩放微动
+      waterSurface.position.y = WATER_Y1 + (state.power > 0 ? Math.sin(state.elapsed * 4.5) * 0.003 : 0);
+
+      updateParticleInstances(dt);
+
+      hudAccum += dt;
+      if (hudAccum >= 0.16) {
+        hudAccum = 0;
+        refreshHUD();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

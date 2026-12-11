@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>磁铁的两极 - 3D科学探究实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 11px 15px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: min(340px, calc(50vw - 22px));
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #1d4ed8;
+      background: #dbeafe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    #hud-left h1 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.3;
+      margin-bottom: 4px;
+    }
+    #hud-left p {
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    #hud-right {
+      right: 14px;
+      min-width: 245px;
+      max-width: min(325px, calc(50vw - 22px));
+    }
+    .obs-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .obs-label { color: #64748b; flex-shrink: 0; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; }
+    .obs-val.num { color: #dc2626; font-size: 13px; }
+    .tested-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .tested-chip {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      font-weight: 600;
+    }
+    .tested-empty {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    #control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 11px;
+      max-width: calc(100% - 24px);
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ctrl-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      white-space: nowrap;
+    }
+    .btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f8fafc; border-color: #94a3b8; }
+    .btn.active {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #1d4ed8;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
+    }
+    .btn-primary {
+      background: #dc2626;
+      color: #ffffff;
+      border-color: #b91c1c;
+    }
+    .btn-primary:hover { background: #b91c1c; }
+    .btn-record {
+      background: #0f766e;
+      color: #ffffff;
+      border-color: #0d9488;
+    }
+    .btn-record:hover { background: #0d9488; }
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 4px 10px;
+      border-radius: 9px;
+    }
+    input[type="range"] {
+      width: 125px;
+      accent-color: #2563eb;
+      cursor: pointer;
+    }
+    .slider-val {
+      font-size: 12px;
+      font-weight: 700;
+      color: #1d4ed8;
+      min-width: 54px;
+      text-align: right;
+    }
+    .divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(148, 163, 184, 0.35);
+    }
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 20;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 760px) {
+      .divider { display: none; }
+      #hud-left, #hud-right { max-width: calc(100vw - 28px); }
+      #hud-right { top: auto; bottom: 155px; right: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="hud-left" class="hud-card">
+    <span class="hud-badge">二年级下 · 第一单元 磁铁</span>
+    <h1>《磁铁的两极》</h1>
+    <p>移动探测光标或选择刻度点，点击吸附回形针，对比磁铁不同部位的吸附数量。</p>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="obs-title">
+      <span>实时观测读数</span>
+      <span id="obs-zone" style="font-size:11px;color:#2563eb;">S极左端</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">当前探测刻度</span>
+      <span id="obs-pos" class="obs-val">-55 mm</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">本次吸附数量</span>
+      <span id="obs-count" class="obs-val num">待测试</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">实时现象</span>
+      <span id="obs-phenom" class="obs-val" style="color:#475569;">点击吸附测试观察</span>
+    </div>
+    <div class="tested-list" id="tested-list">
+      <span class="tested-empty">尚未测试任何刻度位置</span>
+    </div>
+  </div>
+
+  <div id="control-bar">
+    <div class="ctrl-group">
+      <span class="ctrl-label">探测位置</span>
+      <div class="slider-wrap">
+        <input id="pos-slider" type="range" min="-55" max="55" step="1" value="-55" />
+        <span id="pos-label" class="slider-val">-55 mm</span>
+      </div>
+    </div>
+
+    <div class="ctrl-group" id="preset-buttons">
+      <button class="btn active" data-mm="-55">S端 (-55)</button>
+      <button class="btn" data-mm="-28">左中 (-28)</button>
+      <button class="btn" data-mm="0">中央 (0)</button>
+      <button class="btn" data-mm="28">右中 (+28)</button>
+      <button class="btn" data-mm="55">N端 (+55)</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="ctrl-group">
+      <button id="btn-test" class="btn btn-primary">📎 吸附测试</button>
+      <button id="btn-clear" class="btn">清空全部回形针</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="ctrl-group">
+      <button id="btn-reset-view" class="btn">🔄 重置视角</button>
+      <button id="btn-record" class="btn btn-record">📝 记录当前现象</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ---------- 1. 基础场景、相机与控制器 ----------
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+    scene.fog = new THREE.Fog(0xeaf1f8, 13, 24);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // ---------- 2. 三点柔光 ----------
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    scene.add(new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55));
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.5, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -5;
+    dirLight.shadow.camera.right = 5;
+    dirLight.shadow.camera.top = 4;
+    dirLight.shadow.camera.bottom = -4;
+    dirLight.shadow.bias = -0.0008;
+    scene.add(dirLight);
+
+    // ---------- 3. CanvasTexture 程序化贴图 ----------
+    function createTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 768;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#efe7da';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < 160; i++) {
+        const y = (i / 160) * canvas.height;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(180, 152, 118, 0.16)' : 'rgba(205, 180, 146, 0.12)';
+        ctx.lineWidth = 1.5 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(320, y + Math.sin(i) * 8, 700, y - Math.cos(i) * 8, canvas.width, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // 条形磁铁贴图：左半 S 极蓝色，右半 N 极红色，带分格标志
+    function createBarMagnetTexture(showTicks = true) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(0, 0, 512, 192);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(512, 0, 512, 192);
+
+      // 中央分界线
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.fillRect(510, 0, 4, 192);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 84px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('S', 110, 92);
+      ctx.fillText('N', 914, 92);
+
+      if (showTicks) {
+        // 磁铁宽 3.84m，对应 -64mm ~ +64mm，即每 mm = 8 px
+        const centerX = 512;
+        const pxPerMm = 8;
+        [-55, -28, 0, 28, 55].forEach((mm) => {
+          const x = centerX + mm * pxPerMm;
+          ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(x, 152);
+          ctx.lineTo(x, 192);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(255,255,255,0.92)';
+          ctx.font = 'bold 20px system-ui, sans-serif';
+          ctx.fillText(mm > 0 ? `+${mm}` : `${mm}`, x, 136);
+        });
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // 毫米刻度尺贴图：-60mm ~ 0mm ~ +60mm
+    function createMmRulerTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1600;
+      canvas.height = 240;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#fefce8';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#ca8a04';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+      // 刻度尺几何宽 4.20m，-60mm~+60mm 占 3.60m -> 占画布 3.60/4.20 = 0.85714
+      const centerX = 800;
+      const pxPerMm = (1600 * (3.6 / 4.2)) / 120; // 11.42857 px/mm
+
+      ctx.strokeStyle = '#1e293b';
+      for (let mm = -60; mm <= 60; mm++) {
+        const x = centerX + mm * pxPerMm;
+        const isTen = mm % 10 === 0;
+        const isFive = mm % 5 === 0;
+        const len = isTen ? 62 : isFive ? 44 : 26;
+
+        ctx.strokeStyle = isTen ? '#0f172a' : '#64748b';
+        ctx.lineWidth = isTen ? 3.5 : isFive ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, len);
+        ctx.stroke();
+
+        if (isTen) {
+          ctx.fillStyle = mm === 0 ? '#0f766e' : mm < 0 ? '#1d4ed8' : '#b91c1c';
+          ctx.font = 'bold 28px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(mm > 0 ? `+${mm}` : `${mm}`, x, 102);
+        }
+      }
+
+      // 标出 5 个常用测点提示小三角
+      [-55, -28, 0, 28, 55].forEach((mm) => {
+        const x = centerX + mm * pxPerMm;
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.moveTo(x, 128);
+        ctx.lineTo(x - 10, 148);
+        ctx.lineTo(x + 10, 148);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '600 24px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('毫米刻度尺 (mm)   |   左 S 极 (-55mm)  ←  中央 (0mm)  →  右 N 极 (+55mm)', 800, 198);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createCountBadgeTexture(count, mm) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 128, 96);
+      ctx.strokeStyle = count >= 7 ? '#dc2626' : count >= 2 ? '#2563eb' : '#64748b';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, 122, 90);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 42px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${count}枚`, 64, 52);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 20px system-ui, sans-serif';
+      ctx.fillText(mm > 0 ? `+${mm}mm` : `${mm}mm`, 64, 82);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // ---------- 4. 坐标常量与实验台面 ----------
+    const MM_TO_X = 0.03; // 60mm = 1.80m
+    const MAGNET_Y = 1.24;
+    const MAGNET_HEIGHT = 0.38;
+    const MAGNET_BOTTOM_Y = MAGNET_Y - MAGNET_HEIGHT / 2; // 1.05
+    const TRAY_FLOOR_Y = 0.05;
+
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({
+        map: createTableTexture(),
+        roughness: 0.78,
+        metalness: 0.04
+      })
+    );
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // ---------- 5. 后置悬臂支架与悬架条形磁铁 ----------
+    const standGroup = new THREE.Group();
+    scene.add(standGroup);
+
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.32 });
+    const basePlateMat = new THREE.MeshStandardMaterial({ color: 0xdbe3ec, metalness: 0.12, roughness: 0.55 });
+
+    // 后置底座板（紧贴 y=0）
+    const standBase = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.72), basePlateMat);
+    standBase.position.set(0, 0.04, -0.86);
+    standBase.castShadow = true;
+    standBase.receiveShadow = true;
+    standGroup.add(standBase);
+
+    // 两根后置立柱与前伸托臂，完全让开磁铁正下方空间
+    [-1.1, 1.1].forEach((px) => {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 1.28, 20), metalMat);
+      pillar.position.set(px, 0.68, -0.82);
+      pillar.castShadow = true;
+      standGroup.add(pillar);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.62), metalMat);
+      arm.position.set(px, MAGNET_Y, -0.53);
+      arm.castShadow = true;
+      standGroup.add(arm);
+
+      const clampPad = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.42, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 })
+      );
+      clampPad.position.set(px, MAGNET_Y, -0.27);
+      clampPad.castShadow = true;
+      standGroup.add(clampPad);
+    });
+
+    // 条形磁铁 (宽 3.84 对应 -64mm ~ +64mm)
+    const magnetLength = 3.84;
+    const magnetDepth = 0.52;
+    const magnetTopTex = createBarMagnetTexture(false);
+    const magnetFrontTex = createBarMagnetTexture(true);
+    const sSideMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.34, metalness: 0.25 });
+    const nSideMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.34, metalness: 0.25 });
+    const magTopMat = new THREE.MeshStandardMaterial({ map: magnetTopTex, roughness: 0.34, metalness: 0.22 });
+    const magFrontMat = new THREE.MeshStandardMaterial({ map: magnetFrontTex, roughness: 0.34, metalness: 0.22 });
+
+    const magnetMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(magnetLength, MAGNET_HEIGHT, magnetDepth),
+      [nSideMat, sSideMat, magTopMat, magTopMat, magFrontMat, magTopMat]
+    );
+    magnetMesh.position.set(0, MAGNET_Y, 0);
+    magnetMesh.castShadow = true;
+    magnetMesh.receiveShadow = true;
+    scene.add(magnetMesh);
+
+    // ---------- 6. 浅盘、毫米刻度尺与备用回形针 ----------
+    const trayGroup = new THREE.Group();
+    scene.add(trayGroup);
+
+    const trayFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 0.05, 1.32),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.48, metalness: 0.04 })
+    );
+    trayFloor.position.set(0, 0.025, 0.14);
+    trayFloor.receiveShadow = true;
+    trayGroup.add(trayFloor);
+
+    // 浅盘四周边框
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.5 });
+    [
+      { size: [4.68, 0.11, 0.07], pos: [0, 0.055, 0.81] },
+      { size: [4.68, 0.11, 0.07], pos: [0, 0.055, -0.53] },
+      { size: [0.07, 0.11, 1.41], pos: [-2.31, 0.055, 0.14] },
+      { size: [0.07, 0.11, 1.41], pos: [2.31, 0.055, 0.14] }
+    ].forEach((r) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(...r.size), rimMat);
+      m.position.set(...r.pos);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      trayGroup.add(m);
+    });
+
+    // 毫米刻度尺紧贴磁铁下方前缘
+    const rulerMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 0.05, 0.48),
+      new THREE.MeshStandardMaterial({
+        map: createMmRulerTexture(),
+        roughness: 0.4,
+        metalness: 0.05
+      })
+    );
+    rulerMesh.position.set(0, 0.075, 0.48);
+    rulerMesh.castShadow = true;
+    rulerMesh.receiveShadow = true;
+    trayGroup.add(rulerMesh);
+
+    // ---------- 7. 3D 金属回形针几何体工厂 ----------
+    function createPaperclipGeometry() {
+      // 双圈椭圆回形针，高度约 0.105m，垂直首尾相接
+      const pts = [
+        new THREE.Vector3(-0.012, 0.025, 0),
+        new THREE.Vector3(-0.018, -0.036, 0),
+        new THREE.Vector3(0.0, -0.052, 0),
+        new THREE.Vector3(0.02, -0.036, 0),
+        new THREE.Vector3(0.02, 0.034, 0),
+        new THREE.Vector3(0.0, 0.052, 0.002),
+        new THREE.Vector3(-0.02, 0.034, 0.003),
+        new THREE.Vector3(-0.02, -0.028, 0.003),
+        new THREE.Vector3(0.0, -0.042, 0.003),
+        new THREE.Vector3(0.013, -0.026, 0.003),
+        new THREE.Vector3(0.013, 0.018, 0.003)
+      ];
+      const curve = new THREE.CatmullRomCurve3(pts);
+      return new THREE.TubeGeometry(curve, 36, 0.0046, 8, false);
+    }
+
+    const paperclipGeo = createPaperclipGeometry();
+    const paperclipMat = new THREE.MeshStandardMaterial({
+      color: 0xdbe4ee,
+      metalness: 0.9,
+      roughness: 0.2
+    });
+
+    // 盘内散落的备用回形针
+    const trayClips = [];
+    for (let i = 0; i < 24; i++) {
+      const clip = new THREE.Mesh(paperclipGeo, paperclipMat);
+      clip.rotation.x = Math.PI / 2;
+      clip.rotation.z = ((i * 47) % 360) * (Math.PI / 180);
+      const px = -1.85 + (i % 12) * 0.34 + ((i % 3) - 1) * 0.04;
+      const pz = -0.26 + Math.floor(i / 12) * 0.25 + ((i % 2) - 0.5) * 0.05;
+      clip.position.set(px, TRAY_FLOOR_Y + 0.01, pz);
+      clip.castShadow = true;
+      trayGroup.add(clip);
+      trayClips.push({ mesh: clip, baseX: px, baseZ: pz });
+    }
+
+    // ---------- 8. 探测光标与悬垂吸附链管理 ----------
+    const probeGroup = new THREE.Group();
+    scene.add(probeGroup);
+
+    const probeCollar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, MAGNET_HEIGHT + 0.04, magnetDepth + 0.04),
+      new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.42,
+        roughness: 0.25
+      })
+    );
+    probeCollar.position.set(0, MAGNET_Y, 0);
+    probeGroup.add(probeCollar);
+
+    // 磁铁下方悬挂挂钩小环
+    const probeHook = new THREE.Mesh(
+      new THREE.TorusGeometry(0.025, 0.006, 10, 24),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.5, roughness: 0.3 })
+    );
+    probeHook.position.set(0, MAGNET_BOTTOM_Y - 0.01, 0);
+    probeGroup.add(probeHook);
+
+    // 对齐刻度尺的细指示针
+    const rulerPointer = new THREE.Mesh(
+      new THREE.ConeGeometry(0.025, 0.09, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 })
+    );
+    rulerPointer.rotation.x = Math.PI;
+    rulerPointer.position.set(0, 0.145, 0.27);
+    probeGroup.add(rulerPointer);
+
+    // 根据位置计算真实感吸附回形针数量：两端 9 枚，中间过渡约 3 枚，正中央 0 枚
+    function computeClipCount(mm) {
+      const absMm = Math.abs(mm);
+      if (absMm <= 4) return 0;
+      const ratio = absMm / 55;
+      return Math.max(1, Math.min(9, Math.round(9 * Math.pow(ratio, 1.55))));
+    }
+
+    function getZoneName(mm) {
+      if (mm <= -42) return 'S极左端';
+      if (mm <= -14) return '左半段过渡区';
+      if (mm < 14) return '磁铁正中央';
+      if (mm < 42) return '右半段过渡区';
+      return 'N极右端';
+    }
+
+    // 存放已测点的吸附串与对比柱
+    const testedRecords = []; // { mm, count, group, clips: [{mesh, targetY, delay, progress}], markerGroup }
+    const chainsContainer = new THREE.Group();
+    scene.add(chainsContainer);
+
+    function createStationVisual(mm, count) {
+      const x = mm * MM_TO_X;
+      const stationGroup = new THREE.Group();
+      chainsContainer.add(stationGroup);
+
+      const clips = [];
+      const clipStep = 0.088;
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(paperclipGeo, paperclipMat);
+        // 起始位置在下方盘中
+        const startX = x + ((i % 3) - 1) * 0.08;
+        const startZ = -0.12 + (i % 2) * 0.12;
+        mesh.position.set(startX, TRAY_FLOOR_Y + 0.02, startZ);
+        mesh.rotation.set(Math.PI / 2, 0, i * 0.6);
+        mesh.castShadow = true;
+        stationGroup.add(mesh);
+
+        clips.push({
+          mesh,
+          startX,
+          startY: TRAY_FLOOR_Y + 0.02,
+          startZ,
+          targetX: x,
+          targetY: MAGNET_BOTTOM_Y - 0.052 - i * clipStep,
+          targetZ: 0,
+          targetRotY: (i % 2) * (Math.PI / 2),
+          delay: i * 0.065,
+          elapsed: 0,
+          done: false
+        });
+      }
+
+      // 后方对比柱状标记（高度与吸附数量成正比）
+      const markerGroup = new THREE.Group();
+      markerGroup.position.set(x, 0.08, -0.45);
+      stationGroup.add(markerGroup);
+
+      const barHeight = Math.max(0.03, count * 0.065);
+      const barColor = count >= 7 ? 0xdc2626 : count >= 2 ? 0x2563eb : 0x64748b;
+      const barMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, barHeight, 0.11),
+        new THREE.MeshStandardMaterial({ color: barColor, roughness: 0.4, transparent: true, opacity: 0.85 })
+      );
+      barMesh.position.y = barHeight / 2;
+      barMesh.castShadow = true;
+      markerGroup.add(barMesh);
+
+      const badge = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.32, 0.24),
+        new THREE.MeshBasicMaterial({ map: createCountBadgeTexture(count, mm), side: THREE.DoubleSide })
+      );
+      badge.position.set(0, barHeight + 0.15, 0);
+      markerGroup.add(badge);
+
+      return { mm, count, group: stationGroup, clips, markerGroup, jitterTime: count === 0 ? 0.55 : 0 };
+    }
+
+    // ---------- 9. 交互状态与 HUD 更新 ----------
+    const state = {
+      currentMm: -55,
+      lastCount: null,
+      lastPhenom: '点击吸附测试观察'
+    };
+
+    const posSlider = document.getElementById('pos-slider');
+    const posLabel = document.getElementById('pos-label');
+    const obsPosEl = document.getElementById('obs-pos');
+    const obsZoneEl = document.getElementById('obs-zone');
+    const obsCountEl = document.getElementById('obs-count');
+    const obsPhenomEl = document.getElementById('obs-phenom');
+    const testedListEl = document.getElementById('tested-list');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function updateProbePosition(mm) {
+      state.currentMm = Math.max(-55, Math.min(55, Math.round(mm)));
+      posSlider.value = String(state.currentMm);
+      const mmText = state.currentMm > 0 ? `+${state.currentMm} mm` : `${state.currentMm} mm`;
+      posLabel.textContent = mmText;
+      obsPosEl.textContent = mmText;
+      obsZoneEl.textContent = getZoneName(state.currentMm);
+
+      probeGroup.position.x = state.currentMm * MM_TO_X;
+
+      document.querySelectorAll('#preset-buttons .btn').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.mm) === state.currentMm);
+      });
+    }
+
+    function updateTestedHUD() {
+      obsCountEl.textContent = state.lastCount === null ? '待测试' : `${state.lastCount} 枚`;
+      obsPhenomEl.textContent = state.lastPhenom;
+
+      if (testedRecords.length === 0) {
+        testedListEl.innerHTML = '<span class="tested-empty">尚未测试任何刻度位置</span>';
+        return;
+      }
+      const sorted = [...testedRecords].sort((a, b) => a.mm - b.mm);
+      testedListEl.innerHTML = sorted
+        .map((r) => {
+          const mmStr = r.mm > 0 ? `+${r.mm}` : `${r.mm}`;
+          return `<span class="tested-chip">${mmStr}mm: ${r.count}枚</span>`;
+        })
+        .join('');
+    }
+
+    function runAdsorptionTest() {
+      const mm = state.currentMm;
+      const count = computeClipCount(mm);
+
+      // 若 7mm 范围内已有旧测试点，替换更新避免回形针串穿模重叠
+      for (let i = testedRecords.length - 1; i >= 0; i--) {
+        if (Math.abs(testedRecords[i].mm - mm) <= 7) {
+          chainsContainer.remove(testedRecords[i].group);
+          testedRecords.splice(i, 1);
+        }
+      }
+
+      const rec = createStationVisual(mm, count);
+      testedRecords.push(rec);
+
+      state.lastCount = count;
+      if (count === 0) {
+        state.lastPhenom = '盘中回形针轻微抖动但未吸起（0 枚）';
+      } else if (count >= 7) {
+        state.lastPhenom = `大量回形针飞起首尾相接，共吸起 ${count} 枚`;
+      } else {
+        state.lastPhenom = `吸起少量回形针悬垂在刻度下方，共 ${count} 枚`;
+      }
+      updateTestedHUD();
+    }
+
+    function clearAllClips() {
+      while (testedRecords.length > 0) {
+        const item = testedRecords.pop();
+        chainsContainer.remove(item.group);
+      }
+      state.lastCount = null;
+      state.lastPhenom = '已清空，请选择位置重新测试';
+      updateTestedHUD();
+    }
+
+    // ---------- 10. 3D 点击磁铁表面直接定位 ----------
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    renderer.domElement.addEventListener('pointerdown', (event) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const hits = raycaster.intersectObject(magnetMesh, false);
+      if (hits.length > 0) {
+        const hitX = hits[0].point.x;
+        const mm = Math.max(-55, Math.min(55, Math.round(hitX / MM_TO_X)));
+        updateProbePosition(mm);
+        runAdsorptionTest();
+      }
+    });
+
+    // ---------- 11. 控件绑定与消息桥 ----------
+    posSlider.addEventListener('input', (e) => {
+      updateProbePosition(Number(e.target.value));
+    });
+
+    document.getElementById('preset-buttons').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-mm]');
+      if (!btn) return;
+      updateProbePosition(Number(btn.dataset.mm));
+      runAdsorptionTest();
+    });
+
+    document.getElementById('btn-test').addEventListener('click', runAdsorptionTest);
+    document.getElementById('btn-clear').addEventListener('click', clearAllClips);
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const mmText = state.currentMm > 0 ? `+${state.currentMm}mm` : `${state.currentMm}mm`;
+      const summary = testedRecords
+        .slice()
+        .sort((a, b) => a.mm - b.mm)
+        .map((r) => `${r.mm > 0 ? '+' : ''}${r.mm}mm(${r.count}枚)`)
+        .join('、');
+
+      const condition = `探测位置：${mmText}（${getZoneName(state.currentMm)}）`;
+      const observation = summary
+        ? `当前吸起 ${state.lastCount ?? 0} 枚；已测点记录：${summary}`
+        : state.lastPhenom;
+
+      window.parent.postMessage(
+        {
+          type: 'SANDBOX_TELEMETRY',
+          record: {
+            condition,
+            observation,
+            conclusion: '待多组对照后归纳'
+          }
+        },
+        '*'
+      );
+      showToast(`已记录观测：${mmText} — ${state.lastCount !== null ? state.lastCount + ' 枚' : '待测试'}`);
+    }
+
+    document.getElementById('btn-reset-view').addEventListener('click', resetView);
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ---------- 12. 动画循环 ----------
+    updateProbePosition(-55);
+    updateTestedHUD();
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const now = performance.now() * 0.001;
+
+      testedRecords.forEach((rec) => {
+        // 0 枚时让下方盘中附近回形针轻微跳动一下示意磁力极微弱
+        if (rec.jitterTime > 0) {
+          rec.jitterTime = Math.max(0, rec.jitterTime - dt);
+          const nearClip = trayClips[11];
+          if (nearClip) {
+            nearClip.mesh.position.y = TRAY_FLOOR_Y + 0.01 + Math.abs(Math.sin(now * 28)) * 0.015 * rec.jitterTime;
+          }
+        }
+
+        // 回形针飞起并首尾相接悬垂动画
+        rec.clips.forEach((c, idx) => {
+          if (!c.done) {
+            c.elapsed += dt;
+            const activeTime = Math.max(0, c.elapsed - c.delay);
+            const t = Math.min(1, activeTime / 0.36);
+            // 缓动飞升
+            const ease = 1 - Math.pow(1 - t, 3);
+            c.mesh.position.x = THREE.MathUtils.lerp(c.startX, c.targetX, ease);
+            c.mesh.position.y = THREE.MathUtils.lerp(c.startY, c.targetY, ease);
+            c.mesh.position.z = THREE.MathUtils.lerp(c.startZ, c.targetZ, ease);
+            c.mesh.rotation.x = THREE.MathUtils.lerp(Math.PI / 2, 0, ease);
+            c.mesh.rotation.y = THREE.MathUtils.lerp(0, c.targetRotY, ease);
+            c.mesh.rotation.z = THREE.MathUtils.lerp(0.6, 0, ease);
+            if (t >= 1) c.done = true;
+          } else {
+            // 悬垂后的细微自然摆动
+            const sway = Math.sin(now * 2.4 + rec.mm * 0.1 + idx * 0.35) * 0.018 * (idx + 1) * 0.16;
+            c.mesh.rotation.z = sway;
+          }
+        });
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

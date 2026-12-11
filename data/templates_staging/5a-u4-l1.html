@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>身体的运动 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 315px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      min-width: 245px;
+      max-width: 295px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; white-space: nowrap; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+    .status-pill.relaxed {
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+    .status-pill.neutral {
+      background: #f1f5f9;
+      color: #475569;
+    }
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 10px;
+      max-width: calc(100% - 24px);
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.11);
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(241, 245, 249, 0.85);
+      padding: 5px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(203, 213, 225, 0.7);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .ctrl-group input[type="range"] {
+      width: 132px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .angle-readout {
+      min-width: 38px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #0369a1;
+      font-weight: 700;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(203, 213, 225, 0.9);
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:hover {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+    .btn.active {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #0284c7;
+      box-shadow: 0 3px 10px rgba(2, 132, 199, 0.28);
+    }
+    .btn.primary {
+      background: #0f766e;
+      color: #ffffff;
+      border-color: #0f766e;
+    }
+    .btn.primary:hover {
+      background: #0d9488;
+      border-color: #0d9488;
+    }
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <span class="hud-badge">五年级上 · 第四单元 健康生活</span>
+    <div class="hud-title">《身体的运动》手臂杠杆与肌群模型</div>
+    <div class="hud-tip">拖动前臂或滑动角度滑块改变肘关节角度，观察屈肌与伸肌的形态变化。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>实时观测读数</span>
+      <span id="motion-state-pill" class="status-pill neutral">半屈状态</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">肘关节角度</span>
+      <span class="obs-val" id="obs-angle">65°</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">前侧屈肌（肱二头肌）</span>
+      <span class="obs-val" id="obs-biceps">略收缩 · 粗度 103%</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">后侧伸肌（肱三头肌）</span>
+      <span class="obs-val" id="obs-triceps">略舒张 · 长度 104%</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">观察模式</span>
+      <span class="obs-val" id="obs-xray">常规实体外观</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <label class="ctrl-group" for="angle-slider">
+      <span>肘关节弯曲角度 (15° 伸直 – 135° 屈臂)</span>
+      <input id="angle-slider" type="range" min="15" max="135" step="1" value="65" />
+      <span class="angle-readout" id="angle-text">65°</span>
+    </label>
+    <button class="btn" id="btn-auto" type="button">💪 自动屈伸运动</button>
+    <button class="btn" id="btn-xray" type="button">🔬 肌群收缩高亮透视</button>
+    <button class="btn" id="btn-reset" type="button">🔄 重置视角</button>
+    <button class="btn primary" id="btn-record" type="button">📝 记录当前现象</button>
+  </div>
+
+  <div class="toast" id="toast">已记录当前实验现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 60);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    camera.position.set(4, 3.2, 5.5);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 6, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.0, 5.0);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // 程序化桌面纹理 (木纹 + 轻量刻度网格)
+    function createTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#e7decb';
+      ctx.fillRect(0, 0, 512, 512);
+
+      for (let i = 0; i < 65; i++) {
+        const y = (i / 65) * 512;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(180, 156, 124, 0.16)' : 'rgba(255, 248, 236, 0.18)';
+        ctx.lineWidth = 2 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(170, y + Math.sin(i) * 6, 340, y - Math.cos(i) * 6, 512, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 512; g += 64) {
+        ctx.beginPath();
+        ctx.moveTo(g, 0);
+        ctx.lineTo(g, 512);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, g);
+        ctx.lineTo(512, g);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.4);
+      return tex;
+    }
+
+    // 肌纤维条纹纹理
+    function createMuscleTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 256, 256);
+
+      for (let x = 0; x < 256; x += 8) {
+        ctx.fillStyle = x % 16 === 0 ? 'rgba(220, 38, 38, 0.12)' : 'rgba(255, 255, 255, 0.25)';
+        ctx.fillRect(x, 0, 4, 256);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    // 半圆量角器刻度盘纹理
+    function createProtractorTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 512, 512);
+
+      const cx = 256;
+      const cy = 256;
+      const rOuter = 228;
+      const rInner = 135;
+
+      // 半圆扇形底盘 (覆盖 0° 到 160° 的屈伸范围，向下为 0°，向右上为 150°)
+      ctx.save();
+      ctx.beginPath();
+      // Canvas 角度: 0 为 +X, PI/2 为 +Y(向下)。我们的解剖角 0° 对应向下的直臂方向 (+PI/2)，逆时针向上摆动 (即角度减小)
+      // 在标盘正面视图中：右侧为 +X，下方为 +Y。弯曲角度 θ=0° 指向正下方(+PI/2 - 18°偏置)；为清晰，我们按实际几何方向绘制
+      ctx.arc(cx, cy, rOuter, -Math.PI * 0.45, Math.PI * 0.55, false);
+      ctx.arc(cx, cy, rInner, Math.PI * 0.55, -Math.PI * 0.45, true);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.5)';
+      ctx.stroke();
+      ctx.restore();
+
+      // 标出 0° 到 150° 刻度 (基准线与肱骨轴线一致：向下偏前 18°)
+      const humerusBaseTiltRad = (18 * Math.PI) / 180;
+      for (let deg = 0; deg <= 150; deg += 5) {
+        // 3D 中朝 +X/+Y 逆时针弯，Canvas 2D 中向下(+Y)是 +PI/2，朝右(+X)减小角度
+        const screenAngle = Math.PI / 2 - humerusBaseTiltRad - (deg * Math.PI) / 180;
+        const isMajor = deg % 30 === 0;
+        const isMid = deg % 15 === 0;
+        const tickLen = isMajor ? 24 : isMid ? 16 : 9;
+
+        const x1 = cx + Math.cos(screenAngle) * (rOuter - 4);
+        const y1 = cy + Math.sin(screenAngle) * (rOuter - 4);
+        const x2 = cx + Math.cos(screenAngle) * (rOuter - 4 - tickLen);
+        const y2 = cy + Math.sin(screenAngle) * (rOuter - 4 - tickLen);
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineWidth = isMajor ? 3 : 1.5;
+        ctx.strokeStyle = isMajor ? '#0f172a' : '#64748b';
+        ctx.stroke();
+
+        if (isMajor) {
+          const tx = cx + Math.cos(screenAngle) * (rOuter - 44);
+          const ty = cy + Math.sin(screenAngle) * (rOuter - 44);
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 21px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(deg + '°', tx, ty);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 3D 标签牌纹理
+    function createLabelSprite(text, bgColor = 'rgba(255,255,255,0.92)', textColor = '#0f172a') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 72;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      ctx.roundRect(8, 8, 240, 56, 28);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+      ctx.stroke();
+
+      ctx.fillStyle = textColor;
+      ctx.font = 'bold 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 36);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(0.68, 0.19, 1);
+      return sprite;
+    }
+
+    // 实验台面
+    const benchGeo = new THREE.BoxGeometry(7.6, 0.24, 5.0);
+    const benchMat = new THREE.MeshStandardMaterial({
+      map: createTableTexture(),
+      roughness: 0.72,
+      metalness: 0.04
+    });
+    const bench = new THREE.Mesh(benchGeo, benchMat);
+    bench.position.set(0, -0.12, 0);
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    // 主实验装置组 (围绕 (0, 0.8, 0))
+    const rigGroup = new THREE.Group();
+    scene.add(rigGroup);
+
+    // 材质定义
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.75 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.2, metalness: 0.85 });
+    const boneMat = new THREE.MeshStandardMaterial({
+      color: 0xf4ede0,
+      roughness: 0.42,
+      metalness: 0.05,
+      transparent: false,
+      opacity: 1.0
+    });
+    const tendonMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.35,
+      metalness: 0.05
+    });
+    const muscleTex = createMuscleTexture();
+    const bicepsMat = new THREE.MeshStandardMaterial({
+      color: 0xf08090,
+      map: muscleTex,
+      roughness: 0.42,
+      metalness: 0.05,
+      emissive: 0x000000,
+      emissiveIntensity: 0.0
+    });
+    const tricepsMat = new THREE.MeshStandardMaterial({
+      color: 0xf08090,
+      map: muscleTex,
+      roughness: 0.42,
+      metalness: 0.05,
+      emissive: 0x000000,
+      emissiveIntensity: 0.0
+    });
+
+    // 1. 实验底座与立柱支架
+    const basePlate = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.06, 0.9), metalMat);
+    basePlate.position.set(-0.65, 0.03, 0);
+    basePlate.castShadow = true;
+    basePlate.receiveShadow = true;
+    rigGroup.add(basePlate);
+
+    const postPole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 1.98, 24), chromeMat);
+    postPole.position.set(-1.05, 1.02, -0.05);
+    postPole.castShadow = true;
+    rigGroup.add(postPole);
+
+    const clampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.42, 16), chromeMat);
+    clampArm.rotation.z = Math.PI / 2;
+    clampArm.position.set(-0.85, 1.85, -0.03);
+    clampArm.castShadow = true;
+    rigGroup.add(clampArm);
+
+    const shoulderClamp = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.02, 12, 24), metalMat);
+    shoulderClamp.position.set(-0.64, 1.85, 0);
+    shoulderClamp.rotation.x = Math.PI / 2;
+    shoulderClamp.castShadow = true;
+    rigGroup.add(shoulderClamp);
+
+    // 2. 上臂肱骨组 (从肩 (-0.64, 1.88, 0) 倾斜 18° 至肘关节 (-0.33, 0.92, 0))
+    const humerusTilt = (18 * Math.PI) / 180;
+    const elbowWorldPos = new THREE.Vector3(-0.33, 0.92, 0);
+    const upperArmGroup = new THREE.Group();
+    upperArmGroup.position.copy(elbowWorldPos);
+    upperArmGroup.rotation.z = humerusTilt; // +Z 旋转使局部 +Y 指向 (-sin(18°), cos(18°)) -> 即肩关节方向
+    rigGroup.add(upperArmGroup);
+
+    // 使用 LatheGeometry 制作带真实两端骨骺的肱骨 (沿 local Y: 0 在肘，+1.01 在肩)
+    const humerusProfile = [
+      new THREE.Vector2(0.001, -0.02),
+      new THREE.Vector2(0.072, 0.01),
+      new THREE.Vector2(0.068, 0.08),
+      new THREE.Vector2(0.042, 0.22),
+      new THREE.Vector2(0.038, 0.52),
+      new THREE.Vector2(0.044, 0.80),
+      new THREE.Vector2(0.075, 0.93),
+      new THREE.Vector2(0.082, 0.99),
+      new THREE.Vector2(0.001, 1.03)
+    ];
+    const humerusGeo = new THREE.LatheGeometry(humerusProfile, 24);
+    const humerusMesh = new THREE.Mesh(humerusGeo, boneMat);
+    humerusMesh.castShadow = true;
+    humerusMesh.receiveShadow = true;
+    upperArmGroup.add(humerusMesh);
+
+    // 肘关节滑车端与机械铰链支点
+    const hingePin = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.19, 24), metalMat);
+    hingePin.rotation.x = Math.PI / 2;
+    hingePin.castShadow = true;
+    upperArmGroup.add(hingePin);
+
+    const hingeCapFront = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.21, 18), chromeMat);
+    hingeCapFront.rotation.x = Math.PI / 2;
+    upperArmGroup.add(hingeCapFront);
+
+    // 半圆量角器标盘 (挂在肘关节后侧 -Z)
+    const protractorGeo = new THREE.PlaneGeometry(0.95, 0.95);
+    const protractorMat = new THREE.MeshBasicMaterial({
+      map: createProtractorTexture(),
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const protractorMesh = new THREE.Mesh(protractorGeo, protractorMat);
+    protractorMesh.position.set(elbowWorldPos.x, elbowWorldPos.y, -0.085);
+    rigGroup.add(protractorMesh);
+
+    // 3. 前臂骨骼组 (绕肘关节支点旋转)
+    // 当 angleDeg = 0 时，前臂与肱骨同轴向下 (-Y local in upperArmGroup)
+    // 当 angleDeg 增大 (15° -> 135°)，前臂绕 +Z 逆时针向 +X/+Y 抬起
+    const forearmPivot = new THREE.Group();
+    upperArmGroup.add(forearmPivot);
+
+    // 指针针 (指示量角器读数)
+    const pointerNeedle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.34, 0.008), new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.3 }));
+    pointerNeedle.position.set(0, -0.17, -0.075);
+    forearmPivot.add(pointerNeedle);
+
+    // 尺骨 (Ulna - 略偏后/下，近端有伸向肘后侧的鹰嘴突供伸肌牵拉)
+    const ulnaGroup = new THREE.Group();
+    forearmPivot.add(ulnaGroup);
+
+    const ulnaCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.075, 0.055, -0.015), // 鹰嘴突 (Olecranon)
+      new THREE.Vector3(-0.025, -0.02, -0.018),
+      new THREE.Vector3(-0.024, -0.35, -0.022),
+      new THREE.Vector3(-0.018, -0.74, -0.022)
+    ]);
+    const ulnaShaft = new THREE.Mesh(new THREE.TubeGeometry(ulnaCurve, 24, 0.024, 14, false), boneMat);
+    ulnaShaft.castShadow = true;
+    ulnaShaft.receiveShadow = true;
+    ulnaGroup.add(ulnaShaft);
+
+    const olecranonCap = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 16), boneMat);
+    olecranonCap.position.set(-0.075, 0.055, -0.015);
+    olecranonCap.castShadow = true;
+    ulnaGroup.add(olecranonCap);
+
+    // 桡骨 (Radius - 略偏前/上，肌腱附着点在其近端粗隆)
+    const radiusCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.024, -0.02, 0.022),
+      new THREE.Vector3(0.032, -0.22, 0.024),
+      new THREE.Vector3(0.030, -0.52, 0.024),
+      new THREE.Vector3(0.026, -0.74, 0.022)
+    ]);
+    const radiusShaft = new THREE.Mesh(new THREE.TubeGeometry(radiusCurve, 24, 0.023, 14, false), boneMat);
+    radiusShaft.castShadow = true;
+    radiusShaft.receiveShadow = true;
+    forearmPivot.add(radiusShaft);
+
+    const radiusHead = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.04, 16), boneMat);
+    radiusHead.position.set(0.024, -0.02, 0.022);
+    radiusHead.castShadow = true;
+    forearmPivot.add(radiusHead);
+
+    // 手掌简化骨 (腕骨 + 掌骨 + 指骨 + 小哑铃负载)
+    const handGroup = new THREE.Group();
+    handGroup.position.set(0.005, -0.76, 0);
+    forearmPivot.add(handGroup);
+
+    const wristMesh = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.05, 0.075), boneMat);
+    wristMesh.castShadow = true;
+    handGroup.add(wristMesh);
+
+    for (let f = -1.5; f <= 1.5; f += 1) {
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.11, 6, 10), boneMat);
+      finger.position.set(0.015, -0.085, f * 0.018);
+      finger.rotation.z = 0.28;
+      finger.castShadow = true;
+      handGroup.add(finger);
+    }
+
+    // 轻量哑铃模型 (让骨杠杆受力更直观)
+    const dumbbellGroup = new THREE.Group();
+    dumbbellGroup.position.set(0.035, -0.105, 0);
+    const barMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.24, 14), chromeMat);
+    barMesh.rotation.x = Math.PI / 2;
+    barMesh.castShadow = true;
+    dumbbellGroup.add(barMesh);
+
+    const weightMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.25 });
+    for (const side of [-1, 1]) {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.042, 20), weightMat);
+      disc.rotation.x = Math.PI / 2;
+      disc.position.z = side * 0.10;
+      disc.castShadow = true;
+      dumbbellGroup.add(disc);
+    }
+    handGroup.add(dumbbellGroup);
+
+    // 前臂不可见但略大一点的透明拖拽拾取碰撞体，方便鼠标直接拖动前臂
+    const dragHitGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.92, 12);
+    const dragHitMat = new THREE.MeshBasicMaterial({ visible: false });
+    const forearmHitMesh = new THREE.Mesh(dragHitGeo, dragHitMat);
+    forearmHitMesh.position.set(0.01, -0.46, 0);
+    forearmPivot.add(forearmHitMesh);
+
+    // 4. 纺锤形肌肉模型工厂 (标准高度 1.0，沿 Y: -0.5 -> +0.5)
+    function createSpindleGeometry() {
+      const pts = [];
+      const steps = 28;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps; // 0 .. 1
+        const y = t - 0.5;
+        const r = Math.max(0.002, Math.sin(t * Math.PI) ** 0.72 * 0.068);
+        pts.push(new THREE.Vector2(r, y));
+      }
+      return new THREE.LatheGeometry(pts, 24);
+    }
+    const spindleGeo = createSpindleGeometry();
+
+    // 屈肌 (肱二头肌) + 肌腱
+    const bicepsBelly = new THREE.Mesh(spindleGeo, bicepsMat);
+    bicepsBelly.castShadow = true;
+    upperArmGroup.add(bicepsBelly);
+
+    const tendonGeo = new THREE.CylinderGeometry(0.013, 0.013, 1.0, 12);
+    const bicepsTendonTop = new THREE.Mesh(tendonGeo, tendonMat);
+    const bicepsTendonBot = new THREE.Mesh(tendonGeo, tendonMat);
+    bicepsTendonTop.castShadow = true;
+    bicepsTendonBot.castShadow = true;
+    upperArmGroup.add(bicepsTendonTop, bicepsTendonBot);
+
+    // 伸肌 (肱三头肌) + 滑轮导引肌腱 (绕过肘后防止穿模)
+    const tricepsBelly = new THREE.Mesh(spindleGeo, tricepsMat);
+    tricepsBelly.castShadow = true;
+    upperArmGroup.add(tricepsBelly);
+
+    const tricepsTendonTop = new THREE.Mesh(tendonGeo, tendonMat);
+    const tricepsTendonMid = new THREE.Mesh(tendonGeo, tendonMat);
+    const tricepsTendonWrap = new THREE.Mesh(tendonGeo, tendonMat);
+    tricepsTendonTop.castShadow = true;
+    tricepsTendonMid.castShadow = true;
+    tricepsTendonWrap.castShadow = true;
+    upperArmGroup.add(tricepsTendonTop, tricepsTendonMid, tricepsTendonWrap);
+
+    // 3D 指示标签
+    const labelBiceps = createLabelSprite('屈肌（肱二头肌）', 'rgba(255,241,242,0.92)', '#be123c');
+    const labelTriceps = createLabelSprite('伸肌（肱三头肌）', 'rgba(240,249,255,0.92)', '#0369a1');
+    const labelElbow = createLabelSprite('肘关节（支点）', 'rgba(248,250,252,0.92)', '#334155');
+    upperArmGroup.add(labelBiceps, labelTriceps, labelElbow);
+    labelElbow.position.set(0.0, 0.02, 0.22);
+
+    // 辅助函数：将圆柱体/纺锤对齐到两点 A -> B
+    const _up = new THREE.Vector3(0, 1, 0);
+    const _dir = new THREE.Vector3();
+    const _mid = new THREE.Vector3();
+    const _quat = new THREE.Quaternion();
+
+    function alignMeshBetween(mesh, pA, pB, radiusScale = 1.0) {
+      _dir.subVectors(pB, pA);
+      const len = Math.max(0.001, _dir.length());
+      _mid.addVectors(pA, pB).multiplyScalar(0.5);
+      mesh.position.copy(_mid);
+      _quat.setFromUnitVectors(_up, _dir.clone().normalize());
+      mesh.quaternion.copy(_quat);
+      mesh.scale.set(radiusScale, len, radiusScale);
+    }
+
+    // 解剖附着点（全在 upperArmGroup 局部空间）
+    const pBicepsOrigin = new THREE.Vector3(0.068, 0.88, 0.015);
+    const pBicepsInsertLocal = new THREE.Vector3(0.036, -0.22, 0.022); // forearmPivot 内点
+
+    const pTricepsOrigin = new THREE.Vector3(-0.072, 0.87, -0.008);
+    const pTricepsPulley = new THREE.Vector3(-0.088, 0.08, -0.012); // 肘后肌腱滑轮点
+    const pOlecranonLocal = new THREE.Vector3(-0.075, 0.055, -0.015); // 尺骨鹰嘴突
+
+    // 计算参考基准长度 (取 75° 为中间自然态)
+    function computeMuscleMetrics(deg) {
+      const rad = (deg * Math.PI) / 180;
+      // 屈肌直接连两点，计算肘关节前方间隙避免在 135° 陷入骨内：加入极微弱前凸偏移点
+      const ins = pBicepsInsertLocal.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), rad);
+      const chordLen = pBicepsOrigin.distanceTo(ins);
+
+      // 伸肌拉动路径：origin -> pulley -> olecranon
+      const ole = pOlecranonLocal.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), rad);
+      const wrapLen = pTricepsPulley.distanceTo(ole);
+      return { ins, chordLen, ole, wrapLen };
+    }
+
+    const baseMetrics = computeMuscleMetrics(75);
+    const baseBicepsBellyLen = baseMetrics.chordLen * 0.62;
+    const baseTricepsTotal = pTricepsOrigin.distanceTo(pTricepsPulley) + baseMetrics.wrapLen;
+    const baseTricepsBellyLen = baseTricepsTotal * 0.55;
+
+    // 状态与 UI 元素
+    let currentAngle = 65;
+    let targetAngle = 65;
+    let isAuto = false;
+    let autoPhase = Math.asin((65 - 75) / 60);
+    let isXray = false;
+
+    const sliderEl = document.getElementById('angle-slider');
+    const angleTextEl = document.getElementById('angle-text');
+    const btnAuto = document.getElementById('btn-auto');
+    const btnXray = document.getElementById('btn-xray');
+    const btnReset = document.getElementById('btn-reset');
+    const btnRecord = document.getElementById('btn-record');
+    const toastEl = document.getElementById('toast');
+
+    const obsAngleEl = document.getElementById('obs-angle');
+    const obsBicepsEl = document.getElementById('obs-biceps');
+    const obsTricepsEl = document.getElementById('obs-triceps');
+    const obsXrayEl = document.getElementById('obs-xray');
+    const motionPillEl = document.getElementById('motion-state-pill');
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => toastEl.classList.remove('show'), 2100);
+    }
+
+    // 颜色插值工具
+    const colorRelaxed = new THREE.Color(0xf5a3b3); // 舒张浅粉
+    const colorContracted = new THREE.Color(0xdc2626); // 收缩发力深红
+
+    function updateArmPose(deg, timeSec = 0) {
+      const clamped = Math.max(15, Math.min(135, deg));
+      const rad = (clamped * Math.PI) / 180;
+      forearmPivot.rotation.z = rad;
+
+      const { ins, chordLen, ole, wrapLen } = computeMuscleMetrics(clamped);
+
+      // --- 1. 屈肌（肱二头肌）更新 ---
+      // 肌腹两端点位于连线 19% 与 81% 处，并稍微向外(+X)偏移防穿模
+      const bowFactor = Math.max(0, (clamped - 60) / 75) * 0.045;
+      const bTop = pBicepsOrigin.clone().lerp(ins, 0.18);
+      const bBot = pBicepsOrigin.clone().lerp(ins, 0.80);
+      bTop.x += bowFactor * 0.6;
+      bBot.x += bowFactor * 1.1;
+
+      const bBellyLen = bTop.distanceTo(bBot);
+      // 体积守恒近似 + 发力鼓胀
+      const bLenRatio = bBellyLen / baseBicepsBellyLen;
+      const bThickRatio = Math.sqrt(1 / Math.max(0.45, bLenRatio));
+      // 收缩程度 [0..1]: 角度越大屈肌越收缩
+      const bicepsActivation = THREE.MathUtils.clamp((clamped - 15) / 120, 0, 1);
+
+      alignMeshBetween(bicepsTendonTop, pBicepsOrigin, bTop, 1.0);
+      alignMeshBetween(bicepsBelly, bTop, bBot, bThickRatio * (0.94 + bicepsActivation * 0.16));
+      alignMeshBetween(bicepsTendonBot, bBot, ins, 1.0);
+
+      bicepsMat.color.copy(colorRelaxed).lerp(colorContracted, bicepsActivation);
+      const pulse = isXray ? (0.35 + 0.15 * Math.sin(timeSec * 6)) : 0;
+      bicepsMat.emissive.setHex(0xdc2626);
+      bicepsMat.emissiveIntensity = bicepsActivation > 0.5 ? (bicepsActivation * 0.25 + pulse * bicepsActivation) : 0.0;
+
+      // 更新标签位置
+      labelBiceps.position.set((bTop.x + bBot.x) * 0.5 + 0.34, (bTop.y + bBot.y) * 0.5 + 0.04, 0.12);
+
+      // --- 2. 伸肌（肱三头肌）更新 ---
+      // 随着角度增大，wrapLen 变长，拉伸远端肌腱，使伸肌肌腹被拉长变细
+      const tAxisDir = new THREE.Vector3().subVectors(pTricepsPulley, pTricepsOrigin).normalize();
+      const totalAxisLen = pTricepsOrigin.distanceTo(pTricepsPulley);
+      const tTop = pTricepsOrigin.clone().addScaledVector(tAxisDir, 0.13);
+      // 远端肌腹端点随 wrapLen 变化而移动：wrapLen 越大，向滑轮滑下越多 -> 肌腹越长
+      const extraStretch = (wrapLen - baseMetrics.wrapLen) * 1.35;
+      const tBellyEndDist = THREE.MathUtils.clamp(0.13 + baseTricepsBellyLen + extraStretch, 0.35, totalAxisLen - 0.05);
+      const tBot = pTricepsOrigin.clone().addScaledVector(tAxisDir, tBellyEndDist);
+
+      const tBellyLen = tTop.distanceTo(tBot);
+      const tLenRatio = tBellyLen / baseTricepsBellyLen;
+      const tThickRatio = Math.sqrt(1 / Math.max(0.45, tLenRatio));
+      // 收缩程度 [0..1]: 角度越小(伸直)伸肌越收缩
+      const tricepsActivation = 1 - bicepsActivation;
+
+      alignMeshBetween(tricepsTendonTop, pTricepsOrigin, tTop, 1.0);
+      alignMeshBetween(tricepsBelly, tTop, tBot, tThickRatio * (0.94 + tricepsActivation * 0.16));
+      alignMeshBetween(tricepsTendonMid, tBot, pTricepsPulley, 1.0);
+      alignMeshBetween(tricepsTendonWrap, pTricepsPulley, ole, 1.05);
+
+      tricepsMat.color.copy(colorRelaxed).lerp(colorContracted, tricepsActivation);
+      tricepsMat.emissive.setHex(0xdc2626);
+      tricepsMat.emissiveIntensity = tricepsActivation > 0.5 ? (tricepsActivation * 0.25 + pulse * tricepsActivation) : 0.0;
+
+      labelTriceps.position.set((tTop.x + tBot.x) * 0.5 - 0.36, (tTop.y + tBot.y) * 0.5, 0.12);
+
+      // --- 3. 更新 HUD 实时观测读数 (不提前剧透结论) ---
+      const angleInt = Math.round(clamped);
+      angleTextEl.textContent = angleInt + '°';
+      obsAngleEl.textContent = angleInt + '°';
+      sliderEl.value = angleInt;
+
+      const bLenPct = Math.round(bLenRatio * 100);
+      const bThickPct = Math.round(bThickRatio * 100);
+      const tLenPct = Math.round(tLenRatio * 100);
+      const tThickPct = Math.round(tThickRatio * 100);
+
+      if (angleInt >= 95) {
+        motionPillEl.textContent = '明显屈臂';
+        motionPillEl.className = 'status-pill';
+        obsBicepsEl.textContent = `缩短鼓胀 · 长${bLenPct}% / 粗${bThickPct}%`;
+        obsTricepsEl.textContent = `拉长变细 · 长${tLenPct}% / 粗${tThickPct}%`;
+      } else if (angleInt <= 42) {
+        motionPillEl.textContent = '接近伸直';
+        motionPillEl.className = 'status-pill relaxed';
+        obsBicepsEl.textContent = `拉长变细 · 长${bLenPct}% / 粗${bThickPct}%`;
+        obsTricepsEl.textContent = `缩短鼓胀 · 长${tLenPct}% / 粗${tThickPct}%`;
+      } else {
+        motionPillEl.textContent = '中间过渡';
+        motionPillEl.className = 'status-pill neutral';
+        obsBicepsEl.textContent = `长${bLenPct}% · 粗${bThickPct}%`;
+        obsTricepsEl.textContent = `长${tLenPct}% · 粗${tThickPct}%`;
+      }
+    }
+
+    // 透视模式切换
+    function applyXrayMode(enabled) {
+      isXray = enabled;
+      btnXray.classList.toggle('active', enabled);
+      boneMat.transparent = enabled;
+      boneMat.opacity = enabled ? 0.36 : 1.0;
+      boneMat.depthWrite = !enabled;
+      boneMat.needsUpdate = true;
+      obsXrayEl.textContent = enabled ? '肌群高亮透视中' : '常规实体外观';
+    }
+
+    // 控件事件
+    sliderEl.addEventListener('input', (e) => {
+      if (isAuto) {
+        isAuto = false;
+        btnAuto.classList.remove('active');
+      }
+      targetAngle = Number(e.target.value);
+      currentAngle = targetAngle;
+      updateArmPose(currentAngle);
+    });
+
+    btnAuto.addEventListener('click', () => {
+      isAuto = !isAuto;
+      btnAuto.classList.toggle('active', isAuto);
+      if (isAuto) {
+        autoPhase = Math.asin(THREE.MathUtils.clamp((currentAngle - 75) / 60, -1, 1));
+      }
+    });
+
+    btnXray.addEventListener('click', () => {
+      applyXrayMode(!isXray);
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const condition = `肘关节弯曲角度 ${Math.round(currentAngle)}°${isXray ? '（透视高亮）' : ''}`;
+      const observation = `前侧屈肌：${obsBicepsEl.textContent}；后侧伸肌：${obsTricepsEl.textContent}`;
+      window.parent.postMessage(
+        {
+          type: 'SANDBOX_TELEMETRY',
+          record: {
+            condition,
+            observation,
+            conclusion: '待多组对照后归纳'
+          }
+        },
+        '*'
+      );
+      showToast('📝 已记录当前观测现象');
+    }
+
+    btnReset.addEventListener('click', resetView);
+    btnRecord.addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    // 3D 直接拖动前臂交互 (Raycaster + 平面求交)
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const hitPoint = new THREE.Vector3();
+    let isDraggingArm = false;
+
+    function updatePointer(ev) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (ev) => {
+      updatePointer(ev);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObject(forearmHitMesh, false);
+      if (hits.length > 0) {
+        isDraggingArm = true;
+        isAuto = false;
+        btnAuto.classList.remove('active');
+        controls.enabled = false;
+        renderer.domElement.style.cursor = 'grabbing';
+      }
+    });
+
+    window.addEventListener('pointermove', (ev) => {
+      updatePointer(ev);
+      if (!isDraggingArm) {
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObject(forearmHitMesh, false);
+        renderer.domElement.style.cursor = hits.length > 0 ? 'grab' : 'default';
+        return;
+      }
+
+      raycaster.setFromCamera(pointer, camera);
+      if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+        // 转换到 upperArmGroup 局部空间，求相对于 -Y 基准线的夹角
+        const localPt = upperArmGroup.worldToLocal(hitPoint.clone());
+        // 在 upperArmGroup 中，θ=0 指向 (0, -1)，向 (+1, 0) 为正旋转
+        const rawRad = Math.atan2(localPt.x, -localPt.y);
+        let deg = (rawRad * 180) / Math.PI;
+        deg = THREE.MathUtils.clamp(deg, 15, 135);
+        targetAngle = deg;
+        currentAngle = deg;
+        updateArmPose(currentAngle);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (isDraggingArm) {
+        isDraggingArm = false;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 动画主循环
+    const clock = new THREE.Clock();
+    updateArmPose(currentAngle, 0);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      if (isAuto) {
+        autoPhase += dt * 1.45;
+        currentAngle = 75 + 58 * Math.sin(autoPhase);
+        targetAngle = currentAngle;
+        updateArmPose(currentAngle, elapsed);
+      } else if (isXray) {
+        updateArmPose(currentAngle, elapsed);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

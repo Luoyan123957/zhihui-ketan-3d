@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>用浮的材料造船 - 五年级下科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 16px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: 310px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    #hud-left h1 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+    #hud-left p {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #475569;
+    }
+    #hud-right {
+      right: 14px;
+      min-width: 225px;
+    }
+    .hud-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .status-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+    }
+    .status-pill.warn {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .status-pill.danger {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.3);
+    }
+    .metric-row:last-child { border-bottom: none; }
+    .metric-label { color: #64748b; }
+    .metric-val { font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .metric-val.danger { color: #dc2626; }
+
+    #controls-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 14px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+      padding: 10px 16px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1e293b;
+      white-space: nowrap;
+    }
+    .ctrl-group input[type="range"] {
+      width: 110px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .val-tag {
+      display: inline-block;
+      min-width: 56px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #0284c7;
+    }
+    .btn-primary:hover { background: #0369a1; border-color: #0369a1; }
+    .btn-mini { padding: 5px 9px; font-size: 12px; }
+    .divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(148, 163, 184, 0.35);
+    }
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 20;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 720px) {
+      #hud-left { max-width: 210px; padding: 10px 12px; }
+      #hud-right { min-width: 175px; padding: 10px 12px; }
+      .divider { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div id="hud-left" class="hud-card">
+    <div class="badge">五年级下 · 第二单元 船的研究</div>
+    <h1>《用浮的材料造船》</h1>
+    <p>调节木条数量改变船宽，逐个加载钩码观察吃水刻度与船体稳定性。</p>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="hud-title">
+      <span>实时观测读数</span>
+      <span id="status-pill" class="status-pill">漂浮稳定</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">船体结构</span>
+      <span id="m-hull" class="metric-val">4 根 · 标准木筏</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">加载钩码</span>
+      <span id="m-weights" class="metric-val">0 个 (0 g)</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">吃水深度</span>
+      <span id="m-draft" class="metric-val">1.4 cm</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">船体晃动</span>
+      <span id="m-stability" class="metric-val">轻微平稳</span>
+    </div>
+  </div>
+
+  <div id="controls-bar">
+    <div class="ctrl-group">
+      <label for="plank-slider">船身木条数量</label>
+      <input id="plank-slider" type="range" min="2" max="6" step="1" value="4" />
+      <span id="plank-val" class="val-tag">4 根</span>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="ctrl-group">
+      <label for="weight-slider">加载钩码数</label>
+      <button id="btn-sub" class="btn btn-mini" type="button">-1 钩码</button>
+      <input id="weight-slider" type="range" min="0" max="15" step="1" value="0" />
+      <button id="btn-add" class="btn btn-mini" type="button">+1 钩码</button>
+      <span id="weight-val" class="val-tag">0 个</span>
+    </div>
+
+    <button id="btn-clear" class="btn" type="button">↺ 清空卸货</button>
+    <div class="divider"></div>
+    <button id="btn-reset" class="btn" type="button">🔄 重置视角</button>
+    <button id="btn-record" class="btn btn-primary" type="button">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast">已记录当前实验现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // --- 1. 场景、相机、渲染器与控制器 ---
+    const wrap = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    camera.position.set(4, 3.2, 5.5);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    // --- 2. 三点柔光 ---
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 8, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.5, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0008;
+    scene.add(dirLight);
+
+    // --- 3. 程序化 CanvasTexture 工厂 ---
+    function createTableTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ede2d0';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // 柔和木纹条带
+      for (let i = 0; i < 90; i++) {
+        const y = (i / 90) * 512;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(180, 145, 105, 0.14)' : 'rgba(215, 185, 145, 0.16)';
+        ctx.lineWidth = 2 + (i % 3);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(170, y + Math.sin(i) * 6, 340, y - Math.cos(i) * 6, 512, y);
+        ctx.stroke();
+      }
+      // 柔和实验台网格线
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.12)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 512; g += 64) {
+        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(512, g); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.5);
+      return tex;
+    }
+
+    function createWoodTexture(baseHex, grainHex) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 65; i++) {
+        const y = (i / 65) * 256;
+        ctx.strokeStyle = grainHex;
+        ctx.globalAlpha = 0.18 + (i % 4) * 0.06;
+        ctx.lineWidth = 1.5 + (i % 3);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(90, y + Math.sin(i * 0.7) * 5, 170, y - Math.cos(i * 0.5) * 5, 256, y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      // 年轮节疤点缀
+      ctx.strokeStyle = grainHex;
+      ctx.globalAlpha = 0.25;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(140, 110, 18, 6, 0.08, 0, Math.PI * 2);
+      ctx.stroke();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createDraftRulerTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 512);
+
+      // 半透明刻度底带
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.fillRect(10, 12, 170, 488);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(10, 12, 170, 488);
+
+      ctx.fillStyle = '#0369a1';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText('吃水深度', 26, 44);
+
+      // 0 ~ 10 cm 刻度 (自上而下或自下而上标注水深)
+      const topY = 76;
+      const botY = 472;
+      const span = botY - topY;
+      for (let i = 0; i <= 20; i++) {
+        const y = botY - (i / 20) * span;
+        const isMajor = i % 2 === 0;
+        ctx.strokeStyle = isMajor ? '#0f172a' : '#64748b';
+        ctx.lineWidth = isMajor ? 3 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(18, y);
+        ctx.lineTo(isMajor ? 68 : 44, y);
+        ctx.stroke();
+        if (isMajor) {
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 20px sans-serif';
+          ctx.fillText(`${i / 2} cm`, 78, y + 7);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createWarningTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.fillStyle = '#ffffff';
+      for (let x = -32; x < 280; x += 36) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + 16, 0);
+        ctx.lineTo(x + 32, 64);
+        ctx.lineTo(x + 16, 64);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1);
+      return tex;
+    }
+
+    // --- 4. 实验台面 (y = 0) ---
+    const tableGeo = new THREE.BoxGeometry(7.6, 0.24, 5.0);
+    const tableMat = new THREE.MeshStandardMaterial({
+      map: createTableTexture(),
+      roughness: 0.78,
+      metalness: 0.04
+    });
+    const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // --- 5. 大型透明玻璃水槽与水体 ---
+    const tankW = 3.5;
+    const tankH = 1.6;
+    const tankD = 2.25;
+    const wallT = 0.04;
+    const tankGroup = new THREE.Group();
+    tankGroup.position.set(0, 0, 0);
+    scene.add(tankGroup);
+
+    // 水槽底托垫框
+    const tankBaseMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.25 });
+    const tankBottomFrame = new THREE.Mesh(new THREE.BoxGeometry(tankW + 0.08, 0.04, tankD + 0.08), tankBaseMat);
+    tankBottomFrame.position.y = 0.02;
+    tankBottomFrame.receiveShadow = true;
+    tankBottomFrame.castShadow = true;
+    tankGroup.add(tankBottomFrame);
+
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.08,
+      metalness: 0.05,
+      transmission: 0.55,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(tankW, tankH, wallT), glassMat);
+    frontWall.position.set(0, 0.04 + tankH / 2, tankD / 2 - wallT / 2);
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(tankW, tankH, wallT), glassMat);
+    backWall.position.set(0, 0.04 + tankH / 2, -tankD / 2 + wallT / 2);
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, tankH, tankD - wallT * 2), glassMat);
+    leftWall.position.set(-tankW / 2 + wallT / 2, 0.04 + tankH / 2, 0);
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, tankH, tankD - wallT * 2), glassMat);
+    rightWall.position.set(tankW / 2 - wallT / 2, 0.04 + tankH / 2, 0);
+    const bottomGlass = new THREE.Mesh(new THREE.BoxGeometry(tankW - wallT * 2, 0.03, tankD - wallT * 2), new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0, roughness: 0.3, metalness: 0.05
+    }));
+    bottomGlass.position.set(0, 0.055, 0);
+    bottomGlass.receiveShadow = true;
+    tankGroup.add(frontWall, backWall, leftWall, rightWall, bottomGlass);
+
+    // 玻璃槽四角细立柱与顶边
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.5 });
+    const cornerPositions = [
+      [-tankW / 2, -tankD / 2], [tankW / 2, -tankD / 2],
+      [-tankW / 2, tankD / 2], [tankW / 2, tankD / 2]
+    ];
+    for (const [cx, cz] of cornerPositions) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.045, tankH, 0.045), edgeMat);
+      post.position.set(cx, 0.04 + tankH / 2, cz);
+      post.castShadow = true;
+      tankGroup.add(post);
+    }
+
+    // 吃水刻度尺贴片（前侧右侧玻璃外壁）
+    const rulerTex = createDraftRulerTexture();
+    const rulerPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 1.32),
+      new THREE.MeshBasicMaterial({ map: rulerTex, transparent: true, depthWrite: false })
+    );
+    rulerPlane.position.set(tankW / 2 - 0.34, 0.07 + 0.68, tankD / 2 + 0.008);
+    tankGroup.add(rulerPlane);
+
+    // 水体 (内部半透明水体 + 可波动顶面)
+    const baseWaterH = 0.96;
+    const waterInnerW = tankW - wallT * 2 - 0.02;
+    const waterInnerD = tankD - wallT * 2 - 0.02;
+    const waterBodyMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.36,
+      roughness: 0.12,
+      metalness: 0.02,
+      depthWrite: false
+    });
+    const waterBody = new THREE.Mesh(new THREE.BoxGeometry(waterInnerW, 1, waterInnerD), waterBodyMat);
+    waterBody.position.set(0, 0.07 + baseWaterH / 2, 0);
+    waterBody.scale.y = baseWaterH;
+    tankGroup.add(waterBody);
+
+    // 顶面波浪网格
+    const waveGeo = new THREE.PlaneGeometry(waterInnerW, waterInnerD, 36, 24);
+    waveGeo.rotateX(-Math.PI / 2);
+    const waveBasePos = waveGeo.attributes.position.array.slice();
+    const waveMat = new THREE.MeshPhysicalMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.52,
+      roughness: 0.08,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const waterSurface = new THREE.Mesh(waveGeo, waveMat);
+    waterSurface.position.y = 0.07 + baseWaterH;
+    tankGroup.add(waterSurface);
+
+    // --- 6. 桌边备用器材（备用木条 + 待加载钩码托盘）---
+    const woodTexMain = createWoodTexture('#c68b59', '#7c4d2b');
+    const woodTexDark = createWoodTexture('#a97142', '#5c381c');
+    const woodMat = new THREE.MeshStandardMaterial({ map: woodTexMain, roughness: 0.72, metalness: 0.05 });
+    const crossWoodMat = new THREE.MeshStandardMaterial({ map: woodTexDark, roughness: 0.75, metalness: 0.05 });
+    const warnMat = new THREE.MeshStandardMaterial({ map: createWarningTexture(), roughness: 0.5 });
+
+    // 备用木条堆放在水槽左侧桌面
+    const spareGroup = new THREE.Group();
+    spareGroup.position.set(-2.55, 0, 0.6);
+    scene.add(spareGroup);
+    for (let i = 0; i < 3; i++) {
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 1.35), woodMat);
+      sp.position.set((i - 1) * 0.24, 0.06, 0);
+      sp.rotation.y = (i - 1) * 0.04;
+      sp.castShadow = true;
+      sp.receiveShadow = true;
+      spareGroup.add(sp);
+    }
+
+    // 银色钩码材质 & 托盘放在右侧桌面
+    const weightMetalMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.28, metalness: 0.85 });
+    const trayMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.2 });
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.04, 1.4), trayMat);
+    tray.position.set(2.58, 0.02, 0.45);
+    tray.receiveShadow = true;
+    tray.castShadow = true;
+    scene.add(tray);
+
+    function createWeightMesh() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.085, 24), weightMetalMat);
+      body.position.y = 0.0425;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.035, 16), weightMetalMat);
+      neck.position.y = 0.102;
+      neck.castShadow = true;
+      const knob = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.009, 10, 20), weightMetalMat);
+      knob.position.y = 0.125;
+      knob.castShadow = true;
+      g.add(body, neck, knob);
+      return g;
+    }
+
+    // 桌面备用钩码组（显示剩余未装船的钩码）
+    const spareWeights = [];
+    for (let i = 0; i < 15; i++) {
+      const wm = createWeightMesh();
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      wm.position.set(2.3 + col * 0.28, 0.04, -0.05 + row * 0.25);
+      scene.add(wm);
+      spareWeights.push(wm);
+    }
+
+    // --- 7. 船体组装与钩码装载 ---
+    const boatGroup = new THREE.Group();
+    boatGroup.position.set(0, 0.9, 0);
+    scene.add(boatGroup);
+
+    const hullGroup = new THREE.Group();
+    const cargoGroup = new THREE.Group();
+    boatGroup.add(hullGroup, cargoGroup);
+
+    // 船型配置表
+    const hullSpecs = {
+      2: { name: '独木舟型', maxSafe: 2, plankW: 0.22, plankH: 0.16, plankL: 1.72, gap: 0.02, swayAmp: 0.095 },
+      3: { name: '窄木筏',   maxSafe: 5, plankW: 0.21, plankH: 0.15, plankL: 1.72, gap: 0.022, swayAmp: 0.058 },
+      4: { name: '标准木筏', maxSafe: 8, plankW: 0.20, plankH: 0.15, plankL: 1.72, gap: 0.022, swayAmp: 0.032 },
+      5: { name: '加宽木筏', maxSafe: 11, plankW: 0.195, plankH: 0.15, plankL: 1.72, gap: 0.022, swayAmp: 0.018 },
+      6: { name: '宽大木筏', maxSafe: 14, plankW: 0.19, plankH: 0.15, plankL: 1.72, gap: 0.022, swayAmp: 0.011 }
+    };
+
+    let plankCount = 4;
+    let weightCount = 0;
+
+    function rebuildBoat() {
+      while (hullGroup.children.length > 0) hullGroup.remove(hullGroup.children[0]);
+      while (cargoGroup.children.length > 0) cargoGroup.remove(cargoGroup.children[0]);
+
+      const spec = hullSpecs[plankCount];
+      const step = spec.plankW + spec.gap;
+      const totalW = plankCount * spec.plankW + (plankCount - 1) * spec.gap;
+
+      // 生成每根木条（以 y = 0 为木筏底面）
+      for (let i = 0; i < plankCount; i++) {
+        const x = -totalW / 2 + spec.plankW / 2 + i * step;
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(spec.plankW, spec.plankH, spec.plankL), woodMat);
+        plank.position.set(x, spec.plankH / 2, 0);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        hullGroup.add(plank);
+
+        // 2 根独木舟型加尖头船艏效果，更贴近课文独木舟与木筏对比
+        if (plankCount === 2) {
+          const bow = new THREE.Mesh(new THREE.ConeGeometry(spec.plankW * 0.56, 0.22, 4), woodMat);
+          bow.rotation.x = Math.PI / 2;
+          bow.rotation.y = Math.PI / 4;
+          bow.position.set(x, spec.plankH / 2, spec.plankL / 2 + 0.1);
+          bow.castShadow = true;
+          hullGroup.add(bow);
+        }
+      }
+
+      // 横梁捆绑木条（前后各一根）
+      const beamW = totalW + 0.08;
+      for (const bz of [-0.52, 0.52]) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(beamW, 0.045, 0.09), crossWoodMat);
+        beam.position.set(0, spec.plankH + 0.0225, bz);
+        beam.castShadow = true;
+        beam.receiveShadow = true;
+        hullGroup.add(beam);
+      }
+
+      // 中央载货平台薄木板（平稳放置钩码）
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(totalW * 0.88, 0.024, 1.18), crossWoodMat);
+      deck.position.set(0, spec.plankH + 0.012, 0);
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      hullGroup.add(deck);
+
+      // 船身左右外侧红色吃水警戒线（位于木筏上沿下方一点，没入水面即表示即将进水）
+      const warnY = spec.plankH * 0.78;
+      for (const side of [-1, 1]) {
+        const warnStrip = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.028, spec.plankL * 0.94), warnMat);
+        warnStrip.position.set(side * (totalW / 2 + 0.008), warnY, 0);
+        hullGroup.add(warnStrip);
+      }
+
+      // 放置当前钩码到船上（按船宽合理分列、必要时向上叠放）
+      const cols = plankCount >= 5 ? 3 : 2;
+      const colSpacing = cols === 3 ? Math.min(0.26, totalW / 3.4) : Math.min(0.24, totalW / 2.4);
+      const deckTopY = spec.plankH + 0.024;
+
+      for (let i = 0; i < weightCount; i++) {
+        const wm = createWeightMesh();
+        const layerSize = cols * 3;
+        const layer = Math.floor(i / layerSize);
+        const idxInLayer = i % layerSize;
+        const col = idxInLayer % cols;
+        const row = Math.floor(idxInLayer / cols);
+
+        const wx = (col - (cols - 1) / 2) * colSpacing;
+        const wz = (row - 1) * 0.28;
+        const wy = deckTopY + layer * 0.088;
+        wm.position.set(wx, wy, wz);
+        cargoGroup.add(wm);
+      }
+
+      // 同步桌面备用钩码可见性
+      for (let i = 0; i < spareWeights.length; i++) {
+        spareWeights[i].visible = i >= weightCount;
+      }
+    }
+
+    // --- 8. 物理状态与动画 ---
+    const physics = {
+      waterLevelY: 0.07 + baseWaterH,
+      boatY: 0.9,
+      roll: 0,
+      pitch: 0,
+      rippleAmp: 0.008
+    };
+
+    const uiHull = document.getElementById('m-hull');
+    const uiWeights = document.getElementById('m-weights');
+    const uiDraft = document.getElementById('m-draft');
+    const uiStability = document.getElementById('m-stability');
+    const uiStatus = document.getElementById('status-pill');
+
+    function getSimMetrics() {
+      const spec = hullSpecs[plankCount];
+      const overloaded = weightCount > spec.maxSafe;
+      const loadRatio = weightCount / spec.maxSafe;
+      // 未进水时吃水深度（cm）：基础吃水 + 随钩码递增
+      const safeDraftCm = 1.1 + (weightCount / spec.maxSafe) * 2.9;
+      const draftCm = overloaded ? 6.8 : safeDraftCm;
+      // 沉降量（3D世界单位）：对应红色警戒线位置 (spec.plankH * 0.78)
+      const draftWorld = overloaded
+        ? (spec.plankH + 0.22)
+        : (0.042 + Math.min(loadRatio, 1) * (spec.plankH * 0.76 - 0.042));
+
+      // 排水引起的水位微升
+      const displacedRise = overloaded ? 0.06 : (0.015 + plankCount * 0.004 + weightCount * 0.0045);
+      return { spec, overloaded, loadRatio, draftCm, draftWorld, displacedRise };
+    }
+
+    function updateReadouts() {
+      const { spec, overloaded, loadRatio, draftCm } = getSimMetrics();
+      uiHull.textContent = `${plankCount} 根 · ${spec.name}`;
+      uiWeights.textContent = `${weightCount} 个 (${weightCount * 50} g)`;
+
+      if (overloaded) {
+        uiDraft.textContent = `>${(spec.plankH * 30).toFixed(1)} cm (没过警戒线)`;
+        uiDraft.classList.add('danger');
+        uiStability.textContent = '进水倾斜沉底';
+        uiStability.classList.add('danger');
+        uiStatus.textContent = '⚠️ 已进水翻沉';
+        uiStatus.className = 'status-pill danger';
+      } else {
+        uiDraft.textContent = `${draftCm.toFixed(1)} cm`;
+        uiDraft.classList.remove('danger');
+        if (loadRatio >= 0.85) {
+          uiStability.textContent = plankCount <= 3 ? '明显摇晃 · 接近临界' : '平稳 · 接近警戒线';
+          uiStability.classList.remove('danger');
+          uiStatus.textContent = '接近警戒线';
+          uiStatus.className = 'status-pill warn';
+        } else {
+          uiStability.textContent = plankCount <= 2 ? '较易左右晃动' : (plankCount <= 3 ? '轻微晃动' : '宽稳平稳');
+          uiStability.classList.remove('danger');
+          uiStatus.textContent = '漂浮稳定';
+          uiStatus.className = 'status-pill';
+        }
+      }
+    }
+
+    // --- 9. 控件绑定 ---
+    const plankSlider = document.getElementById('plank-slider');
+    const plankVal = document.getElementById('plank-val');
+    const weightSlider = document.getElementById('weight-slider');
+    const weightVal = document.getElementById('weight-val');
+    const btnAdd = document.getElementById('btn-add');
+    const btnSub = document.getElementById('btn-sub');
+    const btnClear = document.getElementById('btn-clear');
+    const btnReset = document.getElementById('btn-reset');
+    const btnRecord = document.getElementById('btn-record');
+    const toast = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function applyStateChange(rippleBoost = 0.018) {
+      plankVal.textContent = `${plankCount} 根`;
+      weightVal.textContent = `${weightCount} 个`;
+      plankSlider.value = String(plankCount);
+      weightSlider.value = String(weightCount);
+      physics.rippleAmp = Math.max(physics.rippleAmp, rippleBoost);
+      rebuildBoat();
+      updateReadouts();
+    }
+
+    plankSlider.addEventListener('input', () => {
+      plankCount = Number(plankSlider.value);
+      applyStateChange(0.022);
+    });
+
+    weightSlider.addEventListener('input', () => {
+      weightCount = Number(weightSlider.value);
+      applyStateChange(0.02);
+    });
+
+    btnAdd.addEventListener('click', () => {
+      if (weightCount < 15) {
+        weightCount += 1;
+        applyStateChange(0.022);
+      }
+    });
+
+    btnSub.addEventListener('click', () => {
+      if (weightCount > 0) {
+        weightCount -= 1;
+        applyStateChange(0.016);
+      }
+    });
+
+    btnClear.addEventListener('click', () => {
+      weightCount = 0;
+      applyStateChange(0.02);
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const { spec, overloaded, draftCm } = getSimMetrics();
+      const condition = `船身木条: ${plankCount} 根 (${spec.name}), 加载钩码: ${weightCount} 个 (${weightCount * 50} g)`;
+      const observation = overloaded
+        ? `木筏边缘没入水面，已进水翻沉（超过当前船型临界载重）`
+        : `船体保持漂浮，吃水深度约 ${draftCm.toFixed(1)} cm，状态：${uiStability.textContent}`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前实验现象');
+    }
+
+    btnReset.addEventListener('click', resetView);
+    btnRecord.addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    // 初始化
+    applyStateChange(0.012);
+
+    // --- 10. 动画主循环 ---
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      const { spec, overloaded, draftWorld, displacedRise } = getSimMetrics();
+
+      const targetWaterY = 0.07 + baseWaterH + displacedRise;
+      physics.waterLevelY += (targetWaterY - physics.waterLevelY) * 0.08;
+
+      waterBody.scale.y = physics.waterLevelY - 0.07;
+      waterBody.position.y = 0.07 + waterBody.scale.y / 2;
+      waterSurface.position.y = physics.waterLevelY;
+
+      // 水波荡漾（受加载扰动渐衰减）
+      physics.rippleAmp += (0.006 - physics.rippleAmp) * 0.02;
+      const amp = overloaded ? Math.max(physics.rippleAmp, 0.015) : physics.rippleAmp;
+      const posAttr = waveGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = waveBasePos[i * 3];
+        const vz = waveBasePos[i * 3 + 2];
+        const dist = Math.hypot(vx, vz);
+        const wy = Math.sin(dist * 5.2 - t * 3.4) * amp * 0.7 + Math.cos(vx * 3.2 + t * 2.1) * amp * 0.4;
+        posAttr.setY(i, wy);
+      }
+      posAttr.needsUpdate = true;
+      waveGeo.computeVertexNormals();
+
+      // 船体位置与倾覆动画
+      const tankBottomSurfaceY = 0.072;
+      const targetBoatY = overloaded
+        ? tankBottomSurfaceY + 0.04
+        : physics.waterLevelY - draftWorld + Math.sin(t * 2.2) * 0.008;
+
+      const targetRoll = overloaded ? 0.42 : Math.sin(t * 1.9) * spec.swayAmp * (1 + weightCount * 0.04);
+      const targetPitch = overloaded ? 0.18 : Math.cos(t * 1.45) * spec.swayAmp * 0.45;
+
+      physics.boatY += (targetBoatY - physics.boatY) * 0.07;
+      physics.roll += (targetRoll - physics.roll) * 0.07;
+      physics.pitch += (targetPitch - physics.pitch) * 0.07;
+
+      boatGroup.position.y = physics.boatY;
+      boatGroup.rotation.z = physics.roll;
+      boatGroup.rotation.x = physics.pitch;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

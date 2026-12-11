@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>评估改进塔台模型 · 小学科学 3D 交互实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 330px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      min-width: 255px;
+      max-width: 295px;
+    }
+    .obs-header {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; font-variant-numeric: tabular-nums; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+    .status-pill.warn { background: #fef3c7; color: #b45309; }
+    .status-pill.danger { background: #fee2e2; color: #b91c1c; }
+    .status-pill.ok { background: #dcfce7; color: #15803d; }
+
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.11);
+      padding: 10px 14px;
+      max-width: calc(100% - 24px);
+      z-index: 12;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(241, 245, 249, 0.85);
+      padding: 5px 9px;
+      border-radius: 10px;
+    }
+    .ctrl-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      white-space: nowrap;
+    }
+    .seg-group {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f8fafc; border-color: #94a3b8; }
+    .btn:active { transform: translateY(1px); }
+    .btn.active {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.28);
+    }
+    .btn.record {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+    .btn.record:hover { background: #1d4ed8; }
+    input[type="range"] {
+      width: 96px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .range-val {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0284c7;
+      min-width: 36px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #ffffff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 30;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">六年级下 · 第一单元 小小工程师</div>
+    <div class="hud-title">《评估改进塔台模型》</div>
+    <div class="hud-tip">替换不同工程加固件后，在相同风速与砝码条件下对比左侧标尺上的塔顶位移与材料成本。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>实时观测读数</span>
+      <span id="status-pill" class="status-pill">静止待测</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">当前工程版本</span>
+      <span id="obs-version" class="obs-val">0 初版原型</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">预估材料成本</span>
+      <span id="obs-cost" class="obs-val">12 元</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">风扇风速 / 砝码</span>
+      <span id="obs-cond" class="obs-val">0 级风 / 0 个</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">当前塔顶位移</span>
+      <span id="obs-disp" class="obs-val">0.0 mm</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">本轮峰值位移</span>
+      <span id="obs-peak" class="obs-val">0.0 mm</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <div class="ctrl-group">
+      <span class="ctrl-label">工程改进加固件</span>
+      <div class="seg-group" id="version-btns">
+        <button class="btn active" data-ver="0">0 初版原型</button>
+        <button class="btn" data-ver="1">1 底部加重</button>
+        <button class="btn" data-ver="2">2 腰部斜撑</button>
+        <button class="btn" data-ver="3">3 综合改进</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">风扇风速</span>
+      <input id="wind-slider" type="range" min="0" max="3" step="1" value="0" />
+      <span id="wind-label" class="range-val">0 级</span>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">顶部砝码</span>
+      <input id="weight-slider" type="range" min="0" max="8" step="1" value="0" />
+      <span id="weight-label" class="range-val">0 个</span>
+    </div>
+
+    <button id="btn-clear-peak" class="btn">🧹 清除峰值</button>
+    <button id="btn-reset-view" class="btn">🔄 重置视角</button>
+    <button id="btn-record" class="btn record">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast" class="toast">已记录当前实验现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 60);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.target.set(0, 0.8, 0);
+      controls.minDistance = 2.0;
+      controls.maxDistance = 14;
+      controls.maxPolarAngle = Math.PI * 0.49;
+      controls.update();
+    }
+    resetView();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.2, 4.5);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.6;
+    dirLight.shadow.camera.right = 4.6;
+    dirLight.shadow.camera.top = 4.6;
+    dirLight.shadow.camera.bottom = -4.6;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // 实验台面纹理 (木纹+工程测试网格)
+    function createTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 768;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e7dccb';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let y = 0; y < canvas.height; y += 3) {
+        const wave = Math.sin(y * 0.035) * 5;
+        ctx.fillStyle = y % 6 === 0 ? 'rgba(176, 140, 102, 0.09)' : 'rgba(255, 252, 245, 0.07)';
+        ctx.fillRect(0, y + wave * 0.1, canvas.width, 1.5);
+      }
+
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.14)';
+      ctx.lineWidth = 1;
+      const step = 48;
+      for (let x = 0; x <= canvas.width; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 毫米位移刻度尺 CanvasTexture (0 - 50 mm)
+    function createDisplacementScaleTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 240;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('抗风侧移刻度尺 (0–50 mm)', 320, 40);
+
+      // 右侧为 0mm，越往左偏移越大（顺应从右侧向左吹的风向）
+      const zeroX = 570;
+      const maxX = 50;
+      const span = zeroX - maxX;
+
+      for (let mm = 0; mm <= 50; mm += 2) {
+        const x = zeroX - (mm / 50) * span;
+        const major = mm % 10 === 0;
+        ctx.strokeStyle = mm >= 25 ? '#dc2626' : (mm >= 12 ? '#d97706' : '#0f172a');
+        ctx.lineWidth = major ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(x, 226);
+        ctx.lineTo(x, major ? 132 : 168);
+        ctx.stroke();
+
+        if (major) {
+          ctx.fillStyle = mm >= 25 ? '#dc2626' : '#0f172a';
+          ctx.font = 'bold 28px sans-serif';
+          ctx.fillText(`${mm}`, x, 114);
+        }
+      }
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '20px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('← 偏大', 48, 72);
+      ctx.textAlign = 'right';
+      ctx.fillText('零位基准', 586, 72);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 底座工程版本与成本标牌 CanvasTexture
+    const plaqueCanvas = document.createElement('canvas');
+    plaqueCanvas.width = 560;
+    plaqueCanvas.height = 160;
+    const plaqueCtx = plaqueCanvas.getContext('2d');
+    const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
+    plaqueTex.colorSpace = THREE.SRGBColorSpace;
+
+    const VERSIONS = [
+      {
+        id: 0,
+        name: '0 初版原型（易晃）',
+        shortName: '0 初版原型',
+        cost: 12,
+        spec: '轻质底座 · 无对角斜撑',
+        baseWeight: false,
+        waistBraces: false,
+        topBraces: false,
+        swayGain: 1.0
+      },
+      {
+        id: 1,
+        name: '1 底部加重防风底座',
+        shortName: '1 底部加重',
+        cost: 16,
+        spec: '四角配重块 · 无斜撑',
+        baseWeight: true,
+        waistBraces: false,
+        topBraces: false,
+        swayGain: 0.62
+      },
+      {
+        id: 2,
+        name: '2 增设腰部对角斜撑',
+        shortName: '2 腰部斜撑',
+        cost: 18,
+        spec: '中下两层斜撑 · 轻底座',
+        baseWeight: false,
+        waistBraces: true,
+        topBraces: false,
+        swayGain: 0.34
+      },
+      {
+        id: 3,
+        name: '3 底座加重 + 全斜撑综合版',
+        shortName: '3 综合改进',
+        cost: 23,
+        spec: '加重底座 + 全塔斜撑',
+        baseWeight: true,
+        waistBraces: true,
+        topBraces: true,
+        swayGain: 0.13
+      }
+    ];
+
+    function updatePlaque(verIdx) {
+      const v = VERSIONS[verIdx];
+      plaqueCtx.fillStyle = '#f8fafc';
+      plaqueCtx.fillRect(0, 0, 560, 160);
+      plaqueCtx.strokeStyle = '#0284c7';
+      plaqueCtx.lineWidth = 6;
+      plaqueCtx.strokeRect(4, 4, 552, 152);
+
+      plaqueCtx.fillStyle = '#0f172a';
+      plaqueCtx.font = 'bold 34px sans-serif';
+      plaqueCtx.textAlign = 'center';
+      plaqueCtx.fillText(v.name, 280, 56);
+
+      plaqueCtx.fillStyle = '#0369a1';
+      plaqueCtx.font = 'bold 26px sans-serif';
+      plaqueCtx.fillText(`结构：${v.spec}  |  成本：${v.cost} 元`, 280, 114);
+      plaqueTex.needsUpdate = true;
+    }
+
+    // 实验台面 y = 0
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createTableTexture(), roughness: 0.72, metalness: 0.05 })
+    );
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // 塔台位置 (略偏左以居中平衡左侧标尺和右侧风扇)
+    const towerX = -0.15;
+    const towerBaseGroup = new THREE.Group();
+    towerBaseGroup.position.set(towerX, 0, 0);
+    scene.add(towerBaseGroup);
+
+    const basePad = new THREE.Mesh(
+      new THREE.BoxGeometry(1.95, 0.08, 1.95),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0.2 })
+    );
+    basePad.position.set(0, 0.04, 0);
+    basePad.castShadow = true;
+    basePad.receiveShadow = true;
+    towerBaseGroup.add(basePad);
+
+    // 版本与成本前铭牌
+    const plaqueStand = new THREE.Mesh(
+      new THREE.BoxGeometry(1.68, 0.30, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 })
+    );
+    plaqueStand.position.set(0, 0.16, 1.05);
+    plaqueStand.rotation.x = -0.35;
+    plaqueStand.castShadow = true;
+    towerBaseGroup.add(plaqueStand);
+
+    const plaqueFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.62, 0.46),
+      new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.45 })
+    );
+    plaqueFace.position.set(0, 0.18, 1.075);
+    plaqueFace.rotation.x = -0.35;
+    towerBaseGroup.add(plaqueFace);
+
+    // 底部防风配重块 (4 块深铁灰重型配重 + 压紧角码)
+    const counterweightGroup = new THREE.Group();
+    towerBaseGroup.add(counterweightGroup);
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.68 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.35, metalness: 0.55 });
+    const cwPositions = [
+      [-0.66, 0.16, -0.66],
+      [ 0.66, 0.16, -0.66],
+      [ 0.66, 0.16,  0.66],
+      [-0.66, 0.16,  0.66]
+    ];
+    cwPositions.forEach(([cx, cy, cz]) => {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.38), ironMat);
+      block.position.set(cx, cy, cz);
+      block.castShadow = true;
+      block.receiveShadow = true;
+      counterweightGroup.add(block);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.22), brassMat);
+      cap.position.set(cx, cy + 0.10, cz);
+      cap.castShadow = true;
+      counterweightGroup.add(cap);
+    });
+
+    // 塔台节点与杆件
+    const LEVEL_Y = [0.08, 0.69, 1.30, 1.92];
+    const LEVEL_W = [0.78, 0.64, 0.50, 0.38];
+    const CORNERS = [
+      [-1, -1],
+      [ 1, -1],
+      [ 1,  1],
+      [-1,  1]
+    ];
+
+    const towerGroup = new THREE.Group();
+    towerBaseGroup.add(towerGroup);
+
+    const nodeMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.36, metalness: 0.15 });
+    const nodeGeo = new THREE.SphereGeometry(0.062, 16, 14);
+    const nodeMeshes = [];
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(nodeGeo, nodeMat);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      towerGroup.add(m);
+      nodeMeshes.push(m);
+    }
+
+    const strawMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.42, metalness: 0.05 });
+    const braceMatWaist = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.36, metalness: 0.12 });
+    const braceMatTop = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.36, metalness: 0.12 });
+    const unitCylGeo = new THREE.CylinderGeometry(0.025, 0.025, 1, 12);
+
+    const frameStruts = [];
+    for (let lvl = 0; lvl < 3; lvl++) {
+      for (let c = 0; c < 4; c++) {
+        const vm = new THREE.Mesh(unitCylGeo, strawMat);
+        vm.castShadow = true;
+        towerGroup.add(vm);
+        frameStruts.push({ mesh: vm, a: lvl * 4 + c, b: (lvl + 1) * 4 + c });
+
+        const nc = (c + 1) % 4;
+        const hm = new THREE.Mesh(unitCylGeo, strawMat);
+        hm.castShadow = true;
+        towerGroup.add(hm);
+        frameStruts.push({ mesh: hm, a: (lvl + 1) * 4 + c, b: (lvl + 1) * 4 + nc });
+      }
+    }
+
+    // 对角斜撑：第0、1层为腰部斜撑，第2层为顶部全斜撑
+    const waistBraces = [];
+    const topBraces = [];
+    for (let lvl = 0; lvl < 3; lvl++) {
+      const targetList = lvl < 2 ? waistBraces : topBraces;
+      const mat = lvl < 2 ? braceMatWaist : braceMatTop;
+      for (let side = 0; side < 4; side++) {
+        const c0 = side;
+        const c1 = (side + 1) % 4;
+        const a1 = lvl * 4 + c0;
+        const b1 = (lvl + 1) * 4 + c1;
+        const a2 = lvl * 4 + c1;
+        const b2 = (lvl + 1) * 4 + c0;
+
+        const m1 = new THREE.Mesh(unitCylGeo, mat);
+        m1.castShadow = true;
+        towerGroup.add(m1);
+        targetList.push({ mesh: m1, a: a1, b: b1 });
+
+        const m2 = new THREE.Mesh(unitCylGeo, mat);
+        m2.castShadow = true;
+        towerGroup.add(m2);
+        targetList.push({ mesh: m2, a: a2, b: b2 });
+      }
+    }
+
+    // 顶部载重平台 + 8 个银色砝码 + 激光指示指针
+    const topDeck = new THREE.Group();
+    towerGroup.add(topDeck);
+
+    const deckPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.055, 0.92),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.35 })
+    );
+    deckPlate.position.y = 0.03;
+    deckPlate.castShadow = true;
+    deckPlate.receiveShadow = true;
+    topDeck.add(deckPlate);
+
+    // 从塔顶左缘向左侧标尺伸出的测量激光臂与激光光束
+    const laserEmitter = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.06, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.5 })
+    );
+    laserEmitter.position.set(-0.50, 0.04, 0);
+    laserEmitter.castShadow = true;
+    topDeck.add(laserEmitter);
+
+    const laserBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 1, 8),
+      new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    );
+    laserBeam.rotation.z = Math.PI / 2;
+    scene.add(laserBeam);
+
+    const laserDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.034, 14, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff2020 })
+    );
+    scene.add(laserDot);
+
+    // 8 个顶部砝码
+    const weightMeshes = [];
+    const weightMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.26, metalness: 0.8 });
+    const weightKnobMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.6 });
+    const slots = [
+      [-0.24, 0.13, -0.18], [0.0, 0.13, -0.18], [0.24, 0.13, -0.18], [-0.24, 0.13, 0.18],
+      [0.0, 0.13, 0.18], [0.24, 0.13, 0.18], [-0.14, 0.28, 0], [0.14, 0.28, 0]
+    ];
+    slots.forEach(([wx, wy, wz]) => {
+      const wg = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.105, 0.14, 18), weightMat);
+      body.castShadow = true;
+      wg.add(body);
+      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.04, 0.04, 12), weightKnobMat);
+      knob.position.y = 0.085;
+      knob.castShadow = true;
+      wg.add(knob);
+      wg.position.set(wx, wy, wz);
+      wg.visible = false;
+      topDeck.add(wg);
+      weightMeshes.push(wg);
+    });
+
+    // 左侧高立毫米位移刻度标尺 (0 - 50 mm)
+    const scaleStandGroup = new THREE.Group();
+    scaleStandGroup.position.set(-1.95, 0, 0);
+    scene.add(scaleStandGroup);
+
+    const scaleFoot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.66, 0.08, 0.72),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.3 })
+    );
+    scaleFoot.position.set(0, 0.04, 0);
+    scaleFoot.castShadow = true;
+    scaleFoot.receiveShadow = true;
+    scaleStandGroup.add(scaleFoot);
+
+    const scalePost = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.038, 2.25, 16),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.72 })
+    );
+    scalePost.position.set(-0.18, 1.15, -0.18);
+    scalePost.castShadow = true;
+    scaleStandGroup.add(scalePost);
+
+    // 水平标尺牌面向前上方，中心在 y = 1.96，宽度 1.15 对应 0-50mm 读数
+    const scaleBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.44, 0.04),
+      new THREE.MeshStandardMaterial({ map: createDisplacementScaleTexture(), roughness: 0.42 })
+    );
+    scaleBoard.position.set(0.08, 1.96, -0.02);
+    scaleBoard.castShadow = true;
+    scaleStandGroup.add(scaleBoard);
+
+    // 峰值位移红色滑块游标
+    const peakMarker = new THREE.Mesh(
+      new THREE.BoxGeometry(0.03, 0.24, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.35 })
+    );
+    peakMarker.position.set(0.55, 1.84, 0.01);
+    scaleStandGroup.add(peakMarker);
+
+    // 右侧可调 3 档电风扇 (置于 x = 2.05, 朝 -x 吹风)
+    const fanGroup = new THREE.Group();
+    fanGroup.position.set(2.05, 0, 0);
+    scene.add(fanGroup);
+
+    const fanPlasticMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4, metalness: 0.08 });
+    const fanAccentMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.38, metalness: 0.15 });
+    const fanDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.3 });
+
+    const fanBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.09, 28), fanPlasticMat);
+    fanBase.position.y = 0.045;
+    fanBase.castShadow = true;
+    fanBase.receiveShadow = true;
+    fanGroup.add(fanBase);
+
+    // 底座上的 3 颗档位 LED 按钮
+    const fanLeds = [];
+    for (let i = 0; i < 3; i++) {
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        emissive: 0x000000,
+        emissiveIntensity: 0
+      });
+      const led = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.03, 14), ledMat);
+      led.position.set(-0.22, 0.095, -0.14 + i * 0.14);
+      fanGroup.add(led);
+      fanLeds.push(led);
+    }
+
+    const fanStand = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 1.05, 18), fanDarkMat);
+    fanStand.position.set(0.06, 0.56, 0);
+    fanStand.castShadow = true;
+    fanGroup.add(fanStand);
+
+    const motorHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.36, 20), fanAccentMat);
+    motorHousing.rotation.z = Math.PI / 2;
+    motorHousing.position.set(0.08, 1.12, 0);
+    motorHousing.castShadow = true;
+    fanGroup.add(motorHousing);
+
+    // 风扇防护外圈
+    const guardRing1 = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.022, 12, 36), fanDarkMat);
+    guardRing1.rotation.y = Math.PI / 2;
+    guardRing1.position.set(-0.14, 1.12, 0);
+    guardRing1.castShadow = true;
+    fanGroup.add(guardRing1);
+
+    const guardRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.014, 10, 28), fanDarkMat);
+    guardRing2.rotation.y = Math.PI / 2;
+    guardRing2.position.set(-0.19, 1.12, 0);
+    fanGroup.add(guardRing2);
+
+    // 4 片旋转扇叶
+    const rotorGroup = new THREE.Group();
+    rotorGroup.position.set(-0.13, 1.12, 0);
+    fanGroup.add(rotorGroup);
+
+    const hub = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 14), fanDarkMat);
+    rotorGroup.add(hub);
+
+    const bladeGeo = new THREE.BoxGeometry(0.018, 0.44, 0.14);
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.32, metalness: 0.1 });
+    for (let i = 0; i < 4; i++) {
+      const bladeHolder = new THREE.Group();
+      bladeHolder.rotation.x = (i * Math.PI) / 2;
+      const blade = new THREE.Mesh(bladeGeo, bladeMat);
+      blade.position.y = 0.25;
+      blade.rotation.y = 0.45;
+      blade.castShadow = true;
+      bladeHolder.add(blade);
+      rotorGroup.add(bladeHolder);
+    }
+
+    // 白色横向气流粒子流 (36 条风线随风速吹过塔身)
+    const windStreaks = [];
+    const streakGeo = new THREE.BoxGeometry(0.42, 0.016, 0.016);
+    const streakMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.68
+    });
+    for (let i = 0; i < 36; i++) {
+      const sm = new THREE.Mesh(streakGeo, streakMat);
+      sm.visible = false;
+      scene.add(sm);
+      windStreaks.push({
+        mesh: sm,
+        x: 1.85 - Math.random() * 3.4,
+        y: 0.45 + Math.random() * 1.45,
+        z: (Math.random() - 0.5) * 1.15,
+        speedOffset: 0.8 + Math.random() * 0.45,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    // 工具：两节点间定位杆件
+    const UP_VEC = new THREE.Vector3(0, 1, 0);
+    const _dir = new THREE.Vector3();
+    const _mid = new THREE.Vector3();
+    function alignStrut(mesh, pA, pB) {
+      _dir.subVectors(pB, pA);
+      const len = _dir.length();
+      if (len < 1e-4) return;
+      _mid.addVectors(pA, pB).multiplyScalar(0.5);
+      mesh.position.copy(_mid);
+      mesh.scale.set(1, len, 1);
+      _dir.normalize();
+      mesh.quaternion.setFromUnitVectors(UP_VEC, _dir);
+    }
+
+    // 状态
+    const state = {
+      version: 0,
+      windLevel: 0,
+      weightCount: 0,
+      currentDispMm: 0,
+      peakDispMm: 0,
+      fanAngle: 0,
+      lastTime: performance.now()
+    };
+
+    const nodePositions = Array.from({ length: 16 }, () => new THREE.Vector3());
+
+    function applyVersion(verIdx) {
+      state.version = verIdx;
+      const v = VERSIONS[verIdx];
+      counterweightGroup.visible = v.baseWeight;
+      waistBraces.forEach((b) => { b.mesh.visible = v.waistBraces; });
+      topBraces.forEach((b) => { b.mesh.visible = v.topBraces; });
+
+      document.querySelectorAll('#version-btns .btn').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.ver) === verIdx);
+      });
+      updatePlaque(verIdx);
+      state.peakDispMm = 0; // 切换工程迭代版本后重置本轮峰值位移以便对比测试
+    }
+
+    // DOM 交互绑定
+    document.getElementById('version-btns').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-ver]');
+      if (!btn) return;
+      applyVersion(Number(btn.dataset.ver));
+    });
+
+    const windSlider = document.getElementById('wind-slider');
+    const windLabel = document.getElementById('wind-label');
+    windSlider.addEventListener('input', () => {
+      state.windLevel = Number(windSlider.value);
+      windLabel.textContent = `${state.windLevel} 级`;
+      fanLeds.forEach((led, idx) => {
+        const active = idx < state.windLevel;
+        const colors = [0x22c55e, 0xf59e0b, 0xef4444];
+        led.material.color.setHex(active ? colors[idx] : 0x94a3b8);
+        led.material.emissive.setHex(active ? colors[idx] : 0x000000);
+        led.material.emissiveIntensity = active ? 0.9 : 0;
+      });
+    });
+
+    const weightSlider = document.getElementById('weight-slider');
+    const weightLabel = document.getElementById('weight-label');
+    weightSlider.addEventListener('input', () => {
+      state.weightCount = Number(weightSlider.value);
+      weightLabel.textContent = `${state.weightCount} 个`;
+      weightMeshes.forEach((w, idx) => { w.visible = idx < state.weightCount; });
+    });
+
+    document.getElementById('btn-clear-peak').addEventListener('click', () => {
+      state.peakDispMm = state.currentDispMm;
+      showToast('已清除历史峰值位移记录');
+    });
+
+    document.getElementById('btn-reset-view').addEventListener('click', resetView);
+
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function recordObservation() {
+      const v = VERSIONS[state.version];
+      const condition = `${v.name}（成本 ${v.cost} 元），${state.windLevel} 级风，顶部砝码 ${state.weightCount} 个`;
+      const observation = `当前塔顶位移 ${state.currentDispMm.toFixed(1)} mm，本轮峰值位移 ${state.peakDispMm.toFixed(1)} mm`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('📝 已记录当前实验现象');
+    }
+
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    applyVersion(0);
+
+    const obsVersion = document.getElementById('obs-version');
+    const obsCost = document.getElementById('obs-cost');
+    const obsCond = document.getElementById('obs-cond');
+    const obsDisp = document.getElementById('obs-disp');
+    const obsPeak = document.getElementById('obs-peak');
+    const statusPill = document.getElementById('status-pill');
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+      state.lastTime = now;
+      const t = now * 0.001;
+
+      const ver = VERSIONS[state.version];
+      const windNorm = state.windLevel / 3;
+      const weightNorm = state.weightCount / 8;
+
+      // 电风扇扇叶旋转与气流粒子运动
+      if (state.windLevel > 0) {
+        const rpmSpeed = 7 + state.windLevel * 9;
+        state.fanAngle += rpmSpeed * dt;
+        rotorGroup.rotation.x = state.fanAngle;
+
+        const streamSpeed = 1.8 + state.windLevel * 1.45;
+        const activeCount = state.windLevel * 12;
+        windStreaks.forEach((ws, idx) => {
+          if (idx >= activeCount) {
+            ws.mesh.visible = false;
+            return;
+          }
+          ws.mesh.visible = true;
+          ws.x -= streamSpeed * ws.speedOffset * dt;
+          if (ws.x < -1.55) {
+            ws.x = 1.82;
+            ws.y = 0.42 + Math.random() * 1.5;
+            ws.z = (Math.random() - 0.5) * 1.1;
+          }
+          ws.mesh.position.set(ws.x, ws.y + Math.sin(t * 6 + ws.phase) * 0.03, ws.z);
+          ws.mesh.scale.x = 0.7 + state.windLevel * 0.35;
+        });
+      } else {
+        windStreaks.forEach((ws) => { ws.mesh.visible = false; });
+      }
+
+      // 物理抗风 & 承重弹性摆动：风从右侧 (+x) 向左侧 (-x) 吹拂
+      const windPressure = Math.pow(windNorm, 1.45);
+      const weightAmplify = 1.0 + weightNorm * 0.36;
+      const baseStaticPush = -(0.025 * weightNorm + 0.33 * windPressure * weightAmplify) * ver.swayGain;
+
+      // 弹性阵风振荡
+      const gust = (Math.sin(t * (5.8 + state.windLevel * 1.8)) * 0.65 + Math.cos(t * 9.3) * 0.35);
+      const dynamicOsc = state.windLevel > 0
+        ? -Math.abs(gust) * 0.13 * windPressure * weightAmplify * ver.swayGain + gust * 0.045 * windPressure * ver.swayGain
+        : Math.sin(t * 3.5) * 0.004 * weightNorm * ver.swayGain;
+
+      const topShiftX = baseStaticPush + dynamicOsc;
+      const topShiftZ = state.windLevel > 0 ? Math.sin(t * 6.4) * 0.04 * windPressure * ver.swayGain : 0;
+
+      // 底座在无配重时强风下有极轻微摇晃感
+      const baseRock = (!ver.baseWeight && state.windLevel >= 2) ? Math.sin(t * 8.2) * 0.012 * windPressure : 0;
+
+      for (let lvl = 0; lvl < 4; lvl++) {
+        const w = LEVEL_W[lvl];
+        const frac = lvl / 3;
+        const bend = Math.pow(frac, 1.2);
+        const sx = topShiftX * bend + baseRock * (1 - frac * 0.2);
+        const sz = topShiftZ * bend;
+        const sy = LEVEL_Y[lvl] - frac * 0.026 * weightNorm * ver.swayGain;
+
+        for (let c = 0; c < 4; c++) {
+          const idx = lvl * 4 + c;
+          nodePositions[idx].set(CORNERS[c][0] * w + sx, sy, CORNERS[c][1] * w + sz);
+          nodeMeshes[idx].position.copy(nodePositions[idx]);
+        }
+      }
+
+      frameStruts.forEach((s) => alignStrut(s.mesh, nodePositions[s.a], nodePositions[s.b]));
+      waistBraces.forEach((b) => { if (b.mesh.visible) alignStrut(b.mesh, nodePositions[b.a], nodePositions[b.b]); });
+      topBraces.forEach((b) => { if (b.mesh.visible) alignStrut(b.mesh, nodePositions[b.a], nodePositions[b.b]); });
+
+      // 顶部载重平台
+      const topCenter = new THREE.Vector3();
+      for (let c = 0; c < 4; c++) topCenter.add(nodePositions[12 + c]);
+      topCenter.multiplyScalar(0.25);
+      topDeck.position.copy(topCenter);
+      const tiltZ = -Math.atan2(topShiftX, LEVEL_Y[3] - LEVEL_Y[0]);
+      const tiltX = Math.atan2(topShiftZ, LEVEL_Y[3] - LEVEL_Y[0]);
+      topDeck.rotation.set(tiltX, 0, tiltZ);
+      topDeck.updateMatrixWorld(true);
+
+      // 读数转换：映射为 0 ~ 50 mm 范围
+      const dispMm = Math.min(50, Math.abs(topShiftX) * 102);
+      state.currentDispMm = dispMm;
+      if (dispMm > state.peakDispMm) state.peakDispMm = dispMm;
+
+      // 更新激光束与标尺读数光点（0 mm 在标尺右侧 x=-1.40，50 mm 在标尺左侧 x=-2.36）
+      const zeroWorldX = -1.40;
+      const spanWorld = 0.96;
+      const dotX = zeroWorldX - (dispMm / 50) * spanWorld;
+      const dotY = 1.84;
+      const emitterWorld = new THREE.Vector3(-0.56, 0.04, 0).applyMatrix4(topDeck.matrixWorld);
+
+      const beamTarget = new THREE.Vector3(dotX, dotY, 0.02);
+      const beamDist = emitterWorld.distanceTo(beamTarget);
+      laserBeam.position.addVectors(emitterWorld, beamTarget).multiplyScalar(0.5);
+      laserBeam.scale.set(1, beamDist, 1);
+      _dir.subVectors(beamTarget, emitterWorld).normalize();
+      laserBeam.quaternion.setFromUnitVectors(UP_VEC, _dir);
+      laserDot.position.copy(beamTarget);
+
+      // 峰值游标位置 (相对 scaleStandGroup, scaleStandGroup.x = -1.95)
+      const peakLocalX = (zeroWorldX - (-1.95)) - (Math.min(50, state.peakDispMm) / 50) * spanWorld;
+      peakMarker.position.x = peakLocalX;
+
+      // 更新右上角观测读数
+      obsVersion.textContent = ver.shortName;
+      obsCost.textContent = `${ver.cost} 元`;
+      obsCond.textContent = `${state.windLevel} 级风 / ${state.weightCount} 个`;
+      obsDisp.textContent = `${dispMm.toFixed(1)} mm`;
+      obsPeak.textContent = `${state.peakDispMm.toFixed(1)} mm`;
+
+      if (state.windLevel === 0 && state.weightCount === 0) {
+        statusPill.textContent = '静止待测';
+        statusPill.className = 'status-pill';
+      } else if (dispMm < 8.0) {
+        statusPill.textContent = '晃动微弱';
+        statusPill.className = 'status-pill ok';
+      } else if (dispMm < 22.0) {
+        statusPill.textContent = '明显摇晃';
+        statusPill.className = 'status-pill warn';
+      } else {
+        statusPill.textContent = '大幅摆动';
+        statusPill.className = 'status-pill danger';
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

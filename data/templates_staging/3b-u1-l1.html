@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>运动和位置 · 3D交互实验</title>
+  <script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 16px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: min(360px, calc(50vw - 24px));
+    }
+    .lesson-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: rgba(14, 165, 233, 0.12);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .lesson-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+    .lesson-hint {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    #hud-right {
+      right: 14px;
+      min-width: 248px;
+      max-width: min(320px, calc(48vw - 24px));
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .obs-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      display: inline-block;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 3px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.25);
+      gap: 10px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; white-space: nowrap; }
+    .obs-val {
+      font-weight: 600;
+      color: #0f172a;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .obs-val.highlight-a { color: #dc2626; }
+    .obs-val.highlight-b { color: #059669; }
+    .obs-val.dir-val { color: #0284c7; }
+
+    #control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 12px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      padding: 10px 14px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      color: #334155;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .ctrl-val {
+      min-width: 68px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0369a1;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      width: 112px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 10px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+    }
+    .seg-btn.active.ref-a { color: #dc2626; }
+    .seg-btn.active.ref-b { color: #059669; }
+    .action-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .action-btn:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    .action-btn.primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .action-btn.primary:hover {
+      background: #0369a1;
+    }
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 720px) {
+      #hud-left, #hud-right {
+        max-width: calc(50vw - 18px);
+        padding: 9px 11px;
+      }
+      .lesson-title { font-size: 14px; }
+      .lesson-hint { font-size: 11px; }
+      input[type="range"] { width: 88px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="hud-left" class="hud-card">
+    <div class="lesson-badge">三年级下 · 第一单元 物体的运动</div>
+    <div class="lesson-title">《运动和位置》</div>
+    <div class="lesson-hint">拖动小车或滑块改变坐标，切换参照标志 A/B 观察方向与距离变化</div>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="obs-header"><span class="obs-dot"></span>实时位置观测读数</div>
+    <div class="obs-row">
+      <span class="obs-label">当前参照物</span>
+      <span id="obs-ref" class="obs-val highlight-a">参照标志 A（旗杆站）</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">小车方格坐标</span>
+      <span id="obs-coord" class="obs-val">X: +30 cm, Z: -20 cm</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">相对方向</span>
+      <span id="obs-dir" class="obs-val dir-val">东偏北 32°</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">相对距离</span>
+      <span id="obs-dist" class="obs-val">94.3 cm</span>
+    </div>
+  </div>
+
+  <div id="control-bar">
+    <div class="ctrl-group">
+      <span>切换参照物</span>
+      <div class="seg-group" id="ref-switch">
+        <button type="button" class="seg-btn active ref-a" data-ref="A">参照标志 A</button>
+        <button type="button" class="seg-btn ref-b" data-ref="B">参照标志 B</button>
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <label for="slider-x">小车东西坐标 (X)</label>
+      <input id="slider-x" type="range" min="-90" max="90" step="5" value="30" />
+      <span id="val-x" class="ctrl-val">+30 cm</span>
+    </div>
+    <div class="ctrl-group">
+      <label for="slider-z">小车南北坐标 (Z)</label>
+      <input id="slider-z" type="range" min="-60" max="60" step="5" value="-20" />
+      <span id="val-z" class="ctrl-val">-20 cm</span>
+    </div>
+    <button type="button" id="btn-reset" class="action-btn">🔄 重置视角</button>
+    <button type="button" id="btn-record" class="action-btn primary">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast">已记录当前观测现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // 比例换算：1 格 = 10 cm = 0.30 场景单位（1 cm = 0.03 场景单位）
+    const CM_TO_WORLD = 0.03;
+    const MAT_TOP_Y = 0.025;
+    const X_MIN_CM = -90;
+    const X_MAX_CM = 90;
+    const Z_MIN_CM = -60;
+    const Z_MAX_CM = 60;
+
+    // 两个参照标志坐标（单位 cm）
+    const LANDMARKS = {
+      A: {
+        id: 'A',
+        name: '参照标志 A（旗杆站）',
+        shortName: '参照标志 A',
+        xCm: -50,
+        zCm: 30,
+        color: 0xef4444
+      },
+      B: {
+        id: 'B',
+        name: '参照标志 B（凉亭柱）',
+        shortName: '参照标志 B',
+        xCm: 50,
+        zCm: -30,
+        color: 0x10b981
+      }
+    };
+
+    const state = {
+      activeRef: 'A',
+      carXCm: 30,
+      carZCm: -20,
+      targetWorldX: 30 * CM_TO_WORLD,
+      targetWorldZ: -20 * CM_TO_WORLD,
+      carWorldX: 30 * CM_TO_WORLD,
+      carWorldZ: -20 * CM_TO_WORLD,
+      carYaw: Math.PI * 0.2,
+      isDraggingCar: false
+    };
+
+    // 基础场景、相机、渲染器
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 60);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // 三点柔光照明
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.8, 7.2, 4.4);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 3.5;
+    dirLight.shadow.camera.bottom = -3.5;
+    dirLight.shadow.bias = -0.0008;
+    scene.add(dirLight);
+
+    // 程序化纹理：木纹实验台
+    function createWoodTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e7d5bc';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 90; i++) {
+        const y = (i / 90) * 512;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(180, 146, 106, 0.18)' : 'rgba(255, 248, 235, 0.22)';
+        ctx.lineWidth = 2 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= 512; x += 32) {
+          ctx.lineTo(x, y + Math.sin(x * 0.02 + i) * 3.5);
+        }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.5);
+      return tex;
+    }
+
+    // 程序化纹理：方格坐标场地地垫（6.6m x 4.4m，中心 5.4 x 3.6 为 18x12 格，每格 10cm）
+    function createGridMatTexture() {
+      const w = 1650;
+      const h = 1100;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      // 场地下垫底色
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, w, h);
+
+      // 像素换算：6.6 场景单位对应 1650px -> 1 场景单位 = 250px；1 格 (0.3) = 75px
+      const pxPerUnit = 250;
+      const cellPx = 0.3 * pxPerUnit; // 75px = 10cm
+      const gridCols = 18; // -90 .. +90 cm
+      const gridRows = 12; // -60 .. +60 cm
+      const gridW = gridCols * cellPx; // 1350
+      const gridH = gridRows * cellPx; // 900
+      const startX = (w - gridW) / 2;  // 150
+      const startY = (h - gridH) / 2;  // 100
+      const centerX = w / 2;
+      const centerY = h / 2;
+
+      // 棋盘浅色底纹
+      for (let r = 0; r < gridRows; r++) {
+        for (let c = 0; c < gridCols; c++) {
+          if ((r + c) % 2 === 0) {
+            ctx.fillStyle = '#f1f5f9';
+            ctx.fillRect(startX + c * cellPx, startY + r * cellPx, cellPx, cellPx);
+          }
+        }
+      }
+
+      // 细网格与 30cm 主网格
+      for (let c = 0; c <= gridCols; c++) {
+        const x = startX + c * cellPx;
+        const cmVal = -90 + c * 10;
+        const isZero = cmVal === 0;
+        const isMajor = cmVal % 30 === 0;
+        ctx.strokeStyle = isZero ? '#64748b' : (isMajor ? '#94a3b8' : '#cbd5e1');
+        ctx.lineWidth = isZero ? 3.5 : (isMajor ? 2.2 : 1.2);
+        ctx.beginPath();
+        ctx.moveTo(x, startY);
+        ctx.lineTo(x, startY + gridH);
+        ctx.stroke();
+      }
+
+      for (let r = 0; r <= gridRows; r++) {
+        const y = startY + r * cellPx;
+        const cmVal = -60 + r * 10;
+        const isZero = cmVal === 0;
+        const isMajor = cmVal % 30 === 0;
+        ctx.strokeStyle = isZero ? '#64748b' : (isMajor ? '#94a3b8' : '#cbd5e1');
+        ctx.lineWidth = isZero ? 3.5 : (isMajor ? 2.2 : 1.2);
+        ctx.beginPath();
+        ctx.moveTo(startX, y);
+        ctx.lineTo(startX + gridW, y);
+        ctx.stroke();
+      }
+
+      // 边框高亮
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(startX, startY, gridW, gridH);
+
+      // X 轴标尺刻度与数值（底部与顶部）
+      ctx.font = 'bold 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let c = 0; c <= gridCols; c += 1) {
+        const x = startX + c * cellPx;
+        const cmVal = -90 + c * 10;
+        const tickLen = cmVal % 30 === 0 ? 14 : 8;
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, startY + gridH);
+        ctx.lineTo(x, startY + gridH + tickLen);
+        ctx.stroke();
+
+        if (cmVal % 30 === 0) {
+          ctx.fillStyle = '#334155';
+          ctx.fillText((cmVal > 0 ? '+' : '') + cmVal, x, startY + gridH + 28);
+        }
+      }
+
+      // Z 轴标尺刻度与数值（左侧）
+      for (let r = 0; r <= gridRows; r += 1) {
+        const y = startY + r * cellPx;
+        const cmVal = -60 + r * 10;
+        const tickLen = cmVal % 30 === 0 ? 14 : 8;
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(startX, y);
+        ctx.lineTo(startX - tickLen, y);
+        ctx.stroke();
+
+        if (cmVal % 30 === 0) {
+          ctx.fillStyle = '#334155';
+          ctx.textAlign = 'right';
+          ctx.fillText((cmVal > 0 ? '+' : '') + cmVal, startX - 20, y);
+        }
+      }
+
+      // 原点标识与比例尺提示
+      ctx.fillStyle = '#475569';
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 22px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#0369a1';
+      ctx.fillText('1格 = 10 cm', startX + 14, startY - 34);
+
+      // 东南西北方位徽章
+      function drawCompassTag(label, cx, cy, bg, fg) {
+        const bw = 128;
+        const bh = 44;
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, 12);
+        ctx.fill();
+        ctx.fillStyle = fg;
+        ctx.font = 'bold 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, cx, cy + 1);
+      }
+
+      drawCompassTag('北  N', centerX, startY - 46, '#0284c7', '#ffffff');
+      drawCompassTag('南  S', centerX, startY + gridH + 62, '#475569', '#ffffff');
+      drawCompassTag('西  W', startX - 88, centerY, '#475569', '#ffffff');
+      drawCompassTag('东  E', startX + gridW + 76, centerY, '#475569', '#ffffff');
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // 程序化标牌贴图（A / B 标志牌或直尺刻度）
+    function createBadgeTexture(text, bgColor, fgColor) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 240, 112);
+      ctx.fillStyle = fgColor;
+      ctx.font = 'bold 64px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 66);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 实验台面 y = 0
+    const tableGeo = new THREE.BoxGeometry(7.6, 0.24, 5.0);
+    const tableMat = new THREE.MeshStandardMaterial({
+      map: createWoodTexture(),
+      roughness: 0.72,
+      metalness: 0.05
+    });
+    const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // 方格场地地垫
+    const matGeo = new THREE.BoxGeometry(6.6, 0.025, 4.4);
+    const matEdgeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.6 });
+    const matTopMat = new THREE.MeshStandardMaterial({
+      map: createGridMatTexture(),
+      roughness: 0.78,
+      metalness: 0.02
+    });
+    const gridMatMesh = new THREE.Mesh(matGeo, [
+      matEdgeMat, matEdgeMat, matTopMat, matEdgeMat, matEdgeMat, matEdgeMat
+    ]);
+    gridMatMesh.position.set(0, MAT_TOP_Y / 2, 0);
+    gridMatMesh.receiveShadow = true;
+    scene.add(gridMatMesh);
+
+    // 实体坐标标尺边条（南边与西边立体标尺框）
+    const rulerMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.2 });
+    const rulerSouth = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.035, 0.055), rulerMat);
+    rulerSouth.position.set(0, MAT_TOP_Y + 0.0175, 1.84);
+    rulerSouth.castShadow = true;
+    rulerSouth.receiveShadow = true;
+    scene.add(rulerSouth);
+
+    const rulerWest = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.035, 3.7), rulerMat);
+    rulerWest.position.set(-2.74, MAT_TOP_Y + 0.0175, 0);
+    rulerWest.castShadow = true;
+    rulerWest.receiveShadow = true;
+    scene.add(rulerWest);
+
+    // 坐标标尺上的动态滑块指示器（指示小车当前 X 与 Z）
+    const xSliderPin = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.11, 16),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 })
+    );
+    xSliderPin.rotation.x = Math.PI;
+    scene.add(xSliderPin);
+
+    const zSliderPin = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.11, 16),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 })
+    );
+    zSliderPin.rotation.x = Math.PI;
+    scene.add(zSliderPin);
+
+    // 参照标志 A（红白旗杆站）
+    function createLandmarkA() {
+      const group = new THREE.Group();
+      group.userData.refId = 'A';
+
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.28, 0.08, 24),
+        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55 })
+      );
+      base.position.y = 0.04;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      group.add(base);
+
+      // 红白相间旗杆
+      const segColors = [0xef4444, 0xffffff, 0xef4444, 0xffffff, 0xef4444];
+      segColors.forEach((col, idx) => {
+        const seg = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.028, 0.028, 0.22, 16),
+          new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 })
+        );
+        seg.position.y = 0.08 + 0.11 + idx * 0.22;
+        seg.castShadow = true;
+        group.add(seg);
+      });
+
+      const finial = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.5, roughness: 0.25 })
+      );
+      finial.position.y = 1.22;
+      finial.castShadow = true;
+      group.add(finial);
+
+      // 旗帜
+      const flag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.2, 0.02),
+        new THREE.MeshStandardMaterial({
+          map: createBadgeTexture('A', '#dc2626', '#ffffff'),
+          roughness: 0.5
+        })
+      );
+      flag.position.set(0.2, 1.06, 0);
+      flag.castShadow = true;
+      group.add(flag);
+
+      group.position.set(LANDMARKS.A.xCm * CM_TO_WORLD, MAT_TOP_Y, LANDMARKS.A.zCm * CM_TO_WORLD);
+      scene.add(group);
+      return { group, flag };
+    }
+
+    // 参照标志 B（绿色凉亭柱）
+    function createLandmarkB() {
+      const group = new THREE.Group();
+      group.userData.refId = 'B';
+
+      const plinth = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.3, 0.09, 6),
+        new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.6 })
+      );
+      plinth.position.y = 0.045;
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+      group.add(plinth);
+
+      // 四根绿柱
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.45 });
+      const offsets = [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]];
+      offsets.forEach(([px, pz]) => {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 0.62, 12), pillarMat);
+        pillar.position.set(px, 0.4, pz);
+        pillar.castShadow = true;
+        group.add(pillar);
+      });
+
+      // 凉亭顶檐
+      const roofLower = new THREE.Mesh(
+        new THREE.ConeGeometry(0.34, 0.24, 6),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.42 })
+      );
+      roofLower.position.y = 0.82;
+      roofLower.castShadow = true;
+      group.add(roofLower);
+
+      const roofTop = new THREE.Mesh(
+        new THREE.ConeGeometry(0.2, 0.18, 6),
+        new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.4 })
+      );
+      roofTop.position.y = 0.98;
+      roofTop.castShadow = true;
+      group.add(roofTop);
+
+      // 牌匾 B
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(0.26, 0.14, 0.024),
+        new THREE.MeshStandardMaterial({
+          map: createBadgeTexture('B', '#059669', '#ffffff'),
+          roughness: 0.45
+        })
+      );
+      sign.position.set(0, 0.66, 0.16);
+      sign.castShadow = true;
+      group.add(sign);
+
+      group.position.set(LANDMARKS.B.xCm * CM_TO_WORLD, MAT_TOP_Y, LANDMARKS.B.zCm * CM_TO_WORLD);
+      scene.add(group);
+      return { group };
+    }
+
+    const landmarkA = createLandmarkA();
+    const landmarkB = createLandmarkB();
+
+    // 当前选定参照物脚下的脉冲圆环
+    const pulseRingGeo = new THREE.RingGeometry(0.30, 0.40, 48);
+    pulseRingGeo.rotateX(-Math.PI / 2);
+    const pulseRingMat = new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide
+    });
+    const pulseRing = new THREE.Mesh(pulseRingGeo, pulseRingMat);
+    pulseRing.position.y = MAT_TOP_Y + 0.008;
+    scene.add(pulseRing);
+
+    const pulseOuterGeo = new THREE.RingGeometry(0.42, 0.47, 48);
+    pulseOuterGeo.rotateX(-Math.PI / 2);
+    const pulseOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      transparent: true,
+      opacity: 0.4,
+      side: THREE.DoubleSide
+    });
+    const pulseOuter = new THREE.Mesh(pulseOuterGeo, pulseOuterMat);
+    pulseOuter.position.y = MAT_TOP_Y + 0.007;
+    scene.add(pulseOuter);
+
+    // 3D 小车建模（含可转动车轮）
+    const wheels = [];
+    const WHEEL_RADIUS = 0.065;
+
+    function createCar() {
+      const car = new THREE.Group();
+
+      // 底盘
+      const chassis = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.08, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.15 })
+      );
+      chassis.position.y = 0.10;
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      car.add(chassis);
+
+      // 车厢顶棚
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.11, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.28, metalness: 0.1 })
+      );
+      cabin.position.set(-0.03, 0.195, 0);
+      cabin.castShadow = true;
+      car.add(cabin);
+
+      // 挡风玻璃
+      const windshield = new THREE.Mesh(
+        new THREE.BoxGeometry(0.03, 0.085, 0.21),
+        new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.15, metalness: 0.2 })
+      );
+      windshield.position.set(0.095, 0.19, 0);
+      car.add(windshield);
+
+      // 前灯
+      const headLightMat = new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xfacc15,
+        emissiveIntensity: 0.55
+      });
+      [-0.085, 0.085].forEach((zOff) => {
+        const hl = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 12), headLightMat);
+        hl.position.set(0.23, 0.105, zOff);
+        car.add(hl);
+      });
+
+      // 车顶位置中心指示球
+      const roofBeacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 14, 14),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.35 })
+      );
+      roofBeacon.position.set(0, 0.265, 0);
+      car.add(roofBeacon);
+
+      // 4 个车轮（带轮毂条纹方便观察转动）
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+      const hubMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.4 });
+      const spokeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 });
+
+      const wheelPositions = [
+        [0.14, WHEEL_RADIUS, 0.155],
+        [0.14, WHEEL_RADIUS, -0.155],
+        [-0.14, WHEEL_RADIUS, 0.155],
+        [-0.14, WHEEL_RADIUS, -0.155]
+      ];
+      wheelPositions.forEach(([wx, wy, wz]) => {
+        const wheelPivot = new THREE.Group();
+        wheelPivot.position.set(wx, wy, wz);
+
+        const tire = new THREE.Mesh(
+          new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.048, 20),
+          tireMat
+        );
+        tire.rotation.x = Math.PI / 2;
+        tire.castShadow = true;
+        wheelPivot.add(tire);
+
+        const hub = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.036, 0.036, 0.052, 12),
+          hubMat
+        );
+        hub.rotation.x = Math.PI / 2;
+        wheelPivot.add(hub);
+
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.014, 0.055), spokeMat);
+        wheelPivot.add(spoke);
+
+        car.add(wheelPivot);
+        wheels.push(wheelPivot);
+      });
+
+      car.position.set(state.carWorldX, MAT_TOP_Y, state.carWorldZ);
+      car.rotation.y = state.carYaw;
+      scene.add(car);
+      return car;
+    }
+
+    const carGroup = createCar();
+
+    // 发光方向连线（带箭头）与坐标分量虚线投影
+    const linkMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9 });
+    const linkShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1, 12), linkMat);
+    linkShaft.rotation.x = Math.PI / 2;
+    scene.add(linkShaft);
+
+    const linkHead = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.15, 16), linkMat);
+    linkHead.rotation.x = Math.PI / 2;
+    scene.add(linkHead);
+
+    // 虚线分量投影（从参照物水平分两段到小车，辅助理解东西和南北偏移）
+    const projLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3(),
+      new THREE.Vector3()
+    ]);
+    const projLineMat = new THREE.LineDashedMaterial({
+      color: 0x64748b,
+      dashSize: 0.08,
+      gapSize: 0.05
+    });
+    const projLine = new THREE.Line(projLineGeo, projLineMat);
+    scene.add(projLine);
+
+    // 实时更新位置几何与读数
+    function computeRelativeInfo() {
+      const ref = LANDMARKS[state.activeRef];
+      const dx = state.carXCm - ref.xCm;       // >0 向东，<0 向西
+      const dzNorth = ref.zCm - state.carZCm;  // >0 向北（-Z），<0 向南（+Z）
+      const dist = Math.hypot(dx, dzNorth);
+
+      let dirText = '与参照物重合';
+      if (dist >= 0.5) {
+        const absX = Math.abs(dx);
+        const absN = Math.abs(dzNorth);
+        if (absX < 0.5) {
+          dirText = dzNorth > 0 ? '正北' : '正南';
+        } else if (absN < 0.5) {
+          dirText = dx > 0 ? '正东' : '正西';
+        } else {
+          const ew = dx > 0 ? '东' : '西';
+          const ns = dzNorth > 0 ? '北' : '南';
+          if (absX >= absN) {
+            const deg = Math.round((Math.atan2(absN, absX) * 180) / Math.PI);
+            dirText = `${ew}偏${ns} ${deg}°`;
+          } else {
+            const deg = Math.round((Math.atan2(absX, absN) * 180) / Math.PI);
+            dirText = `${ns}偏${ew} ${deg}°`;
+          }
+        }
+      }
+
+      return { ref, dx, dzNorth, dist, dirText };
+    }
+
+    const domObsRef = document.getElementById('obs-ref');
+    const domObsCoord = document.getElementById('obs-coord');
+    const domObsDir = document.getElementById('obs-dir');
+    const domObsDist = document.getElementById('obs-dist');
+    const sliderX = document.getElementById('slider-x');
+    const sliderZ = document.getElementById('slider-z');
+    const valX = document.getElementById('val-x');
+    const valZ = document.getElementById('val-z');
+
+    function updateHUD() {
+      const { ref, dist, dirText } = computeRelativeInfo();
+      domObsRef.textContent = ref.name;
+      domObsRef.className = 'obs-val ' + (ref.id === 'A' ? 'highlight-a' : 'highlight-b');
+
+      const xStr = (state.carXCm > 0 ? '+' : '') + state.carXCm;
+      const zStr = (state.carZCm > 0 ? '+' : '') + state.carZCm;
+      domObsCoord.textContent = `X: ${xStr} cm, Z: ${zStr} cm`;
+      domObsDir.textContent = dirText;
+      domObsDist.textContent = `${dist.toFixed(1)} cm`;
+
+      valX.textContent = `${xStr} cm`;
+      valZ.textContent = `${zStr} cm`;
+      sliderX.value = String(state.carXCm);
+      sliderZ.value = String(state.carZCm);
+    }
+
+    function updateVisualGuides() {
+      const ref = LANDMARKS[state.activeRef];
+      const rx = ref.xCm * CM_TO_WORLD;
+      const rz = ref.zCm * CM_TO_WORLD;
+      const cx = state.carWorldX;
+      const cz = state.carWorldZ;
+      const guideY = MAT_TOP_Y + 0.14;
+
+      // 标尺滑块位置
+      xSliderPin.position.set(cx, MAT_TOP_Y + 0.085, 1.84);
+      zSliderPin.position.set(-2.74, MAT_TOP_Y + 0.085, cz);
+
+      // 脉冲环颜色与位置
+      pulseRingMat.color.setHex(ref.color);
+      pulseOuterMat.color.setHex(ref.color);
+      pulseRing.position.set(rx, MAT_TOP_Y + 0.008, rz);
+      pulseOuter.position.set(rx, MAT_TOP_Y + 0.007, rz);
+
+      // 方向箭头连线
+      const startVec = new THREE.Vector3(rx, guideY, rz);
+      const endVec = new THREE.Vector3(cx, guideY, cz);
+      const diff = new THREE.Vector3().subVectors(endVec, startVec);
+      const len = diff.length();
+
+      if (len > 0.18) {
+        linkShaft.visible = true;
+        linkHead.visible = true;
+        const dir = diff.clone().normalize();
+        const shaftLen = Math.max(0.05, len - 0.15);
+        const mid = startVec.clone().addScaledVector(dir, shaftLen / 2);
+        linkShaft.position.copy(mid);
+        linkShaft.scale.set(1, 1, shaftLen);
+        linkShaft.lookAt(endVec);
+
+        const headPos = startVec.clone().addScaledVector(dir, len - 0.075);
+        linkHead.position.copy(headPos);
+        linkHead.lookAt(endVec);
+        linkMat.color.setHex(ref.color);
+      } else {
+        linkShaft.visible = false;
+        linkHead.visible = false;
+      }
+
+      // 分量投影虚线
+      const pts = [
+        new THREE.Vector3(rx, MAT_TOP_Y + 0.014, rz),
+        new THREE.Vector3(cx, MAT_TOP_Y + 0.014, rz),
+        new THREE.Vector3(cx, MAT_TOP_Y + 0.014, cz)
+      ];
+      projLine.geometry.setFromPoints(pts);
+      projLine.computeLineDistances();
+    }
+
+    function setCarPositionCm(xCm, zCm) {
+      const clampedX = Math.max(X_MIN_CM, Math.min(X_MAX_CM, Math.round(xCm / 5) * 5));
+      const clampedZ = Math.max(Z_MIN_CM, Math.min(Z_MAX_CM, Math.round(zCm / 5) * 5));
+      state.carXCm = clampedX;
+      state.carZCm = clampedZ;
+      state.targetWorldX = clampedX * CM_TO_WORLD;
+      state.targetWorldZ = clampedZ * CM_TO_WORLD;
+      updateHUD();
+    }
+
+    function setActiveRef(refId) {
+      state.activeRef = refId;
+      document.querySelectorAll('#ref-switch .seg-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.ref === refId);
+      });
+      updateHUD();
+      updateVisualGuides();
+    }
+
+    // 控件事件
+    document.querySelectorAll('#ref-switch .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setActiveRef(btn.dataset.ref));
+    });
+
+    sliderX.addEventListener('input', (e) => {
+      setCarPositionCm(Number(e.target.value), state.carZCm);
+    });
+    sliderZ.addEventListener('input', (e) => {
+      setCarPositionCm(state.carXCm, Number(e.target.value));
+    });
+
+    // 画布点击/拖拽小车或点击参照标志
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const matPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -MAT_TOP_Y);
+    const hitPoint = new THREE.Vector3();
+
+    function updatePointer(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, camera);
+
+      const carHits = raycaster.intersectObject(carGroup, true);
+      if (carHits.length > 0) {
+        state.isDraggingCar = true;
+        controls.enabled = false;
+        return;
+      }
+
+      const refAHits = raycaster.intersectObject(landmarkA.group, true);
+      if (refAHits.length > 0) {
+        setActiveRef('A');
+        return;
+      }
+
+      const refBHits = raycaster.intersectObject(landmarkB.group, true);
+      if (refBHits.length > 0) {
+        setActiveRef('B');
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!state.isDraggingCar) return;
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, camera);
+      if (raycaster.ray.intersectPlane(matPlane, hitPoint)) {
+        const xCm = Math.max(X_MIN_CM, Math.min(X_MAX_CM, Math.round(hitPoint.x / CM_TO_WORLD)));
+        const zCm = Math.max(Z_MIN_CM, Math.min(Z_MAX_CM, Math.round(hitPoint.z / CM_TO_WORLD)));
+        state.carXCm = xCm;
+        state.carZCm = zCm;
+        state.targetWorldX = xCm * CM_TO_WORLD;
+        state.targetWorldZ = zCm * CM_TO_WORLD;
+        updateHUD();
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (state.isDraggingCar) {
+        state.isDraggingCar = false;
+        controls.enabled = true;
+      }
+    });
+
+    // 重置视角与记录现象
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function recordObservation() {
+      const { ref, dist, dirText } = computeRelativeInfo();
+      const condition = `以${ref.shortName}为参照物，小车坐标(${state.carXCm}cm, ${state.carZCm}cm)`;
+      const observation = `相对方向：${dirText}，直线距离：${dist.toFixed(1)} cm`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast(`已记录：${ref.shortName} · ${dirText} · ${dist.toFixed(1)} cm`);
+    }
+
+    document.getElementById('btn-reset').addEventListener('click', resetView);
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 初始化 HUD 与指示线
+    updateHUD();
+    updateVisualGuides();
+
+    // 动画循环
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+
+      // 小车平滑位移与车轮转动
+      const dxW = state.targetWorldX - state.carWorldX;
+      const dzW = state.targetWorldZ - state.carWorldZ;
+      const moveDist = Math.hypot(dxW, dzW);
+
+      if (moveDist > 0.0005) {
+        const lerpAlpha = Math.min(1, dt * 12);
+        const stepX = dxW * lerpAlpha;
+        const stepZ = dzW * lerpAlpha;
+        state.carWorldX += stepX;
+        state.carWorldZ += stepZ;
+
+        const stepDist = Math.hypot(stepX, stepZ);
+        const wheelSpin = stepDist / WHEEL_RADIUS;
+        wheels.forEach((w) => {
+          w.rotation.z -= wheelSpin;
+        });
+
+        const desiredYaw = Math.atan2(-dzW, dxW);
+        let diffYaw = desiredYaw - state.carYaw;
+        while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
+        while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
+        state.carYaw += diffYaw * Math.min(1, dt * 10);
+
+        carGroup.position.set(state.carWorldX, MAT_TOP_Y, state.carWorldZ);
+        carGroup.rotation.y = state.carYaw;
+        updateVisualGuides();
+      }
+
+      // 脉冲环呼吸动画与旗帜微摆
+      const pulseScale = 1 + 0.14 * Math.sin(t * 3.4);
+      pulseOuter.scale.set(pulseScale, pulseScale, 1);
+      pulseOuterMat.opacity = 0.25 + 0.22 * Math.sin(t * 3.4 + 0.6);
+      landmarkA.flag.rotation.y = Math.sin(t * 2.6) * 0.08;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

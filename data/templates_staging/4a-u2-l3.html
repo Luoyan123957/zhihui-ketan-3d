@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>食物在身体里的旅行 - 小学科学 3D 交互实验</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #eaf1f8;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    color: #1e293b;
+    user-select: none;
+  }
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    cursor: grab;
+  }
+  #canvas-container.dragging { cursor: grabbing; }
+  .hud-card {
+    position: fixed;
+    top: 14px;
+    z-index: 10;
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 14px;
+    padding: 11px 15px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    pointer-events: auto;
+  }
+  #hud-left {
+    left: 14px;
+    max-width: 330px;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #0369a1;
+    background: #e0f2fe;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 5px;
+  }
+  #hud-left h1 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 4px;
+  }
+  #hud-left p {
+    font-size: 12px;
+    line-height: 1.45;
+    color: #475569;
+  }
+  #hud-right {
+    right: 14px;
+    width: 282px;
+  }
+  .hud-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .status-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #fce7f3;
+    color: #be185d;
+  }
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  .metric-label { color: #64748b; }
+  .metric-val {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #0f172a;
+  }
+  .obs-box {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(148, 163, 184, 0.45);
+    font-size: 12px;
+    line-height: 1.45;
+    color: #334155;
+  }
+  #control-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: calc(100% - 24px);
+    padding: 9px 14px;
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.11);
+  }
+  .slider-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(248, 250, 252, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #334155;
+  }
+  input[type="range"] {
+    width: 128px;
+    accent-color: #0284c7;
+    cursor: pointer;
+  }
+  .organ-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(248, 250, 252, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 10px;
+    padding: 3px;
+  }
+  .btn {
+    border: none;
+    border-radius: 9px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #f1f5f9;
+    color: #334155;
+    transition: background 0.15s, color 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #e2e8f0; }
+  .btn:active { transform: scale(0.97); }
+  .btn.organ-btn { padding: 5px 9px; background: transparent; }
+  .btn.organ-btn.active { background: #0284c7; color: #ffffff; }
+  .btn.primary { background: #0284c7; color: #ffffff; }
+  .btn.primary:hover { background: #0369a1; }
+  .btn.playing { background: #ea580c; color: #ffffff; }
+  .btn.playing:hover { background: #c2410c; }
+  .btn.record { background: #0f766e; color: #ffffff; }
+  .btn.record:hover { background: #115e59; }
+  #toast {
+    position: fixed;
+    top: 76px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    z-index: 30;
+    background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 8px 15px;
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<div id="hud-left" class="hud-card">
+  <span class="badge">四年级上 · 第二单元 呼吸与消化</span>
+  <h1>食物在身体里的旅行</h1>
+  <p>拖动滑块或画面中的发光食团，也可直接点击模型上的消化器官观察变化。</p>
+</div>
+
+<div id="hud-right" class="hud-card">
+  <div class="hud-title">
+    <span>实时消化道观测</span>
+    <span id="organ-pill" class="status-pill">口腔</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">行进进度</span>
+    <span id="progress-val" class="metric-val">6%</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">食团形态</span>
+    <span id="bolus-state-val" class="metric-val">咬碎分散</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">器官动作</span>
+    <span id="organ-motion-val" class="metric-val">牙齿上下咀嚼</span>
+  </div>
+  <div id="obs-text" class="obs-box">食团进入口腔，牙齿上下开合将食物咬碎并分散。</div>
+</div>
+
+<div id="control-bar">
+  <div class="slider-group">
+    <label for="progress-slider">消化道行进进度</label>
+    <input id="progress-slider" type="range" min="0" max="100" step="0.5" value="6" />
+    <span id="slider-pct">6%</span>
+  </div>
+  <button id="play-btn" class="btn primary" type="button">▶ 自动演示旅行</button>
+  <div class="organ-group" role="group" aria-label="消化器官快跳">
+    <button class="btn organ-btn active" data-organ="mouth" type="button">口腔</button>
+    <button class="btn organ-btn" data-organ="esophagus" type="button">食管</button>
+    <button class="btn organ-btn" data-organ="stomach" type="button">胃</button>
+    <button class="btn organ-btn" data-organ="smallIntestine" type="button">小肠</button>
+    <button class="btn organ-btn" data-organ="largeIntestine" type="button">大肠</button>
+  </div>
+  <button id="reset-view-btn" class="btn" type="button">🔄 重置视角</button>
+  <button id="record-btn" class="btn record" type="button">📝 记录当前现象</button>
+</div>
+
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeaf1f8);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 60);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+camera.position.set(4, 3.2, 5.5);
+controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.target.set(0, 0.8, 0);
+controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+// 三点柔光
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+scene.add(ambientLight);
+const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+dirLight.position.set(4.5, 7.2, 4.8);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.camera.near = 1;
+dirLight.shadow.camera.far = 20;
+dirLight.shadow.camera.left = -4.5;
+dirLight.shadow.camera.right = 4.5;
+dirLight.shadow.camera.top = 4.5;
+dirLight.shadow.camera.bottom = -4.5;
+dirLight.shadow.bias = -0.0005;
+scene.add(dirLight);
+
+// 程序化纹理：浅色木纹+网格实验台面
+function createTableTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f3ede2';
+  ctx.fillRect(0, 0, 1024, 1024);
+
+  for (let i = 0; i < 140; i++) {
+    const y = (i / 140) * 1024;
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(180, 155, 125, 0.14)' : 'rgba(205, 185, 158, 0.10)';
+    ctx.lineWidth = 2 + (i % 4);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(320, y + Math.sin(i * 0.4) * 8, 700, y - Math.cos(i * 0.3) * 8, 1024, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+  ctx.lineWidth = 1.5;
+  const step = 64;
+  for (let p = 0; p <= 1024; p += step) {
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 1024); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(1024, p); ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+const tableGeo = new THREE.BoxGeometry(7.6, 0.24, 5.0);
+const tableMat = new THREE.MeshStandardMaterial({
+  map: createTableTexture(),
+  roughness: 0.72,
+  metalness: 0.04
+});
+const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+tableMesh.position.set(0, -0.12, 0);
+tableMesh.receiveShadow = true;
+scene.add(tableMesh);
+
+// 工具：构造变半径有机管状截面模型
+function createVariableTube(curve, tubularSegments, radialSegments, radiusFn) {
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+
+  const P = new THREE.Vector3();
+  const N = new THREE.Vector3();
+  const B = new THREE.Vector3();
+  const vertex = new THREE.Vector3();
+
+  for (let i = 0; i <= tubularSegments; i++) {
+    const u = i / tubularSegments;
+    curve.getPointAt(u, P);
+    N.copy(frames.normals[i]);
+    B.copy(frames.binormals[i]);
+    const r = radiusFn(u);
+
+    for (let j = 0; j <= radialSegments; j++) {
+      const v = (j / radialSegments) * Math.PI * 2;
+      const sin = Math.sin(v);
+      const cos = -Math.cos(v);
+      vertex.x = cos * N.x + sin * B.x;
+      vertex.y = cos * N.y + sin * B.y;
+      vertex.z = cos * N.z + sin * B.z;
+      vertex.normalize();
+      normals.push(vertex.x, vertex.y, vertex.z);
+      positions.push(P.x + r * vertex.x, P.y + r * vertex.y, P.z + r * vertex.z);
+      uvs.push(u, j / radialSegments);
+    }
+  }
+
+  for (let j = 1; j <= tubularSegments; j++) {
+    for (let i = 1; i <= radialSegments; i++) {
+      const a = (radialSegments + 1) * (j - 1) + (i - 1);
+      const b = (radialSegments + 1) * j + (i - 1);
+      const c = (radialSegments + 1) * j + i;
+      const d = (radialSegments + 1) * (j - 1) + i;
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(indices);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geo;
+}
+
+// 工具：CanvasTexture 器官标志牌 Sprite
+function createLabelSprite(text, bgColor, borderColor) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 256, 96);
+
+  ctx.fillStyle = bgColor;
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.roundRect(14, 14, 228, 68, 22);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 34px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 49);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.48, 0.18, 1);
+  return sprite;
+}
+
+// 1. 立式底座与半透明人体躯干轮廓
+const modelRoot = new THREE.Group();
+scene.add(modelRoot);
+
+const standBase = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.88, 0.96, 0.08, 48),
+  new THREE.MeshStandardMaterial({ color: 0xdbe4ef, roughness: 0.4, metalness: 0.15 })
+);
+standBase.position.set(0, 0.04, 0);
+standBase.castShadow = true;
+standBase.receiveShadow = true;
+modelRoot.add(standBase);
+
+const standRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.84, 0.018, 12, 48),
+  new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.5 })
+);
+standRing.rotation.x = Math.PI / 2;
+standRing.position.set(0, 0.08, 0);
+modelRoot.add(standRing);
+
+const standRod = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.032, 0.038, 1.56, 20),
+  new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.65 })
+);
+standRod.position.set(0, 0.86, -0.38);
+standRod.castShadow = true;
+modelRoot.add(standRod);
+
+const clampArm = new THREE.Mesh(
+  new THREE.BoxGeometry(0.08, 0.06, 0.36),
+  new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.5 })
+);
+clampArm.position.set(0, 0.96, -0.22);
+modelRoot.add(clampArm);
+
+// 半透明人体轮廓
+const torsoGroup = new THREE.Group();
+modelRoot.add(torsoGroup);
+const bodyShellMat = new THREE.MeshPhysicalMaterial({
+  color: 0xdbeafe,
+  transparent: true,
+  opacity: 0.22,
+  roughness: 0.25,
+  metalness: 0.0,
+  transmission: 0.15,
+  depthWrite: false,
+  side: THREE.DoubleSide
+});
+
+const torsoPts = [
+  new THREE.Vector2(0.01, 0.12),
+  new THREE.Vector2(0.46, 0.16),
+  new THREE.Vector2(0.56, 0.36),
+  new THREE.Vector2(0.50, 0.72),
+  new THREE.Vector2(0.58, 1.12),
+  new THREE.Vector2(0.60, 1.32),
+  new THREE.Vector2(0.24, 1.44),
+  new THREE.Vector2(0.16, 1.54),
+  new THREE.Vector2(0.16, 1.62)
+];
+const torsoGeo = new THREE.LatheGeometry(torsoPts, 40);
+torsoGeo.scale(1.06, 1.0, 0.62);
+const torsoMesh = new THREE.Mesh(torsoGeo, bodyShellMat);
+torsoGroup.add(torsoMesh);
+
+const headGeo = new THREE.SphereGeometry(0.24, 32, 24);
+headGeo.scale(0.95, 1.12, 0.98);
+const headMesh = new THREE.Mesh(headGeo, bodyShellMat);
+headMesh.position.set(0.02, 1.80, 0.03);
+torsoGroup.add(headMesh);
+
+// 2. 消化道路径样条与各器官曲线分段
+// 坐标围绕 (0, 0.8, 0) 展开：口腔(y≈1.72) -> 食管(1.58..1.10) -> 胃(1.10..0.80) -> 小肠(0.76..0.38) -> 大肠(0.38..0.82..0.22)
+const organRanges = {
+  mouth:          { min: 0.00, max: 0.14, jump: 0.06, name: '口腔', color: 0xf472b6, pillBg: '#fce7f3', pillFg: '#be185d' },
+  esophagus:      { min: 0.14, max: 0.30, jump: 0.22, name: '食管', color: 0xfb7185, pillBg: '#ffe4e6', pillFg: '#be123c' },
+  stomach:        { min: 0.30, max: 0.48, jump: 0.39, name: '胃',   color: 0xf59e0b, pillBg: '#fef3c7', pillFg: '#b45309' },
+  smallIntestine: { min: 0.48, max: 0.76, jump: 0.62, name: '小肠', color: 0xfb923c, pillBg: '#ffedd5', pillFg: '#c2410c' },
+  largeIntestine: { min: 0.76, max: 1.00, jump: 0.88, name: '大肠', color: 0x14b8a6, pillBg: '#ccfbf1', pillFg: '#0f766e' }
+};
+
+const pathPoints = [
+  // 口腔 (t ≈ 0.00 - 0.14)
+  new THREE.Vector3(0.00, 1.72, 0.22),
+  new THREE.Vector3(0.00, 1.71, 0.11),
+  new THREE.Vector3(0.00, 1.66, 0.03),
+  // 食管 (t ≈ 0.14 - 0.30)
+  new THREE.Vector3(0.00, 1.54, 0.00),
+  new THREE.Vector3(0.00, 1.32, 0.00),
+  new THREE.Vector3(0.00, 1.12, 0.01),
+  // J形胃 (t ≈ 0.30 - 0.48)
+  new THREE.Vector3(0.04, 1.03, 0.03),
+  new THREE.Vector3(0.18, 0.96, 0.05),
+  new THREE.Vector3(0.24, 0.85, 0.06),
+  new THREE.Vector3(0.14, 0.76, 0.05),
+  new THREE.Vector3(0.02, 0.75, 0.04),
+  // 盘曲小肠 (t ≈ 0.48 - 0.76)
+  new THREE.Vector3(-0.15, 0.71, 0.06),
+  new THREE.Vector3(0.17, 0.64, 0.08),
+  new THREE.Vector3(-0.18, 0.56, 0.07),
+  new THREE.Vector3(0.18, 0.49, 0.08),
+  new THREE.Vector3(-0.14, 0.41, 0.06),
+  new THREE.Vector3(-0.28, 0.36, 0.02),
+  // 框型大肠 (t ≈ 0.76 - 1.00)
+  new THREE.Vector3(-0.34, 0.54, 0.00),
+  new THREE.Vector3(-0.32, 0.76, 0.00),
+  new THREE.Vector3(0.00, 0.80, -0.02),
+  new THREE.Vector3(0.32, 0.74, 0.00),
+  new THREE.Vector3(0.34, 0.46, 0.01),
+  new THREE.Vector3(0.22, 0.28, 0.00),
+  new THREE.Vector3(0.00, 0.21, 0.00)
+];
+const digestCurve = new THREE.CatmullRomCurve3(pathPoints, false, 'catmullrom', 0.45);
+
+function subCurve(t0, t1, samples = 36) {
+  const pts = [];
+  for (let i = 0; i <= samples; i++) {
+    pts.push(digestCurve.getPointAt(t0 + (t1 - t0) * (i / samples)));
+  }
+  return new THREE.CatmullRomCurve3(pts);
+}
+
+const interactiveOrgans = [];
+function registerInteractive(mesh, organKey) {
+  mesh.userData.organKey = organKey;
+  interactiveOrgans.push(mesh);
+}
+
+// 器官 1：口腔 + 上下颚牙齿动画组
+const mouthGroup = new THREE.Group();
+modelRoot.add(mouthGroup);
+
+const mouthMat = new THREE.MeshStandardMaterial({
+  color: 0xf472b6,
+  roughness: 0.42,
+  transparent: true,
+  opacity: 0.68,
+  emissive: new THREE.Color(0xf472b6),
+  emissiveIntensity: 0.08
+});
+const mouthChamber = new THREE.Mesh(
+  new THREE.SphereGeometry(0.125, 24, 18),
+  mouthMat
+);
+mouthChamber.scale.set(1.05, 0.72, 1.35);
+mouthChamber.position.set(0, 1.71, 0.13);
+mouthChamber.castShadow = true;
+mouthGroup.add(mouthChamber);
+registerInteractive(mouthChamber, 'mouth');
+
+const toothMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+const upperJaw = new THREE.Group();
+upperJaw.position.set(0, 1.745, 0.18);
+const lowerJaw = new THREE.Group();
+lowerJaw.position.set(0, 1.675, 0.18);
+for (let i = -2; i <= 2; i++) {
+  const ut = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.026, 0.02), toothMat);
+  ut.position.set(i * 0.026, -0.012, Math.cos(i * 0.45) * 0.032);
+  upperJaw.add(ut);
+  const lt = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.024, 0.02), toothMat);
+  lt.position.set(i * 0.026, 0.012, Math.cos(i * 0.45) * 0.032);
+  lowerJaw.add(lt);
+}
+mouthGroup.add(upperJaw, lowerJaw);
+
+// 器官 2：长直食管（带蠕动环）
+const esophCurve = subCurve(0.13, 0.31, 32);
+const esophMat = new THREE.MeshStandardMaterial({
+  color: 0xfb7185,
+  roughness: 0.4,
+  transparent: true,
+  opacity: 0.66,
+  emissive: new THREE.Color(0xfb7185),
+  emissiveIntensity: 0.08
+});
+const esophMesh = new THREE.Mesh(new THREE.TubeGeometry(esophCurve, 40, 0.052, 20, false), esophMat);
+esophMesh.castShadow = true;
+modelRoot.add(esophMesh);
+registerInteractive(esophMesh, 'esophagus');
+
+const esophRingGeo = new THREE.TorusGeometry(0.062, 0.012, 10, 24);
+const esophRingMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.35 });
+const esophPeristalsisRing = new THREE.Mesh(esophRingGeo, esophRingMat);
+esophPeristalsisRing.rotation.x = Math.PI / 2;
+esophPeristalsisRing.visible = false;
+modelRoot.add(esophPeristalsisRing);
+
+// 器官 3：J形囊状胃（变半径有机曲面）
+const stomachCurve = subCurve(0.29, 0.49, 44);
+const stomachGeo = createVariableTube(stomachCurve, 48, 24, (u) => {
+  const belly = Math.sin(u * Math.PI);
+  return 0.052 + 0.115 * Math.pow(belly, 0.72);
+});
+const stomachMat = new THREE.MeshStandardMaterial({
+  color: 0xf59e0b,
+  roughness: 0.36,
+  transparent: true,
+  opacity: 0.62,
+  emissive: new THREE.Color(0xf59e0b),
+  emissiveIntensity: 0.1
+});
+const stomachMesh = new THREE.Mesh(stomachGeo, stomachMat);
+stomachMesh.castShadow = true;
+modelRoot.add(stomachMesh);
+registerInteractive(stomachMesh, 'stomach');
+
+// 器官 4：盘曲折叠小肠
+const smallCurve = subCurve(0.47, 0.77, 110);
+const smallMat = new THREE.MeshStandardMaterial({
+  color: 0xfb923c,
+  roughness: 0.44,
+  transparent: true,
+  opacity: 0.68,
+  emissive: new THREE.Color(0xfb923c),
+  emissiveIntensity: 0.08
+});
+const smallMesh = new THREE.Mesh(new THREE.TubeGeometry(smallCurve, 130, 0.038, 14, false), smallMat);
+smallMesh.castShadow = true;
+modelRoot.add(smallMesh);
+registerInteractive(smallMesh, 'smallIntestine');
+
+// 器官 5：框型大肠（结肠袋起伏）
+const largeCurve = subCurve(0.75, 1.00, 80);
+const largeGeo = createVariableTube(largeCurve, 90, 18, (u) => {
+  const haustra = 0.011 * Math.sin(u * Math.PI * 26);
+  const taper = u > 0.88 ? 1 - (u - 0.88) * 3.0 : 1;
+  return (0.068 + haustra) * Math.max(0.55, taper);
+});
+const largeMat = new THREE.MeshStandardMaterial({
+  color: 0x14b8a6,
+  roughness: 0.42,
+  transparent: true,
+  opacity: 0.66,
+  emissive: new THREE.Color(0x14b8a6),
+  emissiveIntensity: 0.08
+});
+const largeMesh = new THREE.Mesh(largeGeo, largeMat);
+largeMesh.castShadow = true;
+modelRoot.add(largeMesh);
+registerInteractive(largeMesh, 'largeIntestine');
+
+const organMaterials = {
+  mouth: mouthMat,
+  esophagus: esophMat,
+  stomach: stomachMat,
+  smallIntestine: smallMat,
+  largeIntestine: largeMat
+};
+
+// 器官标志牌与连接线
+const labelConfigs = [
+  { key: 'mouth',          text: '口腔', anchor: new THREE.Vector3(0.11, 1.72, 0.16), pos: new THREE.Vector3(0.72, 1.82, 0.16), bg: '#fce7f3', border: '#ec4899' },
+  { key: 'esophagus',      text: '食管', anchor: new THREE.Vector3(-0.05, 1.34, 0.02), pos: new THREE.Vector3(-0.74, 1.38, 0.05), bg: '#ffe4e6', border: '#f43f5e' },
+  { key: 'stomach',        text: '胃',   anchor: new THREE.Vector3(0.24, 0.90, 0.08), pos: new THREE.Vector3(0.82, 0.95, 0.10), bg: '#fef3c7', border: '#d97706' },
+  { key: 'smallIntestine', text: '小肠', anchor: new THREE.Vector3(-0.18, 0.54, 0.10), pos: new THREE.Vector3(-0.84, 0.52, 0.10), bg: '#ffedd5', border: '#ea580c' },
+  { key: 'largeIntestine', text: '大肠', anchor: new THREE.Vector3(0.35, 0.56, 0.04), pos: new THREE.Vector3(0.84, 0.50, 0.08), bg: '#ccfbf1', border: '#0d9488' }
+];
+labelConfigs.forEach((cfg) => {
+  const sprite = createLabelSprite(cfg.text, cfg.bg, cfg.border);
+  sprite.position.copy(cfg.pos);
+  modelRoot.add(sprite);
+  registerInteractive(sprite, cfg.key);
+
+  const lineGeo = new THREE.BufferGeometry().setFromPoints([cfg.anchor, cfg.pos]);
+  const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 }));
+  modelRoot.add(line);
+});
+
+// 3. 路径指示器（发光路径点 + 环绕指示环）
+const guidePoints = digestCurve.getPoints(160);
+const guideGeo = new THREE.BufferGeometry().setFromPoints(guidePoints);
+const guideLine = new THREE.Line(
+  guideGeo,
+  new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 })
+);
+modelRoot.add(guideLine);
+
+const indicatorGroup = new THREE.Group();
+modelRoot.add(indicatorGroup);
+const indicatorRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.095, 0.011, 12, 36),
+  new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.92 })
+);
+indicatorGroup.add(indicatorRing);
+
+// 4. 发光“食团”粒子群（随所在器官动态变形）
+const bolusGroup = new THREE.Group();
+modelRoot.add(bolusGroup);
+
+const bolusCoreMat = new THREE.MeshStandardMaterial({
+  color: 0xfacc15,
+  emissive: 0xf59e0b,
+  emissiveIntensity: 0.65,
+  roughness: 0.28,
+  transparent: true,
+  opacity: 0.96
+});
+const bolusCore = new THREE.Mesh(new THREE.SphereGeometry(0.055, 24, 18), bolusCoreMat);
+bolusCore.castShadow = true;
+bolusGroup.add(bolusCore);
+
+const bolusGlow = new THREE.Mesh(
+  new THREE.SphereGeometry(0.086, 20, 16),
+  new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.28, depthWrite: false })
+);
+bolusGroup.add(bolusGlow);
+
+const chunkCount = 16;
+const chunks = [];
+const chunkBaseDirs = [];
+const chunkGeo = new THREE.SphereGeometry(0.022, 12, 10);
+for (let i = 0; i < chunkCount; i++) {
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.45,
+    roughness: 0.35,
+    transparent: true,
+    opacity: 0.95
+  });
+  const m = new THREE.Mesh(chunkGeo, mat);
+  const phi = Math.acos(1 - 2 * ((i + 0.5) / chunkCount));
+  const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+  chunkBaseDirs.push(new THREE.Vector3(
+    Math.sin(phi) * Math.cos(theta),
+    Math.sin(phi) * Math.sin(theta),
+    Math.cos(phi)
+  ));
+  bolusGroup.add(m);
+  chunks.push(m);
+}
+
+// 营养吸收微粒（小肠阶段向外轻微发散）
+const nutrientParticles = [];
+const nutrientGeo = new THREE.SphereGeometry(0.011, 8, 8);
+for (let i = 0; i < 12; i++) {
+  const nm = new THREE.Mesh(
+    nutrientGeo,
+    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.0 })
+  );
+  bolusGroup.add(nm);
+  nutrientParticles.push(nm);
+}
+
+// 状态与 DOM
+let progress = 0.06;
+let autoPlay = false;
+let isDraggingBolus = false;
+let lastTime = performance.now();
+
+const slider = document.getElementById('progress-slider');
+const sliderPct = document.getElementById('slider-pct');
+const playBtn = document.getElementById('play-btn');
+const resetViewBtn = document.getElementById('reset-view-btn');
+const recordBtn = document.getElementById('record-btn');
+const organBtns = Array.from(document.querySelectorAll('.organ-btn'));
+const organPill = document.getElementById('organ-pill');
+const progressVal = document.getElementById('progress-val');
+const bolusStateVal = document.getElementById('bolus-state-val');
+const organMotionVal = document.getElementById('organ-motion-val');
+const obsText = document.getElementById('obs-text');
+const toastEl = document.getElementById('toast');
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+
+function getOrganKey(t) {
+  if (t < 0.14) return 'mouth';
+  if (t < 0.30) return 'esophagus';
+  if (t < 0.48) return 'stomach';
+  if (t < 0.76) return 'smallIntestine';
+  return 'largeIntestine';
+}
+
+function getStageObservation(t, organKey) {
+  if (organKey === 'mouth') {
+    const local = t / 0.14;
+    if (local < 0.45) {
+      return {
+        bolusState: '整块食物进入',
+        organMotion: '牙齿上下咬合',
+        obs: '食物进入口腔，上下牙齿开始咬合并反复咀嚼。'
+      };
+    }
+    return {
+      bolusState: '嚼碎分散成团',
+      organMotion: '牙齿咀嚼搅拌',
+      obs: '食物被牙齿咬碎、分散并混匀，准备咽向食管。'
+    };
+  }
+  if (organKey === 'esophagus') {
+    return {
+      bolusState: '光滑椭圆形食团',
+      organMotion: '管壁微蠕动推进',
+      obs: '食团变成光滑椭圆，随食管壁自上而下微蠕动滑行。'
+    };
+  }
+  if (organKey === 'stomach') {
+    return {
+      bolusState: '细密食糜微粒',
+      organMotion: '胃囊规律收缩挤压',
+      obs: '胃囊规律收缩揉挤，食团逐渐被打散为细密的食糜微粒。'
+    };
+  }
+  if (organKey === 'smallIntestine') {
+    return {
+      bolusState: '颜色变淡、体积变小',
+      organMotion: '盘曲通道缓慢推送',
+      obs: '食糜沿盘曲小肠缓慢前进，部分微粒向外渗出，食团颜色变淡、体积逐渐变小。'
+    };
+  }
+  return {
+    bolusState: '脱水逐渐成形',
+    organMotion: '框型肠段推进',
+    obs: '剩余食物残渣进入框型大肠，水分被回收，食团变得紧实并逐渐成形。'
+  };
+}
+
+function updateHUD() {
+  const pct = Math.round(progress * 100);
+  slider.value = (progress * 100).toFixed(1);
+  sliderPct.textContent = `${pct}%`;
+  progressVal.textContent = `${pct}%`;
+
+  const key = getOrganKey(progress);
+  const cfg = organRanges[key];
+  organPill.textContent = cfg.name;
+  organPill.style.background = cfg.pillBg;
+  organPill.style.color = cfg.pillFg;
+
+  const info = getStageObservation(progress, key);
+  bolusStateVal.textContent = info.bolusState;
+  organMotionVal.textContent = info.organMotion;
+  obsText.textContent = info.obs;
+
+  organBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.organ === key);
+  });
+
+  Object.entries(organMaterials).forEach(([k, mat]) => {
+    mat.emissiveIntensity = k === key ? 0.32 : 0.06;
+  });
+}
+
+function setProgress(next) {
+  progress = Math.max(0, Math.min(1, next));
+  updateHUD();
+}
+
+function toggleAutoPlay(force) {
+  autoPlay = typeof force === 'boolean' ? force : !autoPlay;
+  if (autoPlay && progress >= 0.995) {
+    progress = 0;
+  }
+  playBtn.textContent = autoPlay ? '⏸ 暂停演示' : '▶ 自动演示旅行';
+  playBtn.classList.toggle('playing', autoPlay);
+  updateHUD();
+}
+
+slider.addEventListener('input', () => {
+  if (autoPlay) toggleAutoPlay(false);
+  setProgress(parseFloat(slider.value) / 100);
+});
+
+playBtn.addEventListener('click', () => toggleAutoPlay());
+
+organBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (autoPlay) toggleAutoPlay(false);
+    const key = btn.dataset.organ;
+    setProgress(organRanges[key].jump);
+  });
+});
+
+function resetView() {
+  camera.position.set(4, 3.2, 5.5);
+  controls.target.set(0, 0.8, 0);
+  controls.update();
+}
+resetViewBtn.addEventListener('click', resetView);
+
+function recordObservation() {
+  const key = getOrganKey(progress);
+  const pct = Math.round(progress * 100);
+  const info = getStageObservation(progress, key);
+  const condition = `所在器官：${organRanges[key].name}（进度 ${pct}%）`;
+  const observation = `${info.bolusState}；${info.organMotion} — ${info.obs}`;
+  window.parent.postMessage({
+    type: 'SANDBOX_TELEMETRY',
+    record: { condition, observation, conclusion: '待多组对照后归纳' }
+  }, '*');
+  showToast(`已记录：${organRanges[key].name}（${pct}%）观测现象`);
+}
+recordBtn.addEventListener('click', recordObservation);
+
+window.addEventListener('message', (event) => {
+  if (event.data?.type === 'SANDBOX_CONTROL') {
+    const cmd = event.data.command || event.data || {};
+    if (cmd.reset) resetView();
+    if (cmd.record) recordObservation();
+  }
+});
+
+// 3D 拾取：点击器官跳转 / 拖动食团沿消化道移动
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downPos = { x: 0, y: 0 };
+
+function updatePointer(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+
+function projectToCurveProgress(ray) {
+  let bestT = progress;
+  let bestDistSq = Infinity;
+  const pt = new THREE.Vector3();
+  const closestOnRay = new THREE.Vector3();
+  for (let i = 0; i <= 140; i++) {
+    const t = i / 140;
+    digestCurve.getPointAt(t, pt);
+    ray.closestPointToPoint(pt, closestOnRay);
+    const dSq = pt.distanceToSquared(closestOnRay);
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestT = t;
+    }
+  }
+  return bestT;
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downPos = { x: e.clientX, y: e.clientY };
+  updatePointer(e);
+  raycaster.setFromCamera(pointer, camera);
+  const bolusHits = raycaster.intersectObjects([bolusCore, bolusGlow, indicatorRing], false);
+  if (bolusHits.length > 0) {
+    isDraggingBolus = true;
+    controls.enabled = false;
+    container.classList.add('dragging');
+    if (autoPlay) toggleAutoPlay(false);
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!isDraggingBolus) return;
+  updatePointer(e);
+  raycaster.setFromCamera(pointer, camera);
+  setProgress(projectToCurveProgress(raycaster.ray));
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (isDraggingBolus) {
+    isDraggingBolus = false;
+    controls.enabled = true;
+    container.classList.remove('dragging');
+    return;
+  }
+  const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+  if (moved < 5) {
+    updatePointer(e);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(interactiveOrgans, false);
+    if (hits.length > 0) {
+      const key = hits[0].object.userData.organKey;
+      if (key && organRanges[key]) {
+        if (autoPlay) toggleAutoPlay(false);
+        setProgress(organRanges[key].jump);
+      }
+    }
+  }
+});
+
+// 动画更新：不同器官中食团形态与器官动态
+const posTmp = new THREE.Vector3();
+const tanTmp = new THREE.Vector3();
+const upVec = new THREE.Vector3(0, 1, 0);
+const colorMouth = new THREE.Color(0xfacc15);
+const colorStomach = new THREE.Color(0xfef08a);
+const colorSmall = new THREE.Color(0xfef9c3);
+const colorLarge = new THREE.Color(0x92400e);
+const workingColor = new THREE.Color();
+
+function updateVisuals(timeSec) {
+  digestCurve.getPointAt(progress, posTmp);
+  digestCurve.getTangentAt(progress, tanTmp).normalize();
+
+  bolusGroup.position.copy(posTmp);
+  indicatorGroup.position.copy(posTmp);
+  indicatorGroup.quaternion.setFromUnitVectors(upVec, tanTmp);
+  indicatorRing.rotation.x = Math.PI / 2;
+  indicatorRing.rotation.z = timeSec * 1.8;
+
+  const key = getOrganKey(progress);
+
+  // 口腔咀嚼动画
+  if (key === 'mouth') {
+    const chew = Math.abs(Math.sin(timeSec * 6.5));
+    upperJaw.position.y = 1.745 + chew * 0.016;
+    lowerJaw.position.y = 1.675 - chew * 0.022;
+  } else {
+    upperJaw.position.y = 1.745;
+    lowerJaw.position.y = 1.675;
+  }
+
+  // 食管蠕动环
+  if (key === 'esophagus') {
+    esophPeristalsisRing.visible = true;
+    esophPeristalsisRing.position.copy(posTmp);
+    const pulse = 1 + 0.18 * Math.sin(timeSec * 8);
+    esophPeristalsisRing.scale.set(pulse, pulse, 1);
+  } else {
+    esophPeristalsisRing.visible = false;
+  }
+
+  // 胃囊规律收缩挤压
+  if (key === 'stomach') {
+    const squeeze = Math.sin(timeSec * 4.5);
+    stomachMesh.scale.set(1 + squeeze * 0.045, 1 - squeeze * 0.035, 1 + squeeze * 0.055);
+  } else {
+    stomachMesh.scale.set(1, 1, 1);
+  }
+
+  // 食团 5 阶段形态/颜色/粒子变形
+  bolusGroup.quaternion.setFromUnitVectors(upVec, tanTmp);
+
+  if (key === 'mouth') {
+    const local = progress / 0.14;
+    const chewSpread = local * 0.035 * (0.7 + 0.3 * Math.sin(timeSec * 7));
+    bolusCore.scale.set(1 - local * 0.45, 1 - local * 0.45, 1 - local * 0.45);
+    bolusCoreMat.color.copy(colorMouth);
+    bolusCoreMat.opacity = 0.96 - local * 0.25;
+    chunks.forEach((c, idx) => {
+      c.visible = true;
+      c.position.copy(chunkBaseDirs[idx]).multiplyScalar(0.015 + chewSpread);
+      const s = 0.65 + 0.35 * (1 - local);
+      c.scale.setScalar(s);
+      c.material.color.copy(colorMouth);
+      c.material.opacity = 0.92;
+    });
+  } else if (key === 'esophagus') {
+    bolusCore.scale.set(0.66, 1.38, 0.66);
+    bolusCoreMat.color.copy(colorMouth);
+    bolusCoreMat.opacity = 0.96;
+    chunks.forEach((c, idx) => {
+      c.visible = true;
+      c.position.set(
+        chunkBaseDirs[idx].x * 0.016,
+        chunkBaseDirs[idx].y * 0.036,
+        chunkBaseDirs[idx].z * 0.016
+      );
+      c.scale.setScalar(0.58);
+      c.material.color.copy(colorMouth);
+      c.material.opacity = 0.85;
+    });
+  } else if (key === 'stomach') {
+    const local = (progress - 0.30) / 0.18;
+    bolusCore.scale.setScalar(0.45 - local * 0.22);
+    workingColor.lerpColors(colorMouth, colorStomach, local);
+    bolusCoreMat.color.copy(workingColor);
+    bolusCoreMat.opacity = 0.65;
+    chunks.forEach((c, idx) => {
+      c.visible = true;
+      const angle = timeSec * 3.8 + idx * 0.9;
+      const r = 0.025 + 0.032 * local;
+      c.position.set(
+        Math.cos(angle) * r,
+        Math.sin(timeSec * 2.7 + idx) * 0.032,
+        Math.sin(angle) * r
+      );
+      c.scale.setScalar(0.46 - local * 0.14);
+      c.material.color.copy(workingColor);
+      c.material.opacity = 0.88;
+    });
+  } else if (key === 'smallIntestine') {
+    const local = (progress - 0.48) / 0.28;
+    const shrink = 1 - local * 0.48;
+    bolusCore.scale.setScalar(0.32 * shrink);
+    workingColor.lerpColors(colorStomach, colorSmall, local);
+    bolusCoreMat.color.copy(workingColor);
+    bolusCoreMat.opacity = 0.72 - local * 0.28;
+    chunks.forEach((c, idx) => {
+      c.visible = true;
+      c.position.copy(chunkBaseDirs[idx]).multiplyScalar(0.026 * shrink);
+      c.scale.setScalar(0.36 * shrink);
+      c.material.color.copy(workingColor);
+      c.material.opacity = 0.82 - local * 0.35;
+    });
+  } else {
+    const local = (progress - 0.76) / 0.24;
+    const firmScale = 0.55 + local * 0.22;
+    bolusCore.scale.set(firmScale * 0.9, firmScale * 1.25, firmScale * 0.9);
+    workingColor.lerpColors(colorSmall, colorLarge, Math.min(1, local * 1.15));
+    bolusCoreMat.color.copy(workingColor);
+    bolusCoreMat.opacity = 0.95;
+    chunks.forEach((c, idx) => {
+      c.visible = true;
+      c.position.copy(chunkBaseDirs[idx]).multiplyScalar(0.022 * (1 - local * 0.55));
+      c.scale.setScalar(0.45 * (1 - local * 0.3));
+      c.material.color.copy(workingColor);
+      c.material.opacity = 0.92;
+    });
+  }
+
+  // 小肠营养吸收微粒动画
+  const showNutrients = key === 'smallIntestine';
+  nutrientParticles.forEach((nm, i) => {
+    nm.visible = showNutrients;
+    if (showNutrients) {
+      const phase = ((timeSec * 0.9 + i / nutrientParticles.length) % 1);
+      const rad = 0.02 + phase * 0.075;
+      const a = i * 1.3 + timeSec;
+      nm.position.set(Math.cos(a) * rad, (phase - 0.5) * 0.04, Math.sin(a) * rad);
+      nm.material.opacity = (1 - phase) * 0.85;
+    }
+  });
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+updateHUD();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (autoPlay) {
+    progress += dt * 0.072;
+    if (progress >= 1) {
+      progress = 1;
+      toggleAutoPlay(false);
+    } else {
+      updateHUD();
+    }
+  }
+
+  updateVisuals(now * 0.001);
+  controls.update();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

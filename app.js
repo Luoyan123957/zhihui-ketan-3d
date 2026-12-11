@@ -24,7 +24,7 @@ import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './d
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS, decideHomeRoute, isScienceQuestion } from './data/agent_planner.js';
 import { bindBoardAnnotation } from './board_annotation.js?v=17';
 import { drawClassroomQr } from './data/classroom_qr.js';
-import { FEATURED_TEMPLATES } from './data/template_covers.js?v=gallery-12';
+import { FEATURED_TEMPLATES } from './data/template_covers.js?v=studio-batch2';
 
 let soundFx;
 
@@ -33,7 +33,8 @@ const SCENE_LOADERS = {
   circuit: () => import('./scenes/circuit.js'),
   earth: () => import('./scenes/earth.js'),
   optics: () => import('./scenes/optics.js'),
-  mechanics: () => import('./scenes/mechanics.js')
+  mechanics: () => import('./scenes/mechanics.js'),
+  thermal_lab: () => import('./scenes/thermal_lab.js')
 };
 
 const prepExamples = {
@@ -42,7 +43,7 @@ const prepExamples = {
   worksheet: '备一节六上《斜面》，重点检查测力计未归零，准备可打印的 A4 教案和学生实验单。'
 };
 
-const ENGINE_OVERVIEW = '6 大通用 3D 物理引擎 · 驱动 32 节高频实验课';
+const ENGINE_OVERVIEW = '7 大通用 3D 实验引擎 · 驱动 44 节高频实验课';
 const SOCRATIC_PROMPT = '你是面向小学生的科学探究助教。用简短中文进行苏格拉底式引导，每次聚焦一个可观察的线索，问一两个具体问题。学生直接索要答案或接线步骤时也先引导预测、观察或只改变一个条件做对照，不直接给出最终结论、现成答案或中学公式。优先使用安全的 3D 模拟或日常可观察现象。无关请求请带回小学科学。';
 let freeChatProbe;
 
@@ -397,7 +398,7 @@ function renderTemplateGallery() {
     const title = escapeHtml(template.title || lesson.title);
     return `<article class="template-card" style="--reveal-delay:${Math.min(index, 5) * 35}ms" data-template-id="${id}" data-category="${category}" data-flagship="${Boolean(flagship)}">
       <div class="template-cover">
-        <img src="./assets/covers/${id}.webp?v=gallery-12" alt="" width="1280" height="720" ${index > 2 ? 'loading="lazy"' : ''} decoding="async">
+        <img src="./assets/covers/${id}.webp?v=studio-batch2" alt="" width="1280" height="720" ${index > 2 ? 'loading="lazy"' : ''} decoding="async">
         <button type="button" class="cover-open" data-template-action="prep" aria-label="备课 · ${title}"></button>
         <span class="cover-badge">${badge}</span>
         <button type="button" class="cover-switch" data-template-action="directions" aria-label="换模板 · ${title}">换模板 ↗</button>
@@ -2253,7 +2254,7 @@ function showSandboxBlueprint(lesson, message = '') {
     ${message ? '<p role="status">' + escapeHtml(message) + '</p>' : ''}
     <div class="blueprint-actions">
       <button type="button" class="btn primary" id="blueprintApiBtn">⚙️ 配置 API 实时生成该 3D 实验</button>
-      <button type="button" class="btn secondary" id="blueprintBuiltInBtn">⚡ 一键跳转体验 6 大内置精雕 3D 实景</button>
+      <button type="button" class="btn secondary" id="blueprintBuiltInBtn">⚡ 一键跳转体验 7 大内置精雕 3D 实景</button>
     </div></div>`;
   els.controlDeck.replaceChildren();
   document.getElementById('blueprintApiBtn').addEventListener('click', openApiModal);
@@ -2991,7 +2992,7 @@ function appendExperimentRecord(row) {
     promptDuringExperiment(state);
   }
   const mode = state?.mode;
-  const series = ['optics', 'mechanics'].includes(appState.activeEngine) ? mode : mode === 'test' ? 'test' : appState.activeEngine;
+  const series = ['optics', 'mechanics', 'thermal_lab'].includes(appState.activeEngine) ? mode : mode === 'test' ? 'test' : appState.activeEngine;
   const fault = appState.inquiry?.mode === 'trial' ? currentFaults()[state?.faultType] : null;
   const condition = row.condition || '-';
   appState.records.push({
@@ -3114,7 +3115,7 @@ async function downloadLessonPlan(ctx = getCurrentContext(), worksheet = false) 
     })
   };
   try {
-    const { buildLessonHtml, buildStudentWorksheetHtml } = await import('./data/export_lesson_html.js?v=16');
+    const { buildLessonHtml, buildStudentWorksheetHtml } = await import('./data/export_lesson_html.js?v=studio-batch2');
     const html = worksheet ? buildStudentWorksheetHtml(payload) : buildLessonHtml(payload);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     downloadFile(blob, `小科智教_${safeLessonTitle(lesson.title)}_${worksheet ? '学生实验单' : '备课教案'}.html`);
@@ -3211,6 +3212,8 @@ function renderLessonPlan(ctx, direction) {
     <ol class="lesson-plan-flow">${CLASSROOM_FLOW.map((step) => `<li>${step}</li>`).join('')}</ol>
     ${ctx.lesson.presetEngine === 'pendulum' ? `<details class="teacher-background"><summary>教师学科背景锦囊</summary>
       <p>小摆幅、轻绳且摆球近似质点时，单摆周期可用 T = 2π√(L/g) 估算。L 是悬点至摆球重心的距离，g 表示重力加速度。课堂上用多组实测比较，公式供教师备课参考。</p></details>` : ''}
+    ${STUDIO_MODES[direction?.initialPreset?.mode]?.teacherTip ? `<details class="teacher-background"><summary>💡 教师锦囊（备课拓展）</summary>
+      <p>${escapeHtml(STUDIO_MODES[direction.initialPreset.mode].teacherTip)}</p></details>` : ''}
     <h3>高频易错点与课堂追问</h3>
     ${notes.length ? notes.map(({ id, label, effect, question, correction }) => `
       <article class="lesson-plan-note"><header><h4>${escapeHtml(label)}</h4>
@@ -3852,7 +3855,7 @@ async function downloadPptDeck(context, embedUrl = getWhiteboardUrl(context.less
   const [images, { buildLessonDeckPptxBlob }, { studentQuestion }] = await Promise.all([
     captureActImages(context),
     import('./data/export_pptx.js?v=17'),
-    import('./data/export_lesson_html.js?v=16')
+    import('./data/export_lesson_html.js?v=studio-batch2')
   ]);
   const acts = playbook.acts.map((act, index) => ({
     ...act,

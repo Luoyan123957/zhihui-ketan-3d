@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>空气能占据空间吗 - 小学科学 3D 交互实验</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #eaf1f8;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    color: #1e293b;
+    user-select: none;
+  }
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+  }
+  .hud-card {
+    position: fixed;
+    top: 14px;
+    z-index: 10;
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 14px;
+    padding: 11px 15px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    pointer-events: auto;
+  }
+  #hud-left {
+    left: 14px;
+    max-width: 325px;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #0369a1;
+    background: #e0f2fe;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 5px;
+  }
+  #hud-left h1 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 4px;
+  }
+  #hud-left p {
+    font-size: 12px;
+    line-height: 1.45;
+    color: #475569;
+  }
+  #hud-right {
+    right: 14px;
+    width: 274px;
+  }
+  .hud-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .status-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #dcfce7;
+    color: #15803d;
+  }
+  .status-pill.wet {
+    background: #fee2e2;
+    color: #b91c1c;
+  }
+  .status-pill.bubbling {
+    background: #dbeafe;
+    color: #1d4ed8;
+  }
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  .metric-label { color: #64748b; }
+  .metric-val {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #0f172a;
+  }
+  .obs-box {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(148, 163, 184, 0.45);
+    font-size: 12px;
+    line-height: 1.45;
+    color: #334155;
+  }
+  #control-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: calc(100% - 24px);
+    padding: 9px 14px;
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.11);
+  }
+  .slider-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(248, 250, 252, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #334155;
+  }
+  .slider-group input[type="range"] {
+    width: 112px;
+    accent-color: #0284c7;
+    cursor: pointer;
+  }
+  .slider-val {
+    min-width: 36px;
+    text-align: right;
+    color: #0369a1;
+    font-variant-numeric: tabular-nums;
+  }
+  .btn {
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    background: #ffffff;
+    color: #1e293b;
+    border-radius: 10px;
+    padding: 7px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .btn:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary {
+    background: #0284c7;
+    color: #ffffff;
+    border-color: #0284c7;
+  }
+  .btn-primary:hover {
+    background: #0369a1;
+    border-color: #0369a1;
+  }
+  .btn-accent {
+    background: #ecfeff;
+    color: #0e7490;
+    border-color: #67e8f9;
+  }
+  .btn-accent:hover {
+    background: #cffafe;
+  }
+  #toast {
+    position: fixed;
+    top: 76px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s ease;
+    z-index: 20;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<div id="hud-left" class="hud-card">
+  <span class="badge">三年级上 · 第二单元 空气</span>
+  <h1>空气能占据空间吗</h1>
+  <p>提示：调节压入深度与杯身倾斜角，观察气泡逸出及杯底纸团干湿变化；拖拽空白处可旋转视角。</p>
+</div>
+
+<div id="hud-right" class="hud-card">
+  <div class="hud-title">
+    <span>实时实验观测</span>
+    <span id="status-pill" class="status-pill">纸团干燥</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">压入深度</span>
+    <span id="val-depth" class="metric-val">0%</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">杯身倾斜角</span>
+    <span id="val-tilt" class="metric-val">0°</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">杯内水位高度</span>
+    <span id="val-cup-water" class="metric-val">未入水 (0%)</span>
+  </div>
+  <div class="metric-row">
+    <span class="metric-label">水槽外水位</span>
+    <span id="val-tank-water" class="metric-val">11.2 cm (+0.0)</span>
+  </div>
+  <div class="obs-box" id="obs-text">
+    观察现象：倒扣透明杯悬于水面上方，杯底粘有干燥纸团。
+  </div>
+</div>
+
+<div id="control-bar">
+  <label class="slider-group">
+    <span>压入深度</span>
+    <input id="slider-depth" type="range" min="0" max="100" step="1" value="0" />
+    <span id="label-depth" class="slider-val">0%</span>
+  </label>
+  <label class="slider-group">
+    <span>杯身倾斜角</span>
+    <input id="slider-tilt" type="range" min="0" max="45" step="1" value="0" />
+    <span id="label-tilt" class="slider-val">0°</span>
+  </label>
+  <button id="btn-dry-reset" class="btn btn-accent">恢复干纸团重置</button>
+  <button id="btn-reset-view" class="btn">🔄 重置视角</button>
+  <button id="btn-record" class="btn btn-primary">📝 记录当前现象</button>
+</div>
+
+<div id="toast">已记录当前实验现象</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ==================== 1. 基础舞台与光学配置 ====================
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeaf1f8);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 60);
+camera.position.set(4, 3.2, 5.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.target.set(0, 0.8, 0);
+controls.minDistance = 2.0;
+controls.maxDistance = 14;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.update();
+
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+scene.add(ambientLight);
+
+const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+hemiLight.position.set(0, 6, 0);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+dirLight.position.set(4.5, 7.5, 5.0);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.camera.near = 1;
+dirLight.shadow.camera.far = 20;
+dirLight.shadow.camera.left = -4.2;
+dirLight.shadow.camera.right = 4.2;
+dirLight.shadow.camera.top = 4.2;
+dirLight.shadow.camera.bottom = -4.2;
+dirLight.shadow.bias = -0.0006;
+scene.add(dirLight);
+
+// ==================== 2. 程序化 CanvasTexture ====================
+function createTableTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#e7decb';
+  ctx.fillRect(0, 0, 1024, 1024);
+
+  // 柔和浅木纹
+  for (let i = 0; i < 160; i++) {
+    const y = (i / 160) * 1024;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(180, 155, 120, 0.14)' : 'rgba(255, 250, 240, 0.16)';
+    ctx.lineWidth = 2 + (i % 4);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    for (let x = 0; x <= 1024; x += 64) {
+      ctx.lineTo(x, y + Math.sin(x * 0.012 + i * 0.4) * 4);
+    }
+    ctx.stroke();
+  }
+
+  // 实验台细腻方格线
+  ctx.strokeStyle = 'rgba(100, 116, 139, 0.11)';
+  ctx.lineWidth = 1.5;
+  const step = 64;
+  for (let p = 0; p <= 1024; p += step) {
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, 1024);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(1024, p);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createCupScaleTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 512, 512);
+
+  // 透明塑料杯刻度贴图（倒扣时上方为杯底 0 mL，下方杯口为 250 mL）
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.font = 'bold 22px sans-serif';
+  ctx.textBaseline = 'middle';
+
+  const marks = [
+    { y: 78, label: '杯底' },
+    { y: 158, label: '50' },
+    { y: 238, label: '100' },
+    { y: 318, label: '150' },
+    { y: 398, label: '200' },
+    { y: 458, label: '250mL' }
+  ];
+
+  // 竖直主标尺线
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(210, 68);
+  ctx.lineTo(210, 466);
+  ctx.stroke();
+
+  marks.forEach((m) => {
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(210, m.y);
+    ctx.lineTo(248, m.y);
+    ctx.stroke();
+    ctx.fillText(m.label, 256, m.y);
+  });
+
+  // 细刻度
+  ctx.lineWidth = 2;
+  for (let y = 98; y <= 448; y += 20) {
+    ctx.beginPath();
+    ctx.moveTo(210, y);
+    ctx.lineTo(230, y);
+    ctx.stroke();
+  }
+
+  // 淡色竖向标识条
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.fillRect(198, 56, 152, 422);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createTankRulerTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 160, 512);
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.fillRect(6, 12, 132, 488);
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 20px sans-serif';
+  ctx.textBaseline = 'middle';
+
+  // 0 ~ 18 cm 刻度（对应水槽内部有效高度 0 ~ 1.8 m 视觉比例）
+  for (let cm = 0; cm <= 16; cm += 1) {
+    const y = 486 - (cm / 16) * 448;
+    const isMajor = cm % 2 === 0;
+    ctx.lineWidth = isMajor ? 2.5 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(16, y);
+    ctx.lineTo(isMajor ? 52 : 36, y);
+    ctx.stroke();
+    if (isMajor && cm > 0) {
+      ctx.fillText(cm + ' cm', 58, y);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// ==================== 3. 实验台面 ====================
+const tableGeo = new THREE.BoxGeometry(7.6, 0.24, 5.0);
+const tableMat = new THREE.MeshStandardMaterial({
+  map: createTableTexture(),
+  roughness: 0.78,
+  metalness: 0.04
+});
+const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+tableMesh.position.set(0, -0.12, 0);
+tableMesh.receiveShadow = true;
+scene.add(tableMesh);
+
+// ==================== 4. 透明玻璃方形水槽 ====================
+const TANK_W = 3.2;
+const TANK_H = 1.85;
+const TANK_D = 2.2;
+const WALL_T = 0.045;
+const BASE_T = 0.05;
+const INNER_W = TANK_W - WALL_T * 2;
+const INNER_D = TANK_D - WALL_T * 2;
+const BASE_WATER_Y = 1.12;
+
+const tankGroup = new THREE.Group();
+scene.add(tankGroup);
+
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0xe0f2fe,
+  transparent: true,
+  opacity: 0.22,
+  roughness: 0.08,
+  metalness: 0.05,
+  reflectivity: 0.85,
+  depthWrite: false
+});
+
+const glassBaseMat = new THREE.MeshStandardMaterial({
+  color: 0xcbe7f5,
+  transparent: true,
+  opacity: 0.52,
+  roughness: 0.15
+});
+
+const tankBase = new THREE.Mesh(new THREE.BoxGeometry(TANK_W, BASE_T, TANK_D), glassBaseMat);
+tankBase.position.set(0, BASE_T / 2, 0);
+tankBase.receiveShadow = true;
+tankBase.castShadow = true;
+tankGroup.add(tankBase);
+
+// 四面玻璃壁
+const wallFront = new THREE.Mesh(new THREE.BoxGeometry(TANK_W, TANK_H - BASE_T, WALL_T), glassMat);
+wallFront.position.set(0, BASE_T + (TANK_H - BASE_T) / 2, TANK_D / 2 - WALL_T / 2);
+tankGroup.add(wallFront);
+
+const wallBack = wallFront.clone();
+wallBack.position.z = -TANK_D / 2 + WALL_T / 2;
+tankGroup.add(wallBack);
+
+const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(WALL_T, TANK_H - BASE_T, INNER_D), glassMat);
+wallLeft.position.set(-TANK_W / 2 + WALL_T / 2, BASE_T + (TANK_H - BASE_T) / 2, 0);
+tankGroup.add(wallLeft);
+
+const wallRight = wallLeft.clone();
+wallRight.position.x = TANK_W / 2 - WALL_T / 2;
+tankGroup.add(wallRight);
+
+// 水槽细玻璃棱线边框，提升透明轮廓识别度
+const tankEdges = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(TANK_W, TANK_H, TANK_D)),
+  new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.45 })
+);
+tankEdges.position.y = TANK_H / 2;
+tankGroup.add(tankEdges);
+
+// 水槽外壁厘米刻度尺
+const tankRuler = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.42, 1.65),
+  new THREE.MeshBasicMaterial({ map: createTankRulerTexture(), transparent: true, depthWrite: false })
+);
+tankRuler.position.set(-TANK_W / 2 + 0.25, 0.90, TANK_D / 2 + 0.004);
+tankGroup.add(tankRuler);
+
+// 水槽内水体（半透明蓝绿色）+ 动态波纹顶面
+const waterBodyMat = new THREE.MeshPhysicalMaterial({
+  color: 0x2dd4bf,
+  transparent: true,
+  opacity: 0.34,
+  roughness: 0.14,
+  metalness: 0.02,
+  depthWrite: false
+});
+const waterBodyGeo = new THREE.BoxGeometry(INNER_W - 0.01, 1, INNER_D - 0.01);
+const waterBodyMesh = new THREE.Mesh(waterBodyGeo, waterBodyMat);
+tankGroup.add(waterBodyMesh);
+
+const WAVE_SEG_X = 30;
+const WAVE_SEG_Z = 22;
+const waterSurfaceGeo = new THREE.PlaneGeometry(INNER_W - 0.01, INNER_D - 0.01, WAVE_SEG_X, WAVE_SEG_Z);
+waterSurfaceGeo.rotateX(-Math.PI / 2);
+const waterSurfaceBasePos = waterSurfaceGeo.attributes.position.array.slice();
+const waterSurfaceMat = new THREE.MeshPhysicalMaterial({
+  color: 0x38bdf8,
+  transparent: true,
+  opacity: 0.48,
+  roughness: 0.08,
+  metalness: 0.05,
+  side: THREE.DoubleSide,
+  depthWrite: false
+});
+const waterSurfaceMesh = new THREE.Mesh(waterSurfaceGeo, waterSurfaceMat);
+tankGroup.add(waterSurfaceMesh);
+
+// ==================== 5. 实验室支架夹持臂（防悬空） ====================
+const standGroup = new THREE.Group();
+scene.add(standGroup);
+
+const metalDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.65 });
+const metalBrightMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.78 });
+
+// 支架底座紧贴台面 y=0，放在水槽后方
+const standBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.06, 0.68), metalDarkMat);
+standBase.position.set(0, 0.03, -1.56);
+standBase.castShadow = true;
+standBase.receiveShadow = true;
+standGroup.add(standBase);
+
+const standRod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.75, 18), metalBrightMat);
+standRod.position.set(0, 1.40, -1.62);
+standRod.castShadow = true;
+standGroup.add(standRod);
+
+const standCap = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 14), metalDarkMat);
+standCap.position.set(0, 2.78, -1.62);
+standGroup.add(standCap);
+
+// 可上下滑动的横臂与旋转夹头
+const sliderSleeve = new THREE.Group();
+standGroup.add(sliderSleeve);
+
+const sleeveCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.16, 18), metalDarkMat);
+sleeveCyl.position.set(0, 0, -1.62);
+sleeveCyl.castShadow = true;
+sliderSleeve.add(sleeveCyl);
+
+const clampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.62, 14), metalBrightMat);
+clampArm.rotation.x = Math.PI / 2;
+clampArm.position.set(0, 0, -0.81);
+clampArm.castShadow = true;
+sliderSleeve.add(clampArm);
+
+const clampKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 16), metalDarkMat);
+clampKnob.rotation.z = Math.PI / 2;
+clampKnob.position.set(0.09, 0, -1.62);
+sliderSleeve.add(clampKnob);
+
+// ==================== 6. 倒扣透明塑料杯 + 刻度 + 纸团 + 杯内液面 ====================
+// cupPivot 位于倒扣杯的“杯口中心” (local y = 0)，杯身向上延伸至 local y = CUP_H
+const CUP_H = 1.05;
+const RIM_R = 0.43;
+const TOP_R = 0.35;
+
+const cupPivot = new THREE.Group();
+cupPivot.position.set(0, 1.32, 0);
+scene.add(cupPivot);
+
+// 夹环随杯身一起倾斜，抱紧杯身外部上端
+const cupGripper = new THREE.Mesh(
+  new THREE.TorusGeometry(0.37, 0.025, 12, 32),
+  metalDarkMat
+);
+cupGripper.rotation.x = Math.PI / 2;
+cupGripper.position.set(0, CUP_H - 0.14, 0);
+cupGripper.castShadow = true;
+cupPivot.add(cupGripper);
+
+// 杯壁（敞口圆台）
+const cupWallMat = new THREE.MeshPhysicalMaterial({
+  color: 0xf8fafc,
+  transparent: true,
+  opacity: 0.27,
+  roughness: 0.1,
+  metalness: 0.04,
+  side: THREE.DoubleSide,
+  depthWrite: false
+});
+const cupWallGeo = new THREE.CylinderGeometry(TOP_R, RIM_R, CUP_H, 40, 1, true);
+const cupWallMesh = new THREE.Mesh(cupWallGeo, cupWallMat);
+cupWallMesh.position.y = CUP_H / 2;
+cupWallMesh.castShadow = true;
+cupPivot.add(cupWallMesh);
+
+// 倒扣的杯底（在顶部 local y = CUP_H）
+const cupBottomMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(TOP_R, TOP_R, 0.03, 36),
+  new THREE.MeshPhysicalMaterial({
+    color: 0xe2e8f0,
+    transparent: true,
+    opacity: 0.42,
+    roughness: 0.12,
+    depthWrite: false
+  })
+);
+cupBottomMesh.position.y = CUP_H;
+cupBottomMesh.castShadow = true;
+cupPivot.add(cupBottomMesh);
+
+// 杯口加厚圆环（增强杯口位置视觉识别）
+const cupRimMesh = new THREE.Mesh(
+  new THREE.TorusGeometry(RIM_R, 0.015, 12, 40),
+  new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.75, roughness: 0.2 })
+);
+cupRimMesh.rotation.x = Math.PI / 2;
+cupRimMesh.position.y = 0.008;
+cupPivot.add(cupRimMesh);
+
+// 杯身外侧刻度弧面（正面朝 +Z）
+const cupScaleGeo = new THREE.CylinderGeometry(TOP_R + 0.006, RIM_R + 0.006, CUP_H * 0.92, 28, 1, true, -Math.PI * 0.35, Math.PI * 0.7);
+const cupScaleMat = new THREE.MeshBasicMaterial({
+  map: createCupScaleTexture(),
+  transparent: true,
+  opacity: 0.92,
+  side: THREE.DoubleSide,
+  depthWrite: false
+});
+const cupScaleMesh = new THREE.Mesh(cupScaleGeo, cupScaleMat);
+cupScaleMesh.position.y = CUP_H * 0.5;
+cupPivot.add(cupScaleMesh);
+
+// 双面胶小圆片 + 褶皱纸团（紧粘在杯底内侧）
+const tapeMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.08, 0.08, 0.015, 18),
+  new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.5 })
+);
+tapeMesh.position.y = CUP_H - 0.022;
+cupPivot.add(tapeMesh);
+
+const paperGroup = new THREE.Group();
+paperGroup.position.set(0, CUP_H - 0.15, 0);
+cupPivot.add(paperGroup);
+
+const paperMat = new THREE.MeshStandardMaterial({
+  color: 0xf8fafc,
+  roughness: 0.92,
+  metalness: 0.0,
+  flatShading: true
+});
+
+function createCrumpledGeo(radius, seedOffset) {
+  const geo = new THREE.IcosahedronGeometry(radius, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n = 1 + 0.22 * Math.sin(x * 16 + seedOffset) * Math.cos(y * 14 - seedOffset) + 0.14 * Math.sin(z * 19 + seedOffset * 2);
+    pos.setXYZ(i, x * n, y * n, z * n);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const paperCore = new THREE.Mesh(createCrumpledGeo(0.14, 1.1), paperMat);
+paperCore.castShadow = true;
+paperGroup.add(paperCore);
+
+const paperLobe1 = new THREE.Mesh(createCrumpledGeo(0.095, 3.4), paperMat);
+paperLobe1.position.set(0.075, -0.02, 0.045);
+paperLobe1.castShadow = true;
+paperGroup.add(paperLobe1);
+
+const paperLobe2 = new THREE.Mesh(createCrumpledGeo(0.09, 5.7), paperMat);
+paperLobe2.position.set(-0.07, -0.015, -0.04);
+paperLobe2.castShadow = true;
+paperGroup.add(paperLobe2);
+
+const paperLobe3 = new THREE.Mesh(createCrumpledGeo(0.08, 7.9), paperMat);
+paperLobe3.position.set(0.01, -0.055, -0.06);
+paperLobe3.castShadow = true;
+paperGroup.add(paperLobe3);
+
+// 杯内水柱（顶点随倾斜角度保持顶面世界水平）
+const INNER_RAD_SEGS = 28;
+const INNER_H_SEGS = 10;
+const innerWaterGeo = new THREE.CylinderGeometry(1, 1, 1, INNER_RAD_SEGS, INNER_H_SEGS, false);
+const innerWaterBasePos = innerWaterGeo.attributes.position.array.slice();
+const innerWaterMat = new THREE.MeshPhysicalMaterial({
+  color: 0x06b6d4,
+  transparent: true,
+  opacity: 0.48,
+  roughness: 0.12,
+  side: THREE.DoubleSide,
+  depthWrite: false
+});
+const innerWaterMesh = new THREE.Mesh(innerWaterGeo, innerWaterMat);
+innerWaterMesh.visible = false;
+cupPivot.add(innerWaterMesh);
+
+// ==================== 7. 气泡粒子系统 ====================
+const BUBBLE_COUNT = 55;
+const bubbleGeo = new THREE.SphereGeometry(1, 10, 10);
+const bubbleMat = new THREE.MeshPhysicalMaterial({
+  color: 0xe0f2fe,
+  transparent: true,
+  opacity: 0.78,
+  roughness: 0.05,
+  metalness: 0.05
+});
+const bubbles = [];
+for (let i = 0; i < BUBBLE_COUNT; i++) {
+  const m = new THREE.Mesh(bubbleGeo, bubbleMat);
+  m.visible = false;
+  scene.add(m);
+  bubbles.push({
+    mesh: m,
+    active: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    vy: 0,
+    radius: 0.02,
+    phase: Math.random() * Math.PI * 2
+  });
+}
+
+function spawnBubble(worldX, worldY, worldZ) {
+  for (let i = 0; i < BUBBLE_COUNT; i++) {
+    const b = bubbles[i];
+    if (!b.active) {
+      b.active = true;
+      b.x = worldX + (Math.random() - 0.5) * 0.1;
+      b.y = worldY;
+      b.z = worldZ + (Math.random() - 0.5) * 0.12;
+      b.vy = 0.72 + Math.random() * 0.55;
+      b.radius = 0.022 + Math.random() * 0.032;
+      b.phase = Math.random() * Math.PI * 2;
+      b.mesh.scale.setScalar(b.radius);
+      b.mesh.position.set(b.x, b.y, b.z);
+      b.mesh.visible = true;
+      return;
+    }
+  }
+}
+
+// ==================== 8. 物理状态与交互控制 ====================
+const state = {
+  depthPct: 0,        // 0..100
+  tiltDeg: 0,         // 0..45
+  airRemaining: 1.0,  // 1.0 = 满杯空气, 0.04 = 几乎排空
+  cupWaterRatio: 0,   // 0..1 杯内水面相对高度
+  wetness: 0,         // 0..1 纸团浸湿程度
+  isWet: false,       // 一旦湿透锁定，需点按钮重置
+  isBubbling: false,
+  tankWaterY: BASE_WATER_Y,
+  bubbleTimer: 0
+};
+
+const sliderDepth = document.getElementById('slider-depth');
+const sliderTilt = document.getElementById('slider-tilt');
+const labelDepth = document.getElementById('label-depth');
+const labelTilt = document.getElementById('label-tilt');
+const btnDryReset = document.getElementById('btn-dry-reset');
+const btnResetView = document.getElementById('btn-reset-view');
+const btnRecord = document.getElementById('btn-record');
+
+const statusPill = document.getElementById('status-pill');
+const valDepth = document.getElementById('val-depth');
+const valTilt = document.getElementById('val-tilt');
+const valCupWater = document.getElementById('val-cup-water');
+const valTankWater = document.getElementById('val-tank-water');
+const obsText = document.getElementById('obs-text');
+const toastEl = document.getElementById('toast');
+
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+
+sliderDepth.addEventListener('input', () => {
+  state.depthPct = Number(sliderDepth.value);
+  labelDepth.textContent = `${state.depthPct}%`;
+});
+
+sliderTilt.addEventListener('input', () => {
+  state.tiltDeg = Number(sliderTilt.value);
+  labelTilt.textContent = `${state.tiltDeg}°`;
+});
+
+function resetDryPaper() {
+  state.depthPct = 0;
+  state.tiltDeg = 0;
+  state.airRemaining = 1.0;
+  state.cupWaterRatio = 0;
+  state.wetness = 0;
+  state.isWet = false;
+  state.isBubbling = false;
+
+  sliderDepth.value = '0';
+  sliderTilt.value = '0';
+  labelDepth.textContent = '0%';
+  labelTilt.textContent = '0°';
+
+  for (const b of bubbles) {
+    b.active = false;
+    b.mesh.visible = false;
+  }
+  showToast('已更换干燥纸团并恢复初始状态');
+}
+btnDryReset.addEventListener('click', resetDryPaper);
+
+function resetView() {
+  camera.position.set(4, 3.2, 5.5);
+  controls.target.set(0, 0.8, 0);
+  controls.update();
+}
+btnResetView.addEventListener('click', resetView);
+
+function getObservationSummary() {
+  const depthStr = `压入深度 ${state.depthPct}%`;
+  const tiltStr = `杯身倾斜角 ${state.tiltDeg}°`;
+  const waterPct = Math.round(state.cupWaterRatio * 100);
+  const paperStr = state.isWet ? '纸团已浸湿（颜色变深灰蓝、略微垂胀）' : '纸团保持干燥（亮白）';
+  const bubbleStr = state.isBubbling ? '杯口持续冒出气泡' : '无气泡冒出';
+  return {
+    condition: `${depthStr}，${tiltStr}`,
+    observation: `${bubbleStr}，杯内进水约 ${waterPct}%，${paperStr}，水槽外水位 ${((state.tankWaterY - BASE_WATER_Y) * 10).toFixed(1) === '-0.0' ? '+0.0' : '+' + ((state.tankWaterY - BASE_WATER_Y) * 10).toFixed(1)} cm。`
+  };
+}
+
+function recordObservation() {
+  const { condition, observation } = getObservationSummary();
+  window.parent.postMessage(
+    {
+      type: 'SANDBOX_TELEMETRY',
+      record: {
+        condition,
+        observation,
+        conclusion: '待多组对照后归纳'
+      }
+    },
+    '*'
+  );
+  showToast('已记录当前现象：' + condition);
+}
+btnRecord.addEventListener('click', recordObservation);
+
+window.addEventListener('message', (event) => {
+  if (event.data?.type === 'SANDBOX_CONTROL') {
+    const cmd = event.data.command || event.data || {};
+    if (cmd.reset) resetView();
+    if (cmd.record) recordObservation();
+  }
+});
+
+// ==================== 9. 杯内水柱几何动态更新 ====================
+function updateInnerWaterGeometry(centerHeight, tiltRad) {
+  if (centerHeight <= 0.006) {
+    innerWaterMesh.visible = false;
+    return;
+  }
+  innerWaterMesh.visible = true;
+
+  const pos = innerWaterGeo.attributes.position;
+  const tanT = Math.tan(tiltRad);
+  const maxLocalY = CUP_H - 0.02;
+
+  for (let i = 0; i < pos.count; i++) {
+    const bx = innerWaterBasePos[i * 3];
+    const by = innerWaterBasePos[i * 3 + 1]; // -0.5 .. +0.5
+    const bz = innerWaterBasePos[i * 3 + 2];
+    const t = by + 0.5; // 0 (杯口) .. 1 (液面)
+
+    // 先按高度估算半径（与杯内壁贴合，略缩 0.014 防闪烁）
+    const approxH = THREE.MathUtils.clamp(t * centerHeight, 0, maxLocalY);
+    const innerR = THREE.MathUtils.lerp(RIM_R - 0.015, TOP_R - 0.015, approxH / CUP_H);
+
+    // 水平方向坐标
+    const lx = bx * innerR;
+    const lz = bz * innerR;
+
+    // 保持水柱顶面在世界空间中保持水平：cupPivot 绕 Z 轴旋转 -tiltRad（向右倾）
+    // 世界 Y 高度恒定 => localY = centerHeight + lx * tan(tiltRad)
+    const topYAtX = THREE.MathUtils.clamp(centerHeight + lx * tanT, 0.0, maxLocalY);
+    const ly = t * topYAtX;
+
+    pos.setXYZ(i, lx, ly, lz);
+  }
+  pos.needsUpdate = true;
+  innerWaterGeo.computeVertexNormals();
+}
+
+// ==================== 10. 主循环 ====================
+const clock = new THREE.Clock();
+
+function updatePhysics(dt, elapsed) {
+  const depthFrac = state.depthPct / 100;
+  const tiltRad = THREE.MathUtils.degToRad(state.tiltDeg);
+
+  // 杯口中心高度：0% 在 1.32（水面之上），100% 在 0.16（紧邻槽底，整杯浸没）
+  const targetPivotY = THREE.MathUtils.lerp(1.32, 0.16, depthFrac);
+  cupPivot.position.y = THREE.MathUtils.lerp(cupPivot.position.y, targetPivotY, Math.min(1, dt * 10));
+
+  // 向右倾斜：rotation.z = -tiltRad，则右侧杯口(-X? 不，+X 侧向下，-X 侧升高!)
+  // 此时 -X 侧杯口比中心高 RIM_R * sin(tiltRad)，空气从 -X 较高边缘逸出！
+  cupPivot.rotation.z = THREE.MathUtils.lerp(cupPivot.rotation.z, -tiltRad, Math.min(1, dt * 10));
+
+  // 同步支架滑套位置，使横臂始终连接夹环枢纽
+  const gripWorldY = cupPivot.position.y + (CUP_H - 0.14) * Math.cos(cupPivot.rotation.z);
+  sliderSleeve.position.y = gripWorldY;
+
+  // 计算杯口较低边缘与较高边缘相对于水面的浸没情况
+  const currentTilt = -cupPivot.rotation.z;
+  const mouthHighY = cupPivot.position.y + RIM_R * Math.sin(currentTilt);
+  const mouthLowY = cupPivot.position.y - RIM_R * Math.sin(currentTilt);
+  const mouthCenterSubmerged = Math.max(0, state.tankWaterY - cupPivot.position.y);
+  const isMouthUnderWater = mouthLowY < state.tankWaterY - 0.015;
+
+  // 计算当前倾斜角下杯内仍可困住的最大空气比例
+  // 0°..12° 竖直压入：空气几乎完全被困住（仅因水压极轻微压缩）
+  // >12° 且杯口没入水中：空气从较高一侧边缘冒气泡逃逸！
+  let maxTrappableAir = 1.0;
+  if (state.tiltDeg > 12 && mouthHighY < state.tankWaterY + 0.08) {
+    // 倾角越大，能存留的空气越少；35°~45° 时空气几乎全部跑光
+    const tiltFactor = THREE.MathUtils.clamp((state.tiltDeg - 12) / 26, 0, 1);
+    maxTrappableAir = THREE.MathUtils.lerp(0.85, 0.03, tiltFactor);
+  }
+
+  // 如果杯口彻底提起脱离水面，外部空气重新灌入杯内（若纸团已湿，保持湿润状态）
+  if (!isMouthUnderWater) {
+    state.airRemaining = Math.min(1.0, state.airRemaining + dt * 1.4);
+    state.isBubbling = false;
+  } else if (state.airRemaining > maxTrappableAir + 0.015) {
+    // 水下倾斜漏气：连续冒出上升气泡！
+    state.isBubbling = true;
+    const escapeRate = 0.36 + 0.34 * ((state.tiltDeg - 12) / 33);
+    state.airRemaining = Math.max(maxTrappableAir, state.airRemaining - dt * escapeRate);
+
+    state.bubbleTimer += dt;
+    if (state.bubbleTimer > 0.055) {
+      state.bubbleTimer = 0;
+      // 气泡从较高一侧杯口（local x = -RIM_R）发出
+      const bx = cupPivot.position.x - RIM_R * Math.cos(currentTilt) + 0.03;
+      const by = cupPivot.position.y + RIM_R * Math.sin(currentTilt) + 0.02;
+      spawnBubble(bx, Math.min(by, state.tankWaterY - 0.04), (Math.random() - 0.5) * 0.14);
+    }
+  } else {
+    state.isBubbling = false;
+  }
+
+  // 计算杯内水位高度（local y = 0..CUP_H）
+  let targetCupWaterH = 0;
+  if (mouthCenterSubmerged > 0 || mouthLowY < state.tankWaterY) {
+    // 外部水压引起的轻微空气压缩（竖直压到底部时，水仅进入杯口约 8.5%）
+    const hydrostaticRatio = THREE.MathUtils.clamp(mouthCenterSubmerged / 1.15, 0, 1) * 0.088;
+    // 因空气逃逸腾出的空间被水迅速填满
+    const escapedRatio = 1.0 - state.airRemaining;
+    const totalFillRatio = THREE.MathUtils.clamp(
+      escapedRatio + state.airRemaining * hydrostaticRatio,
+      0,
+      0.96
+    );
+    // 确保杯内液面不会超过外部实际水面高度太多（在杯体没入水中时对齐内部压差）
+    const worldMaxFillH = Math.max(0, (state.tankWaterY - cupPivot.position.y) / Math.max(0.5, Math.cos(currentTilt)));
+    targetCupWaterH = Math.min(totalFillRatio * CUP_H, worldMaxFillH + 0.04);
+  }
+
+  const currentFillH = THREE.MathUtils.lerp(state.cupWaterRatio * CUP_H, targetCupWaterH, Math.min(1, dt * 8));
+  state.cupWaterRatio = currentFillH / CUP_H;
+  updateInnerWaterGeometry(currentFillH, currentTilt);
+
+  // 判断水是否淹没到杯底纸团（纸团下沿约在 local y = CUP_H - 0.27）
+  const paperBottomLocalY = CUP_H - 0.27;
+  if (currentFillH >= paperBottomLocalY) {
+    state.isWet = true;
+  }
+  const targetWetness = state.isWet ? 1.0 : 0.0;
+  state.wetness = THREE.MathUtils.lerp(state.wetness, targetWetness, Math.min(1, dt * 5));
+
+  // 更新纸团颜色与浸湿微垂形变
+  const dryColor = new THREE.Color(0xf8fafc);
+  const wetColor = new THREE.Color(0x52657a);
+  paperMat.color.copy(dryColor).lerp(wetColor, state.wetness);
+  paperMat.roughness = THREE.MathUtils.lerp(0.92, 0.42, state.wetness);
+  paperGroup.scale.set(
+    1 + state.wetness * 0.07,
+    1 + state.wetness * 0.12,
+    1 + state.wetness * 0.07
+  );
+  paperGroup.position.y = (CUP_H - 0.15) - state.wetness * 0.032;
+
+  // 计算杯子及内部空气排开的水体积 -> 水槽外水位真实微升
+  // 空气占据越多，排开的水越多，外水位升得越高；空气逃逸后外水位略降！
+  const submergedCupLen = THREE.MathUtils.clamp((state.tankWaterY - cupPivot.position.y) / Math.max(0.5, Math.cos(currentTilt)), 0, CUP_H);
+  const submergedFraction = submergedCupLen / CUP_H;
+  const displacedByAir = Math.max(0, submergedFraction - state.cupWaterRatio) * 0.15;
+  const displacedByCupWall = submergedFraction * 0.025;
+  const targetTankWaterY = BASE_WATER_Y + displacedByAir + displacedByCupWall;
+  state.tankWaterY = THREE.MathUtils.lerp(state.tankWaterY, targetTankWaterY, Math.min(1, dt * 6));
+
+  // 更新水槽水柱高度与表面高度
+  const waterH = state.tankWaterY - BASE_T;
+  waterBodyMesh.scale.y = waterH;
+  waterBodyMesh.position.y = BASE_T + waterH / 2;
+  waterSurfaceMesh.position.y = state.tankWaterY;
+
+  // 水面动态波纹
+  const wPos = waterSurfaceGeo.attributes.position;
+  const rippleAmp = state.isBubbling ? 0.015 : 0.005;
+  for (let i = 0; i < wPos.count; i++) {
+    const x = waterSurfaceBasePos[i * 3];
+    const z = waterSurfaceBasePos[i * 3 + 2];
+    const dist = Math.hypot(x, z);
+    const wave =
+      Math.sin(x * 3.1 + elapsed * 2.2) * 0.0035 +
+      Math.cos(z * 3.6 - elapsed * 1.9) * 0.0035 +
+      Math.sin(dist * 10 - elapsed * 6.5) * rippleAmp * Math.exp(-dist * 1.1);
+    wPos.setY(i, wave);
+  }
+  wPos.needsUpdate = true;
+  waterSurfaceGeo.computeVertexNormals();
+
+  // 更新上升气泡
+  for (const b of bubbles) {
+    if (!b.active) continue;
+    b.y += b.vy * dt;
+    b.x += Math.sin(elapsed * 8 + b.phase) * 0.12 * dt;
+    b.z += Math.cos(elapsed * 7 + b.phase) * 0.1 * dt;
+    b.mesh.position.set(b.x, b.y, b.z);
+    if (b.y >= state.tankWaterY - 0.01) {
+      b.active = false;
+      b.mesh.visible = false;
+    }
+  }
+
+  // 更新右上角观测面板（只报实时参数与现象，不剧透结论）
+  valDepth.textContent = `${state.depthPct}%`;
+  valTilt.textContent = `${state.tiltDeg}°`;
+
+  const cupPct = Math.round(state.cupWaterRatio * 100);
+  if (!isMouthUnderWater) {
+    valCupWater.textContent = '未入水 (0%)';
+  } else if (cupPct <= 14) {
+    valCupWater.textContent = `仅杯口微进水 (约 ${cupPct}%)`;
+  } else {
+    valCupWater.textContent = `水位上升至 ${cupPct}%`;
+  }
+
+  const tankCm = (state.tankWaterY * 10).toFixed(1);
+  const deltaCm = Math.max(0, (state.tankWaterY - BASE_WATER_Y) * 10).toFixed(1);
+  valTankWater.textContent = `${tankCm} cm (+${deltaCm})`;
+
+  if (state.isWet) {
+    statusPill.textContent = '纸团已浸湿';
+    statusPill.className = 'status-pill wet';
+  } else if (state.isBubbling) {
+    statusPill.textContent = '气泡逸出中';
+    statusPill.className = 'status-pill bubbling';
+  } else {
+    statusPill.textContent = '纸团干燥';
+    statusPill.className = 'status-pill';
+  }
+
+  if (!isMouthUnderWater) {
+    obsText.textContent = state.isWet
+      ? '观察现象：杯口已离开水面，刚才浸湿的纸团呈深灰蓝色且微垂。'
+      : '观察现象：倒扣透明杯悬于水面上方，杯底纸团保持干燥亮白。';
+  } else if (state.isBubbling) {
+    obsText.textContent = '观察现象：倾斜的杯口连续冒出气泡向上升起，杯内水面随之快速上升。';
+  } else if (!state.isWet) {
+    obsText.textContent = '观察现象：杯身虽已压入水中，水只停留在杯口极小一段，上方纸团依然干燥。';
+  } else {
+    obsText.textContent = '观察现象：杯内气泡已排尽，水淹没至杯底，纸团被彻底浸湿变深色。';
+  }
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.elapsedTime;
+  updatePhysics(dt, elapsed);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>

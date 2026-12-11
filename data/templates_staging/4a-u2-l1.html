@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>感受我们的呼吸 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 315px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0f766e;
+      background: #ccfbf1;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      width: 272px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #475569;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    .status-pill.inhale {
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+    .status-pill.inhale .status-dot {
+      background: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+    }
+    .status-pill.exhale {
+      background: #fce7f3;
+      color: #be185d;
+    }
+    .status-pill.exhale .status-dot {
+      background: #ec4899;
+      box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.25);
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 3.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 10px;
+    }
+    .obs-row:last-of-type { border-bottom: none; }
+    .obs-label { color: #64748b; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; }
+    .chart-wrap {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .chart-title {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #64748b;
+      margin-bottom: 4px;
+    }
+    #breathCanvas {
+      width: 100%;
+      height: 62px;
+      display: block;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+    }
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 13px;
+      max-width: calc(100% - 24px);
+      padding: 10px 16px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1e293b;
+    }
+    .ctrl-value {
+      min-width: 82px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    input[type="range"] {
+      width: 150px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.12s ease, background-color 0.15s ease;
+      font-family: inherit;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+    }
+    .btn-primary.paused {
+      background: #f1f5f9;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+      box-shadow: none;
+    }
+    .btn-secondary {
+      background: #f1f5f9;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+    }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .btn-pace.fast {
+      background: #fee2e2;
+      color: #991b1b;
+      border-color: #fca5a5;
+    }
+    .btn-record {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #6ee7b7;
+    }
+    .btn-record:hover { background: #d1fae5; }
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #ffffff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 720px) {
+      .hud-left { max-width: 215px; padding: 9px 11px; }
+      .hud-right { width: 208px; padding: 9px 11px; }
+      input[type="range"] { width: 105px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <span class="hud-badge">四年级上 · 第二单元 呼吸与消化</span>
+    <h1 class="hud-title">《感受我们的呼吸》</h1>
+    <p class="hud-tip">上下拖动蓝色膈膜拉柄或滑块，观察透明胸腔、气管气流和双肺气囊的变化。</p>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>实时观测读数</span>
+      <span id="statusPill" class="status-pill"><span class="status-dot"></span><span id="statusText">静息平衡</span></span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">膈膜拉柄位置</span>
+      <span id="obsDiaphragm" class="obs-val">0% (平展)</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">胸腔模拟容积</span>
+      <span id="obsVolume" class="obs-val">500 mL</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">双肺气囊形态</span>
+      <span id="obsLung" class="obs-val">中等自然状态</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">气管气流方向</span>
+      <span id="obsAirflow" class="obs-val">暂无明显流动</span>
+    </div>
+    <div class="chart-wrap">
+      <div class="chart-title">
+        <span>模拟胸腔容积变化曲线</span>
+        <span id="paceLabel">正常呼吸</span>
+      </div>
+      <canvas id="breathCanvas" width="244" height="62"></canvas>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <label class="ctrl-group">
+      <span>膈膜拉柄位置</span>
+      <input id="diaphragmSlider" type="range" min="-100" max="100" step="1" value="0" />
+      <span id="diaphragmVal" class="ctrl-value">0% 静息</span>
+    </label>
+
+    <button id="autoBtn" class="btn btn-primary" type="button">🫁 自动呼吸循环：开</button>
+    <button id="paceBtn" class="btn btn-secondary btn-pace" type="button">🏃 呼吸快慢：正常</button>
+    <button id="resetBtn" class="btn btn-secondary" type="button">🔄 重置视角</button>
+    <button id="recordBtn" class="btn btn-record" type="button">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.2, 4.0);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1.0;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // 程序化贴图
+    function createLabBenchTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f3ece0';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 90; i++) {
+        const y = (i / 90) * 512;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(180, 152, 118, 0.14)' : 'rgba(205, 182, 150, 0.1)';
+        ctx.lineWidth = 1 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(170, y + Math.sin(i) * 4, 340, y - Math.cos(i) * 4, 512, y);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 512; g += 64) {
+        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(512, g); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.4);
+      return tex;
+    }
+
+    function createLungTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createRadialGradient(240, 210, 40, 256, 256, 280);
+      grad.addColorStop(0, '#fda4af');
+      grad.addColorStop(0.65, '#fb7185');
+      grad.addColorStop(1, '#e11d48');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // 柔和肺泡/纹理斑点
+      for (let i = 0; i < 160; i++) {
+        const x = (Math.sin(i * 12.9898) * 0.5 + 0.5) * 512;
+        const y = (Math.cos(i * 78.233) * 0.5 + 0.5) * 512;
+        const r = 8 + (i % 14);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 228, 230, 0.14)' : 'rgba(190, 18, 60, 0.08)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createDiaphragmTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createRadialGradient(256, 256, 20, 256, 256, 256);
+      grad.addColorStop(0, '#38bdf8');
+      grad.addColorStop(0.7, '#0284c7');
+      grad.addColorStop(1, '#0369a1');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.22)';
+      ctx.lineWidth = 2;
+      for (let r = 48; r < 250; r += 44) {
+        ctx.beginPath();
+        ctx.arc(256, 256, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 1. 浅色实验台面 y = 0
+    const benchMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createLabBenchTexture(), roughness: 0.78, metalness: 0.04 })
+    );
+    benchMesh.position.set(0, -0.12, 0);
+    benchMesh.receiveShadow = true;
+    scene.add(benchMesh);
+
+    // 核心模型围绕 (0, 0.8, 0) 搭建
+    const modelRoot = new THREE.Group();
+    scene.add(modelRoot);
+
+    // 2. 四脚支撑实验台座（底足落在 y = 0，托盘环在 y = 0.58，下方中空方便膈膜拉柄运动）
+    const TRAY_Y = 0.58;
+    const BELL_RADIUS = 0.76;
+
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.55 });
+    const footMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+
+    // 托盘环（钟罩底部卡槽）
+    const trayRing = new THREE.Mesh(
+      new THREE.TorusGeometry(BELL_RADIUS + 0.03, 0.048, 18, 64),
+      standMat
+    );
+    trayRing.rotation.x = Math.PI / 2;
+    trayRing.position.set(0, TRAY_Y, 0);
+    trayRing.castShadow = true;
+    trayRing.receiveShadow = true;
+    modelRoot.add(trayRing);
+
+    // 底部防滑圈（留出足够大内径方便看到与拉动拉柄）
+    const bottomRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.036, 14, 64),
+      standMat
+    );
+    bottomRing.rotation.x = Math.PI / 2;
+    bottomRing.position.set(0, 0.036, 0);
+    bottomRing.castShadow = true;
+    bottomRing.receiveShadow = true;
+    modelRoot.add(bottomRing);
+
+    // 4 根斜向金属支脚（从底环 y=0.036 连到托盘环 y=TRAY_Y）
+    const legAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+    legAngles.forEach((ang) => {
+      const pBottom = new THREE.Vector3(Math.cos(ang) * 0.95, 0.036, Math.sin(ang) * 0.95);
+      const pTop = new THREE.Vector3(Math.cos(ang) * (BELL_RADIUS + 0.04), TRAY_Y, Math.sin(ang) * (BELL_RADIUS + 0.04));
+      const legCurve = new THREE.LineCurve3(pBottom, pTop);
+      const legGeo = new THREE.TubeGeometry(legCurve, 4, 0.032, 12, false);
+      const legMesh = new THREE.Mesh(legGeo, standMat);
+      legMesh.castShadow = true;
+      legMesh.receiveShadow = true;
+      modelRoot.add(legMesh);
+
+      const footPad = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.03, 16), footMat);
+      footPad.position.set(pBottom.x, 0.015, pBottom.z);
+      footPad.receiveShadow = true;
+      modelRoot.add(footPad);
+    });
+
+    // 3. 透明玻璃钟罩（模拟胸腔，y = TRAY_Y 到 2.18）
+    const bellPoints = [
+      new THREE.Vector2(BELL_RADIUS + 0.03, 0.0),
+      new THREE.Vector2(BELL_RADIUS, 0.04),
+      new THREE.Vector2(BELL_RADIUS, 1.10),
+      new THREE.Vector2(BELL_RADIUS * 0.88, 1.26),
+      new THREE.Vector2(0.46, 1.40),
+      new THREE.Vector2(0.24, 1.48),
+      new THREE.Vector2(0.24, 1.60),
+      new THREE.Vector2(0.28, 1.63)
+    ];
+    const bellGeo = new THREE.LatheGeometry(bellPoints, 64);
+    const bellMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.22,
+      roughness: 0.08,
+      metalness: 0.05,
+      reflectivity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const bellMesh = new THREE.Mesh(bellGeo, bellMat);
+    bellMesh.position.set(0, TRAY_Y, 0);
+    modelRoot.add(bellMesh);
+
+    // 轻微胸廓示意半透明弧环（随吸气/呼气微幅外扩内收，示意胸廓协同运动）
+    const ribRings = [];
+    const ribMat = new THREE.MeshBasicMaterial({
+      color: 0x94a3b8,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false
+    });
+    [0.86, 1.12, 1.38].forEach((ry, idx) => {
+      const r = BELL_RADIUS + 0.025 - idx * 0.03;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.009, 8, 64), ribMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, ry, 0);
+      modelRoot.add(ring);
+      ribRings.push(ring);
+    });
+
+    // 顶部橡皮塞
+    const stopperMat = new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.72 });
+    const stopperMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.255, 0.215, 0.17, 32),
+      stopperMat
+    );
+    stopperMesh.position.set(0, TRAY_Y + 1.54, 0);
+    stopperMesh.castShadow = true;
+    modelRoot.add(stopperMesh);
+
+    // 4. 倒 Y 型透明气管
+    const tracheaMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf8fafc,
+      transparent: true,
+      opacity: 0.52,
+      roughness: 0.12,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const jointMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 });
+
+    // 主气管 (y = 2.48 向下到分叉点 y = 1.56)
+    const mainTracheaCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 2.48, 0),
+      new THREE.Vector3(0, 2.00, 0),
+      new THREE.Vector3(0, 1.56, 0)
+    ]);
+    const mainTrachea = new THREE.Mesh(new THREE.TubeGeometry(mainTracheaCurve, 24, 0.052, 20, false), tracheaMat);
+    modelRoot.add(mainTrachea);
+
+    // 顶部进气喇叭口环
+    const topLip = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.014, 12, 24), jointMat);
+    topLip.rotation.x = Math.PI / 2;
+    topLip.position.set(0, 2.48, 0);
+    modelRoot.add(topLip);
+
+    // 气管软骨环示意（增加科学模型质感）
+    for (let ry = 1.66; ry <= 2.38; ry += 0.12) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.054, 0.006, 8, 24), jointMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, ry, 0);
+      modelRoot.add(ring);
+    }
+
+    // 左右支气管曲线
+    const leftTip = new THREE.Vector3(-0.31, 1.32, 0);
+    const rightTip = new THREE.Vector3(0.31, 1.32, 0);
+
+    const leftBranchCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 1.56, 0),
+      new THREE.Vector3(-0.14, 1.48, 0),
+      leftTip
+    ]);
+    const rightBranchCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 1.56, 0),
+      new THREE.Vector3(0.14, 1.48, 0),
+      rightTip
+    ]);
+
+    const leftBranch = new THREE.Mesh(new THREE.TubeGeometry(leftBranchCurve, 20, 0.04, 18, false), tracheaMat);
+    const rightBranch = new THREE.Mesh(new THREE.TubeGeometry(rightBranchCurve, 20, 0.04, 18, false), tracheaMat);
+    modelRoot.add(leftBranch);
+    modelRoot.add(rightBranch);
+
+    // 支气管末端扎口橡皮环
+    const bandMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.45 });
+    [leftTip, rightTip].forEach((tip, i) => {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.011, 10, 24), bandMat);
+      band.position.copy(tip);
+      band.rotation.x = Math.PI / 2;
+      band.rotation.y = i === 0 ? -0.45 : 0.45;
+      modelRoot.add(band);
+    });
+
+    // 5. 左右粉红色弹性双肺气囊（Pivot 位于支气管末端，顶端绝不脱离）
+    function createLungGeometry(isLeft) {
+      const geo = new THREE.SphereGeometry(0.24, 36, 28);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i);
+        let y = pos.getY(i);
+        let z = pos.getZ(i);
+
+        // 归一化高度 [-1, 1] -> [0, 1]（顶窄底宽的梨形/肺叶形）
+        const t = (y / 0.24 + 1) * 0.5; // 1 = top, 0 = bottom
+        const widthFactor = 0.65 + (1 - t) * 0.48;
+        const depthFactor = 0.72 + (1 - t) * 0.35;
+
+        // 轻微肺叶凹凸纹理
+        const lobeGroove = 1.0 - 0.06 * Math.exp(-Math.pow((t - 0.45) * 7, 2));
+        x *= widthFactor * lobeGroove * (isLeft ? 0.94 : 1.02);
+        z *= depthFactor * lobeGroove;
+        y = (y - 0.24) * 1.18; // 平移让顶部正好在 y = 0 处！
+
+        pos.setXYZ(i, x, y, z);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    const lungTex = createLungTexture();
+    const lungMat = new THREE.MeshStandardMaterial({
+      map: lungTex,
+      roughness: 0.42,
+      metalness: 0.04,
+      emissive: new THREE.Color(0x9f1239),
+      emissiveIntensity: 0.08
+    });
+
+    const leftLungPivot = new THREE.Group();
+    leftLungPivot.position.copy(leftTip);
+    const leftLungMesh = new THREE.Mesh(createLungGeometry(true), lungMat);
+    leftLungMesh.castShadow = true;
+    leftLungMesh.receiveShadow = true;
+    leftLungMesh.rotation.z = -0.10;
+    leftLungPivot.add(leftLungMesh);
+    modelRoot.add(leftLungPivot);
+
+    const rightLungPivot = new THREE.Group();
+    rightLungPivot.position.copy(rightTip);
+    const rightLungMesh = new THREE.Mesh(createLungGeometry(false), lungMat);
+    rightLungMesh.castShadow = true;
+    rightLungMesh.receiveShadow = true;
+    rightLungMesh.rotation.z = 0.10;
+    rightLungPivot.add(rightLungMesh);
+    modelRoot.add(rightLungPivot);
+
+    // 6. 弹性蓝色膈膜（径向细分圆盘，中心可上拱或下凹，边缘固定在 TRAY_Y）
+    const DIA_RADIUS = BELL_RADIUS - 0.01;
+    const diaGeo = new THREE.CircleGeometry(DIA_RADIUS, 64, 0, Math.PI * 2);
+    // CircleGeometry 默认单环不够弯曲，改为手动构建多同心环圆盘网格以实现光滑拱形/穹顶形变
+    function createRadialDiscGeometry(radius, radialSegs, ringSegs) {
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      for (let r = 0; r <= ringSegs; r++) {
+        const frac = r / ringSegs;
+        const rad = frac * radius;
+        for (let s = 0; s <= radialSegs; s++) {
+          const theta = (s / radialSegs) * Math.PI * 2;
+          const x = Math.cos(theta) * rad;
+          const z = Math.sin(theta) * rad;
+          positions.push(x, 0, z);
+          uvs.push(0.5 + (x / (radius * 2)), 0.5 + (z / (radius * 2)));
+        }
+      }
+
+      const stride = radialSegs + 1;
+      for (let r = 0; r < ringSegs; r++) {
+        for (let s = 0; s < radialSegs; s++) {
+          const a = r * stride + s;
+          const b = a + stride;
+          const c = b + 1;
+          const d = a + 1;
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.setIndex(indices);
+      g.computeVertexNormals();
+      return g;
+    }
+
+    const diaphragmGeo = createRadialDiscGeometry(DIA_RADIUS, 56, 20);
+    const diaphragmBasePos = new Float32Array(diaphragmGeo.attributes.position.array);
+    const diaphragmMat = new THREE.MeshStandardMaterial({
+      map: createDiaphragmTexture(),
+      roughness: 0.45,
+      metalness: 0.05,
+      side: THREE.DoubleSide
+    });
+    const diaphragmMesh = new THREE.Mesh(diaphragmGeo, diaphragmMat);
+    diaphragmMesh.position.set(0, TRAY_Y, 0);
+    diaphragmMesh.castShadow = true;
+    diaphragmMesh.receiveShadow = true;
+    modelRoot.add(diaphragmMesh);
+
+    // 7. 膈膜拉柄与拉环（紧贴膈膜中心下表面，支持鼠标直接上下拖动）
+    const handleGroup = new THREE.Group();
+    modelRoot.add(handleGroup);
+
+    const handleClamp = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.05, 0.03, 24),
+      new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.35, metalness: 0.3 })
+    );
+    handleClamp.position.set(0, -0.015, 0);
+    handleGroup.add(handleClamp);
+
+    const handleRod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.16, 16),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.25 })
+    );
+    handleRod.position.set(0, -0.10, 0);
+    handleRod.castShadow = true;
+    handleGroup.add(handleRod);
+
+    const handleRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.085, 0.022, 16, 36),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3, metalness: 0.25 })
+    );
+    handleRing.position.set(0, -0.24, 0);
+    handleRing.castShadow = true;
+    handleGroup.add(handleRing);
+
+    // 不可见的较大拾取碰撞体，方便鼠标/触摸精确拖拽拉柄
+    const handleHitbox = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.18, 0.34, 16),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    handleHitbox.position.set(0, -0.16, 0);
+    handleGroup.add(handleHitbox);
+
+    // 8. 白色气管箭头气流粒子（沿主气管 + 左右支气管双向流动）
+    const leftAirPath = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 2.54, 0),
+      new THREE.Vector3(0, 2.00, 0),
+      new THREE.Vector3(0, 1.56, 0),
+      new THREE.Vector3(-0.14, 1.48, 0),
+      new THREE.Vector3(-0.31, 1.32, 0),
+      new THREE.Vector3(-0.33, 1.08, 0)
+    ]);
+    const rightAirPath = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 2.54, 0),
+      new THREE.Vector3(0, 2.00, 0),
+      new THREE.Vector3(0, 1.56, 0),
+      new THREE.Vector3(0.14, 1.48, 0),
+      new THREE.Vector3(0.31, 1.32, 0),
+      new THREE.Vector3(0.33, 1.08, 0)
+    ]);
+
+    const arrowGeo = new THREE.ConeGeometry(0.026, 0.072, 12);
+    const arrowMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.9
+    });
+
+    const airflowParticles = [];
+    const PARTICLES_PER_SIDE = 5;
+    [leftAirPath, rightAirPath].forEach((curve) => {
+      for (let i = 0; i < PARTICLES_PER_SIDE; i++) {
+        const mesh = new THREE.Mesh(arrowGeo, arrowMat.clone());
+        mesh.visible = false;
+        modelRoot.add(mesh);
+        airflowParticles.push({
+          mesh,
+          curve,
+          t: i / PARTICLES_PER_SIDE
+        });
+      }
+    });
+
+    // 状态变量
+    let diaphragmPos = 0;       // -1 (上推呼气) .. 0 (静息) .. +1 (下拉吸气)
+    let autoBreathing = true;   // 默认开启演示自动呼吸
+    let fastPace = false;       // false: 正常呼吸, true: 运动后加快
+    let breathPhase = 0;
+    let prevDiaphragmPos = 0;
+    let airflowVelocity = 0;    // 带有平滑衰减的气流速度 (+ 吸入, - 呼出)
+    let isDraggingHandle = false;
+    let dragStartY = 0;
+    let dragStartPos = 0;
+
+    // DOM 引用
+    const diaphragmSlider = document.getElementById('diaphragmSlider');
+    const diaphragmVal = document.getElementById('diaphragmVal');
+    const autoBtn = document.getElementById('autoBtn');
+    const paceBtn = document.getElementById('paceBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const recordBtn = document.getElementById('recordBtn');
+
+    const statusPill = document.getElementById('statusPill');
+    const statusText = document.getElementById('statusText');
+    const obsDiaphragm = document.getElementById('obsDiaphragm');
+    const obsVolume = document.getElementById('obsVolume');
+    const obsLung = document.getElementById('obsLung');
+    const obsAirflow = document.getElementById('obsAirflow');
+    const paceLabel = document.getElementById('paceLabel');
+    const toastEl = document.getElementById('toast');
+
+    const breathCanvas = document.getElementById('breathCanvas');
+    const breathCtx = breathCanvas.getContext('2d');
+    const historyBuf = new Array(110).fill(500);
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function updateDiaphragmAndLungs(p) {
+      // 1. 膈膜形变：p > 0 下拉向下鼓出 (-0.16), p < 0 上推向上拱起 (+0.18)
+      const centerDy = p >= 0 ? -0.16 * p : -0.18 * p;
+      const posAttr = diaphragmGeo.attributes.position;
+      const arr = posAttr.array;
+
+      for (let i = 0; i < arr.length; i += 3) {
+        const bx = diaphragmBasePos[i];
+        const bz = diaphragmBasePos[i + 2];
+        const rFrac = Math.min(1, Math.hypot(bx, bz) / DIA_RADIUS);
+        const profile = Math.pow(1 - rFrac * rFrac, 1.35);
+        arr[i] = bx;
+        arr[i + 1] = centerDy * profile;
+        arr[i + 2] = bz;
+      }
+      posAttr.needsUpdate = true;
+      diaphragmGeo.computeVertexNormals();
+
+      // 2. 拉柄贴合膈膜中心下表面（最低点在 p=+1 时: 0.58 - 0.16 - 0.34 = 0.08 > 0，安全在台面上方）
+      handleGroup.position.set(0, TRAY_Y + centerDy, 0);
+
+      // 3. 双肺气囊随 p 变化：p=-1 时瘪缩，p=+1 时充盈饱满
+      const lungScaleXZ = 0.96 + p * 0.34;
+      const lungScaleY = 0.96 + p * 0.24;
+      leftLungPivot.scale.set(lungScaleXZ, lungScaleY, lungScaleXZ);
+      rightLungPivot.scale.set(lungScaleXZ, lungScaleY, lungScaleXZ);
+
+      // 充气时色泽更粉亮饱满
+      lungMat.emissiveIntensity = 0.05 + (p + 1) * 0.05;
+
+      // 4. 胸廓示意环协同轻微缩放
+      const ribScale = 1.0 + p * 0.045;
+      ribRings.forEach((ring) => {
+        ring.scale.set(ribScale, ribScale, 1);
+      });
+    }
+
+    function updateAirflowParticles(dt, flowVel) {
+      const absFlow = Math.abs(flowVel);
+      const active = absFlow > 0.04;
+      const isInhale = flowVel > 0;
+
+      airflowParticles.forEach((pObj) => {
+        pObj.mesh.visible = active;
+        if (!active) return;
+
+        const speed = (0.65 + Math.min(1.6, absFlow * 1.1)) * dt;
+        if (isInhale) {
+          pObj.t = (pObj.t + speed) % 1;
+        } else {
+          pObj.t = (pObj.t - speed + 1) % 1;
+        }
+
+        const pos = pObj.curve.getPointAt(pObj.t);
+        const tangent = pObj.curve.getTangentAt(pObj.t).normalize();
+        if (!isInhale) tangent.negate();
+
+        pObj.mesh.position.copy(pos);
+        pObj.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
+        pObj.mesh.material.opacity = Math.min(0.95, absFlow * 1.8);
+      });
+    }
+
+    function drawVolumeChart(currentVol) {
+      historyBuf.push(currentVol);
+      if (historyBuf.length > 110) historyBuf.shift();
+
+      const w = breathCanvas.width;
+      const h = breathCanvas.height;
+      breathCtx.clearRect(0, 0, w, h);
+
+      breathCtx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+      breathCtx.lineWidth = 1;
+      breathCtx.beginPath();
+      breathCtx.moveTo(0, h / 2);
+      breathCtx.lineTo(w, h / 2);
+      breathCtx.stroke();
+
+      breathCtx.strokeStyle = '#38bdf8';
+      breathCtx.lineWidth = 2.2;
+      breathCtx.beginPath();
+      for (let i = 0; i < historyBuf.length; i++) {
+        const x = (i / (historyBuf.length - 1)) * w;
+        const norm = (historyBuf[i] - 300) / 400; // 300 ~ 700 mL
+        const y = h - 6 - norm * (h - 12);
+        if (i === 0) breathCtx.moveTo(x, y);
+        else breathCtx.lineTo(x, y);
+      }
+      breathCtx.stroke();
+    }
+
+    function updateControlButtonsUI() {
+      autoBtn.textContent = autoBreathing ? '🫁 自动呼吸循环：开' : '🫁 自动呼吸循环：关';
+      autoBtn.classList.toggle('paused', !autoBreathing);
+
+      paceBtn.textContent = fastPace ? '🏃 呼吸快慢：运动后加快' : '🏃 呼吸快慢：正常';
+      paceBtn.classList.toggle('fast', fastPace);
+      paceLabel.textContent = fastPace ? '运动后加快' : '正常呼吸';
+    }
+
+    function updateHudReadings(p, flowVel) {
+      const pct = Math.round(p * 100);
+      const volumeMl = Math.round(500 + p * 180);
+
+      diaphragmSlider.value = String(pct);
+      if (pct > 8) diaphragmVal.textContent = `+${pct}% 下拉`;
+      else if (pct < -8) diaphragmVal.textContent = `${pct}% 上推`;
+      else diaphragmVal.textContent = `${pct}% 静息`;
+
+      obsDiaphragm.textContent = pct > 5
+        ? `+${pct}% (向下拉)`
+        : (pct < -5 ? `${pct}% (向上拱)` : '0% (平展)');
+      obsVolume.textContent = `${volumeMl} mL`;
+
+      if (p > 0.25) obsLung.textContent = '明显鼓起膨胀';
+      else if (p < -0.25) obsLung.textContent = '明显收缩变瘪';
+      else obsLung.textContent = '中等自然状态';
+
+      statusPill.classList.remove('inhale', 'exhale');
+      if (flowVel > 0.06) {
+        statusPill.classList.add('inhale');
+        statusText.textContent = '吸气中';
+        obsAirflow.textContent = '向下进入双肺';
+      } else if (flowVel < -0.06) {
+        statusPill.classList.add('exhale');
+        statusText.textContent = '呼气中';
+        obsAirflow.textContent = '向上经气管排出';
+      } else {
+        statusText.textContent = pct > 20 ? '充盈保持' : (pct < -20 ? '呼出保持' : '静息平衡');
+        obsAirflow.textContent = '暂无明显流动';
+      }
+
+      return volumeMl;
+    }
+
+    // 交互事件：滑块手动调节时暂停自动循环
+    diaphragmSlider.addEventListener('input', (e) => {
+      autoBreathing = false;
+      updateControlButtonsUI();
+      diaphragmPos = parseFloat(e.target.value) / 100;
+    });
+
+    autoBtn.addEventListener('click', () => {
+      autoBreathing = !autoBreathing;
+      if (autoBreathing) {
+        breathPhase = Math.asin(Math.max(-1, Math.min(1, diaphragmPos)));
+      }
+      updateControlButtonsUI();
+    });
+
+    paceBtn.addEventListener('click', () => {
+      fastPace = !fastPace;
+      updateControlButtonsUI();
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    function recordObservation() {
+      const pct = Math.round(diaphragmPos * 100);
+      const volumeMl = Math.round(500 + diaphragmPos * 180);
+      const posDesc = pct > 5 ? `下拉 ${pct}%` : (pct < -5 ? `上推 ${Math.abs(pct)}%` : '静息 0%');
+      const lungDesc = diaphragmPos > 0.25 ? '双肺气囊膨胀充盈' : (diaphragmPos < -0.25 ? '双肺气囊收缩变瘪' : '双肺处于自然中等状态');
+      const flowDesc = airflowVelocity > 0.06 ? '，气流向下进入肺部' : (airflowVelocity < -0.06 ? '，气流向上经气管排出' : '');
+
+      const record = {
+        condition: `膈膜拉柄位置 ${posDesc}（${fastPace ? '运动后加快模式' : '正常呼吸模式'}）`,
+        observation: `胸腔模拟容积约 ${volumeMl} mL，${lungDesc}${flowDesc}`,
+        conclusion: '待多组对照后归纳'
+      };
+      window.parent.postMessage({ type: 'SANDBOX_TELEMETRY', record }, '*');
+      showToast(`已记录现象：膈膜 ${posDesc} · 容积 ${volumeMl} mL`);
+    }
+
+    resetBtn.addEventListener('click', resetView);
+    recordBtn.addEventListener('click', recordObservation);
+
+    // 3D 画布直接按住膈膜拉柄上下拖拽
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    function setPointerFromEvent(ev) {
+      const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+      const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+      pointer.x = (clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+      return clientY;
+    }
+
+    function onPointerDown(ev) {
+      const clientY = setPointerFromEvent(ev);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([handleHitbox, handleRing, handleRod], false);
+      if (hits.length > 0) {
+        isDraggingHandle = true;
+        autoBreathing = false;
+        updateControlButtonsUI();
+        dragStartY = clientY;
+        dragStartPos = diaphragmPos;
+        controls.enabled = false;
+        renderer.domElement.style.cursor = 'grabbing';
+      }
+    }
+
+    function onPointerMove(ev) {
+      const clientY = setPointerFromEvent(ev);
+      if (isDraggingHandle) {
+        const deltaY = clientY - dragStartY;
+        diaphragmPos = Math.max(-1, Math.min(1, dragStartPos + deltaY / 95));
+      } else {
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects([handleHitbox, handleRing, handleRod], false);
+        renderer.domElement.style.cursor = hits.length > 0 ? 'grab' : 'default';
+      }
+    }
+
+    function onPointerUp() {
+      if (isDraggingHandle) {
+        isDraggingHandle = false;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+      }
+    }
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    updateControlButtonsUI();
+
+    const clock = new THREE.Clock();
+    let chartTick = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+
+      if (autoBreathing && !isDraggingHandle) {
+        const angularSpeed = fastPace ? 3.5 : 1.7;
+        breathPhase += dt * angularSpeed;
+        diaphragmPos = Math.sin(breathPhase);
+      }
+
+      // 计算瞬时变化率并做平滑滞留，让单次手动拖动也能看清气管气流箭头
+      const instVel = (diaphragmPos - prevDiaphragmPos) / Math.max(0.008, dt);
+      prevDiaphragmPos = diaphragmPos;
+      if (Math.abs(instVel) > 0.05) {
+        airflowVelocity += (instVel - airflowVelocity) * Math.min(1, dt * 10);
+      } else {
+        airflowVelocity *= Math.exp(-3.2 * dt);
+      }
+
+      updateDiaphragmAndLungs(diaphragmPos);
+      updateAirflowParticles(dt, airflowVelocity);
+      const volMl = updateHudReadings(diaphragmPos, airflowVelocity);
+
+      chartTick += dt;
+      if (chartTick >= 0.04) {
+        chartTick = 0;
+        drawVolumeChart(volMl);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

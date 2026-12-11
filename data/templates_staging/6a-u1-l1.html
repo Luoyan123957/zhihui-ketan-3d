@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>放大镜 · 小学科学 3D 实验</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 15px;
+      z-index: 10;
+    }
+    .hud-left {
+      left: 14px;
+      max-width: 310px;
+    }
+    .hud-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .hud-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .hud-tip {
+      margin-top: 5px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .hud-right {
+      right: 14px;
+      width: 224px;
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .view-window-wrap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 8px;
+    }
+    #view-canvas {
+      width: 180px;
+      height: 140px;
+      border-radius: 10px;
+      border: 2px solid #cbd5e1;
+      background: #f8fafc;
+      box-shadow: inset 0 2px 8px rgba(15, 23, 42, 0.12);
+      display: block;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 3.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+      gap: 8px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; white-space: nowrap; }
+    .obs-val { font-weight: 600; color: #0f172a; text-align: right; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #dcfce7;
+      color: #15803d;
+    }
+    .status-pill.soft {
+      background: #fef3c7;
+      color: #b45309;
+    }
+    .status-pill.invert {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+    .control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 14px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      padding: 10px 16px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: #334155;
+      font-weight: 600;
+    }
+    .ctrl-val {
+      min-width: 44px;
+      font-variant-numeric: tabular-nums;
+      color: #0284c7;
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 120px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      color: #0369a1;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+    }
+    .action-btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .action-btn:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    .action-btn.primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .action-btn.primary:hover {
+      background: #0369a1;
+    }
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-card hud-left">
+    <div class="hud-badge">六年级上 · 第一单元 微小世界</div>
+    <div class="hud-title">放大镜</div>
+    <div class="hud-tip">拖动滑块改变镜物距离，切换不同凸度镜片与样品，观察成像变化。</div>
+  </div>
+
+  <div class="hud-card hud-right">
+    <div class="obs-header">
+      <span>成像观察窗</span>
+      <span id="status-pill" class="status-pill">正立 · 较清晰</span>
+    </div>
+    <div class="view-window-wrap">
+      <canvas id="view-canvas" width="180" height="140"></canvas>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">镜物距离</span>
+      <span id="obs-dist" class="obs-val">6.0 cm</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">镜片凸度</span>
+      <span id="obs-curve" class="obs-val">中凸度（中间较厚）</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">当前样品</span>
+      <span id="obs-sample" class="obs-val">叶脉标本</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">成像特征</span>
+      <span id="obs-mag" class="obs-val">约 2.1× 正立像</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <div class="ctrl-group">
+      <label for="dist-slider">镜物距离 (2–20cm)</label>
+      <input id="dist-slider" type="range" min="2" max="20" step="0.5" value="6" />
+      <span id="dist-val" class="ctrl-val">6.0cm</span>
+    </div>
+
+    <div class="ctrl-group">
+      <span>镜片凸度</span>
+      <div class="seg-group" id="curve-group">
+        <button class="seg-btn" data-curve="low">低凸度</button>
+        <button class="seg-btn active" data-curve="mid">中凸度</button>
+        <button class="seg-btn" data-curve="high">高凸度</button>
+      </div>
+    </div>
+
+    <button id="btn-sample" class="action-btn">🔍 切换样品：叶脉标本</button>
+    <button id="btn-reset" class="action-btn">🔄 重置视角</button>
+    <button id="btn-record" class="action-btn primary">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================
+    // 1. 实验状态与光学参数（真实折射/焦距规律）
+    // =========================================================
+    const CURVES = {
+      low:  { label: '低凸度', desc: '低凸度（较薄）', focalCm: 14.0, domeScaleY: 0.14, ringThick: 0.045 },
+      mid:  { label: '中凸度', desc: '中凸度（中间较厚）', focalCm: 10.0, domeScaleY: 0.25, ringThick: 0.055 },
+      high: { label: '高凸度', desc: '高凸度（中间很厚）', focalCm: 6.5,  domeScaleY: 0.39, ringThick: 0.065 }
+    };
+
+    const SAMPLES = {
+      leaf:  { label: '叶脉标本', title: '叶片标本' },
+      print: { label: '微小印刷字', title: '微小印刷字' }
+    };
+
+    const state = {
+      distanceCm: 6.0,     // 2..20 cm
+      curve: 'mid',        // low | mid | high
+      sample: 'leaf'       // leaf | print
+    };
+
+    const CM_TO_WORLD = 0.115; // 20cm -> 2.30 world units
+    const STAGE_TOP_Y = 0.07;  // 样品表面 y 坐标
+
+    // =========================================================
+    // 2. 场景、相机、渲染器与标准三点柔光
+    // =========================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    hemiLight.position.set(0, 8, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.5, 7.5, 4.2);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 22;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0006;
+    scene.add(dirLight);
+
+    // =========================================================
+    // 3. 程序化 CanvasTexture 生成器（木纹实验台、刻度尺、高清样品）
+    // =========================================================
+    function createLabTableTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e7dfd3';
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      // 柔和木纹条带
+      for (let i = 0; i < 160; i++) {
+        const y = (i / 160) * 1024;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(180, 158, 128, 0.08)' : 'rgba(255, 252, 245, 0.09)';
+        ctx.fillRect(0, y, 1024, 6);
+      }
+      // 淡雅实验室方格标线
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.12)';
+      ctx.lineWidth = 1.5;
+      const step = 64;
+      for (let x = 0; x <= 1024; x += step) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1024); ctx.stroke();
+      }
+      for (let y = 0; y <= 1024; y += step) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createRulerTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 1024;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fefce8';
+      ctx.fillRect(0, 0, 256, 1024);
+
+      // 边线
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, 250, 1018);
+
+      // 刻度范围 0 - 20 cm，y=1024-36 为 0cm，y=36 为 20cm
+      const bottomY = 988;
+      const topY = 36;
+      const span = bottomY - topY;
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#1e293b';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textBaseline = 'middle';
+
+      for (let mm = 0; mm <= 200; mm += 5) {
+        const cm = mm / 10;
+        const py = bottomY - (cm / 20) * span;
+        const isMajor = mm % 10 === 0;
+        const tickLen = isMajor ? 74 : 42;
+        ctx.lineWidth = isMajor ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(256, py);
+        ctx.lineTo(256 - tickLen, py);
+        ctx.stroke();
+
+        if (isMajor && cm % 2 === 0) {
+          ctx.textAlign = 'right';
+          ctx.fillText(String(cm), 168, py);
+        }
+      }
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillStyle = '#b45309';
+      ctx.fillText('cm', 24, 42);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // 绘制高清样品离屏画布（同时供 3D CanvasTexture 与观察窗复用）
+    function createSampleCanvas(type) {
+      const c = document.createElement('canvas');
+      c.width = 720; c.height = 720;
+      const ctx = c.getContext('2d');
+
+      if (type === 'leaf') {
+        // 米白标本卡底
+        ctx.fillStyle = '#fafaf5';
+        ctx.fillRect(0, 0, 720, 720);
+        // 淡淡标本框
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(24, 24, 672, 672);
+
+        // 叶片主体轮廓
+        ctx.save();
+        ctx.translate(360, 360);
+        ctx.beginPath();
+        ctx.moveTo(0, -255);
+        ctx.bezierCurveTo(185, -160, 210, 90, 0, 245);
+        ctx.bezierCurveTo(-210, 90, -185, -160, 0, -255);
+        ctx.closePath();
+
+        const grad = ctx.createRadialGradient(0, -20, 30, 0, 0, 260);
+        grad.addColorStop(0, '#86efac');
+        grad.addColorStop(0.55, '#4ade80');
+        grad.addColorStop(1, '#16a34a');
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#15803d';
+        ctx.stroke();
+
+        // 细密叶脉网状纹理（放大后看得更清楚）
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(220, 252, 231, 0.55)';
+        ctx.lineWidth = 1.3;
+        for (let gy = -240; gy <= 240; gy += 16) {
+          for (let gx = -180; gx <= 180; gx += 18) {
+            ctx.beginPath();
+            ctx.moveTo(gx, gy);
+            ctx.lineTo(gx + 14, gy + (gx > 0 ? -9 : 9));
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(gx + 6, gy - 6);
+            ctx.lineTo(gx + 12, gy + 10);
+            ctx.stroke();
+          }
+        }
+
+        // 微小气孔/细胞点阵细节
+        ctx.fillStyle = 'rgba(20, 83, 45, 0.22)';
+        for (let i = 0; i < 420; i++) {
+          const rx = Math.sin(i * 12.9898) * 155;
+          const ry = Math.cos(i * 78.233) * 210;
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, 2.2, 1.4, (i % 5) * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 一级与二级叶脉
+        ctx.strokeStyle = '#dcfce7';
+        for (let side of [-1, 1]) {
+          for (let k = -4; k <= 4; k++) {
+            const sy = k * 46;
+            const len = 160 - Math.abs(k) * 20;
+            ctx.lineWidth = 4 - Math.abs(k) * 0.35;
+            ctx.beginPath();
+            ctx.moveTo(0, sy + 18);
+            ctx.quadraticCurveTo(side * len * 0.55, sy - 6, side * len, sy - 38);
+            ctx.stroke();
+
+            // 三级分支脉
+            ctx.lineWidth = 1.6;
+            for (let b = 0.28; b <= 0.8; b += 0.25) {
+              const bx = side * len * b;
+              const by = sy + 18 - 44 * b;
+              ctx.beginPath();
+              ctx.moveTo(bx, by);
+              ctx.lineTo(bx + side * 26, by - 28);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // 主叶脉
+        ctx.strokeStyle = '#f0fdf4';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(0, -245);
+        ctx.lineTo(0, 265);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = '#334155';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('叶脉标本 · 植物叶片', 360, 674);
+      } else {
+        // 微小印刷字样品
+        ctx.fillStyle = '#fffdf7';
+        ctx.fillRect(0, 0, 720, 720);
+
+        // 纸张纤维颗粒
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+        for (let i = 0; i < 650; i++) {
+          const px = ((i * 97) % 680) + 20;
+          const py = ((i * 53) % 680) + 20;
+          ctx.fillRect(px, py, 3, 1.5);
+        }
+
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(24, 24, 672, 672);
+
+        // 印刷标尺框
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(86, 130, 548, 460);
+
+        // 核心微小“科学”字体与印刷网格点
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 92px "Microsoft YaHei", sans-serif';
+        ctx.fillText('科 学', 360, 285);
+
+        ctx.font = 'bold 34px "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = '#334155';
+        ctx.fillText('微小世界 · 细微观察', 360, 385);
+
+        ctx.font = '19px monospace';
+        ctx.fillStyle = '#475569';
+        ctx.fillText('0.2mm 微小字样  ABCD 1234', 360, 445);
+
+        // 印刷网点阵列（高放大时能看出印刷油墨网点）
+        const dotColors = ['#0ea5e9', '#ec4899', '#eab308', '#1e293b'];
+        for (let r = 0; r < 6; r++) {
+          for (let col = 0; col < 24; col++) {
+            ctx.fillStyle = dotColors[(r + col) % 4];
+            ctx.beginPath();
+            ctx.arc(136 + col * 19, 495 + r * 11, 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 22px sans-serif';
+        ctx.fillText('微小印刷字样片', 360, 646);
+      }
+      return c;
+    }
+
+    const leafCanvas = createSampleCanvas('leaf');
+    const printCanvas = createSampleCanvas('print');
+    const leafTexture = new THREE.CanvasTexture(leafCanvas);
+    leafTexture.colorSpace = THREE.SRGBColorSpace;
+    leafTexture.anisotropy = 4;
+    const printTexture = new THREE.CanvasTexture(printCanvas);
+    printTexture.colorSpace = THREE.SRGBColorSpace;
+    printTexture.anisotropy = 4;
+
+    // =========================================================
+    // 4. 构建 3D 实验室场景与核心器材
+    // =========================================================
+    // 实验台面 y = 0
+    const tableMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createLabTableTexture(), roughness: 0.78, metalness: 0.04 })
+    );
+    tableMesh.position.set(0, -0.12, 0);
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // 样品台底座与样品卡
+    const stageGroup = new THREE.Group();
+    scene.add(stageGroup);
+
+    const stageBase = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.06, 1.55),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.25 })
+    );
+    stageBase.position.set(0, 0.03, 0);
+    stageBase.castShadow = true;
+    stageBase.receiveShadow = true;
+    stageGroup.add(stageBase);
+
+    const sampleCardMat = new THREE.MeshStandardMaterial({
+      map: leafTexture,
+      roughness: 0.55,
+      metalness: 0.02
+    });
+    const sampleCard = new THREE.Mesh(
+      new THREE.BoxGeometry(1.3, 0.014, 1.3),
+      sampleCardMat
+    );
+    sampleCard.position.set(0, 0.067, 0);
+    sampleCard.receiveShadow = true;
+    stageGroup.add(sampleCard);
+
+    // 金属压片角夹
+    const clipMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.8 });
+    for (const [cx, cz] of [[-0.56, -0.56], [0.56, -0.56], [-0.56, 0.56], [0.56, 0.56]]) {
+      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.022, 0.07), clipMat);
+      clip.position.set(cx, 0.08, cz);
+      clip.castShadow = true;
+      stageGroup.add(clip);
+    }
+
+    // 垂直厘米刻度柱 (0–20cm) 位于 x = -1.35, z = -0.25
+    const rulerX = -1.35;
+    const rulerZ = -0.25;
+    const rulerBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.32, 0.08, 28),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.5 })
+    );
+    rulerBase.position.set(rulerX, 0.04, rulerZ);
+    rulerBase.castShadow = true;
+    rulerBase.receiveShadow = true;
+    scene.add(rulerBase);
+
+    const railHeight = 2.48;
+    const railRod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, railHeight, 20),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 })
+    );
+    railRod.position.set(rulerX - 0.12, 0.04 + railHeight * 0.5, rulerZ);
+    railRod.castShadow = true;
+    scene.add(railRod);
+
+    // 刻度尺本体 (0cm 对齐 STAGE_TOP_Y, 20cm 对齐 STAGE_TOP_Y + 20 * CM_TO_WORLD)
+    const rulerFaceHeight = 20 * CM_TO_WORLD * (1024 / (988 - 36));
+    const rulerBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, rulerFaceHeight, 0.04),
+      [
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 }),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 }),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 }),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 }),
+        new THREE.MeshStandardMaterial({ map: createRulerTexture(), roughness: 0.45 }),
+        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 })
+      ]
+    );
+    rulerBar.position.set(rulerX + 0.11, STAGE_TOP_Y + 10 * CM_TO_WORLD, rulerZ);
+    rulerBar.castShadow = true;
+    rulerBar.receiveShadow = true;
+    scene.add(rulerBar);
+
+    // 可升降滑块与凸透镜组件
+    const carriageGroup = new THREE.Group();
+    scene.add(carriageGroup);
+
+    // 滑套
+    const collar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.16, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.4 })
+    );
+    collar.position.set(rulerX - 0.12, 0, rulerZ);
+    collar.castShadow = true;
+    carriageGroup.add(collar);
+
+    // 红色刻度指针
+    const pointerNeedle = new THREE.Mesh(
+      new THREE.ConeGeometry(0.04, 0.16, 12),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3 })
+    );
+    pointerNeedle.rotation.z = -Math.PI * 0.5;
+    pointerNeedle.position.set(rulerX - 0.01, 0, rulerZ + 0.05);
+    carriageGroup.add(pointerNeedle);
+
+    // 横向悬臂与手柄连接
+    const armBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.028, 0.85, 16),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.85 })
+    );
+    armBeam.rotation.z = Math.PI * 0.5;
+    armBeam.rotation.y = -0.22;
+    armBeam.position.set(-0.98, 0, -0.14);
+    armBeam.castShadow = true;
+    carriageGroup.add(armBeam);
+
+    // 放大镜组（中心在 x=0, z=0）
+    const lensGroup = new THREE.Group();
+    carriageGroup.add(lensGroup);
+
+    const lensRadius = 0.56;
+    const frameRimMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.26, metalness: 0.82 });
+    const frameRim = new THREE.Mesh(
+      new THREE.TorusGeometry(lensRadius, 0.036, 20, 64),
+      frameRimMat
+    );
+    frameRim.rotation.x = Math.PI * 0.5;
+    frameRim.castShadow = true;
+    lensGroup.add(frameRim);
+
+    // 手柄
+    const handleMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.042, 0.052, 0.42, 18),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.15 })
+    );
+    handleMesh.rotation.z = Math.PI * 0.5;
+    handleMesh.rotation.y = -0.14;
+    handleMesh.position.set(-0.77, 0, -0.04);
+    handleMesh.castShadow = true;
+    lensGroup.add(handleMesh);
+
+    // 双凸透镜光学玻璃体（用标准球体压扁成真正中间厚边缘薄的双凸镜片）
+    const lensGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f7ff,
+      transmission: 0.9,
+      opacity: 1,
+      transparent: true,
+      roughness: 0.04,
+      ior: 1.52,
+      thickness: 0.35,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      reflectivity: 0.9
+    });
+    const lensGlass = new THREE.Mesh(
+      new THREE.SphereGeometry(lensRadius - 0.015, 48, 32),
+      lensGlassMat
+    );
+    lensGlass.scale.set(1, 0.25, 1);
+    lensGlass.castShadow = true;
+    lensGroup.add(lensGlass);
+
+    // 透镜周围高光环（直观体现厚薄变化）
+    const lensEdgeHighlight = new THREE.Mesh(
+      new THREE.TorusGeometry(lensRadius - 0.02, 0.012, 12, 48),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 })
+    );
+    lensEdgeHighlight.rotation.x = Math.PI * 0.5;
+    lensGroup.add(lensEdgeHighlight);
+
+    // 3D 光线折射汇聚路径示意（连接透镜边缘与焦距焦点）
+    const rayGroup = new THREE.Group();
+    scene.add(rayGroup);
+    const rayMat = new THREE.LineBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.65
+    });
+    const rayLines = [];
+    const RAY_COUNT = 6;
+    for (let i = 0; i < RAY_COUNT; i++) {
+      const geom = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()
+      ]);
+      const line = new THREE.Line(geom, rayMat);
+      rayGroup.add(line);
+      rayLines.push(line);
+    }
+
+    // 焦点指示小光斑
+    const focusSpot = new THREE.Mesh(
+      new THREE.CircleGeometry(0.06, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
+    );
+    focusSpot.rotation.x = -Math.PI * 0.5;
+    scene.add(focusSpot);
+
+    // =========================================================
+    // 5. 成像观察窗 <canvas> 实时物理光学渲染
+    // =========================================================
+    const viewCanvas = document.getElementById('view-canvas');
+    const vCtx = viewCanvas.getContext('2d');
+
+    function computeOptics() {
+      const cfg = CURVES[state.curve];
+      const u = state.distanceCm;
+      const f = cfg.focalCm;
+      const diff = u - f;
+
+      let inverted = false;
+      let mag = 1.0;
+      let blurPx = 0;
+      let statusText = '正立 · 较清晰';
+      let statusClass = 'status-pill';
+
+      if (Math.abs(diff) <= 0.65) {
+        // 焦点附近：光线近乎平行或强烈发散，成像极度模糊
+        inverted = false;
+        mag = 4.6;
+        blurPx = 7.5;
+        statusText = '焦距附近 · 模糊';
+        statusClass = 'status-pill soft';
+      } else if (diff < 0) {
+        // 物距 < 焦距：正立放大虚像
+        inverted = false;
+        const ratio = u / f; // 0 .. 1
+        mag = Math.min(4.6, 1.0 + (f / Math.max(1.2, f - u)) * 0.55);
+        // 最佳观察区约在 0.35f ~ 0.90f；太远接近焦点略微起晕，太近放大倍数较小
+        if (ratio > 0.88) {
+          blurPx = (ratio - 0.88) * 38;
+          statusText = '正立 · 略微起晕';
+          statusClass = 'status-pill soft';
+        } else if (mag >= 2.2) {
+          blurPx = 0.2;
+          statusText = '正立 · 明显放大';
+          statusClass = 'status-pill';
+        } else {
+          blurPx = 0;
+          statusText = '正立 · 清晰';
+          statusClass = 'status-pill';
+        }
+      } else {
+        // 物距 > 焦距：倒立实像（随远离焦距逐渐缩小并因未加光屏接收而模糊）
+        inverted = true;
+        mag = Math.max(0.45, Math.min(3.4, f / (u - f)));
+        blurPx = Math.min(8.0, 2.2 + Math.abs(u - f * 1.45) * 0.55);
+        statusText = '倒立 · 模糊';
+        statusClass = 'status-pill invert';
+      }
+
+      return { f, inverted, mag, blurPx, statusText, statusClass };
+    }
+
+    function renderViewWindow(optics) {
+      const w = viewCanvas.width;
+      const h = viewCanvas.height;
+      const src = state.sample === 'leaf' ? leafCanvas : printCanvas;
+
+      vCtx.clearRect(0, 0, w, h);
+      vCtx.fillStyle = '#e2e8f0';
+      vCtx.fillRect(0, 0, w, h);
+
+      // 圆形镜片视场裁剪
+      vCtx.save();
+      vCtx.beginPath();
+      vCtx.arc(w / 2, h / 2, 64, 0, Math.PI * 2);
+      vCtx.clip();
+
+      vCtx.fillStyle = '#ffffff';
+      vCtx.fillRect(0, 0, w, h);
+
+      try {
+        vCtx.filter = optics.blurPx > 0.15 ? `blur(${optics.blurPx.toFixed(1)}px)` : 'none';
+      } catch (_) {
+        vCtx.filter = 'none';
+      }
+
+      vCtx.save();
+      vCtx.translate(w / 2, h / 2);
+      if (optics.inverted) vCtx.rotate(Math.PI);
+
+      // 将 720x720 样品图按放大倍数缩放绘制
+      const baseDrawSize = 94 * optics.mag;
+      vCtx.drawImage(src, -baseDrawSize / 2, -baseDrawSize / 2, baseDrawSize, baseDrawSize);
+      vCtx.restore();
+
+      vCtx.filter = 'none';
+
+      // 镜头玻璃高光与边缘渐晕
+      const gloss = vCtx.createRadialGradient(w / 2 - 22, h / 2 - 22, 6, w / 2, h / 2, 65);
+      gloss.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+      gloss.addColorStop(0.65, 'rgba(255, 255, 255, 0)');
+      gloss.addColorStop(1, 'rgba(15, 23, 42, 0.18)');
+      vCtx.fillStyle = gloss;
+      vCtx.fillRect(0, 0, w, h);
+      vCtx.restore();
+
+      // 镜框外圈
+      vCtx.strokeStyle = '#475569';
+      vCtx.lineWidth = 4;
+      vCtx.beginPath();
+      vCtx.arc(w / 2, h / 2, 64, 0, Math.PI * 2);
+      vCtx.stroke();
+
+      // 右下角比例提示
+      vCtx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      vCtx.font = 'bold 10px sans-serif';
+      vCtx.textAlign = 'right';
+      vCtx.fillText(`${optics.mag.toFixed(1)}×`, w - 8, h - 8);
+    }
+
+    // =========================================================
+    // 6. 同步 3D 模型位置、透镜凸度厚度、光路与 HUD 读数
+    // =========================================================
+    const distSlider = document.getElementById('dist-slider');
+    const distValEl = document.getElementById('dist-val');
+    const obsDistEl = document.getElementById('obs-dist');
+    const obsCurveEl = document.getElementById('obs-curve');
+    const obsSampleEl = document.getElementById('obs-sample');
+    const obsMagEl = document.getElementById('obs-mag');
+    const statusPillEl = document.getElementById('status-pill');
+    const btnSample = document.getElementById('btn-sample');
+    const curveButtons = document.querySelectorAll('#curve-group .seg-btn');
+
+    function syncAll() {
+      const cfg = CURVES[state.curve];
+      const lensY = STAGE_TOP_Y + state.distanceCm * CM_TO_WORLD;
+
+      // 移动 3D 凸透镜滑架
+      carriageGroup.position.y = lensY;
+
+      // 更新 3D 镜片中心厚度（凸度）
+      lensGlass.scale.set(1, cfg.domeScaleY, 1);
+      lensGlassMat.thickness = 0.2 + cfg.domeScaleY * 1.1;
+
+      // 更新 3D 光线路径：从上方平行光穿过透镜边缘折向焦距位置 (y = lensY - f * CM_TO_WORLD)
+      const focalWorldY = lensY - cfg.focalCm * CM_TO_WORLD;
+      const clampedEndY = Math.max(STAGE_TOP_Y + 0.005, focalWorldY);
+
+      for (let i = 0; i < RAY_COUNT; i++) {
+        const angle = (i / RAY_COUNT) * Math.PI * 2;
+        const rx = Math.cos(angle) * (lensRadius * 0.74);
+        const rz = Math.sin(angle) * (lensRadius * 0.74);
+        const pos = rayLines[i].geometry.attributes.position;
+
+        // 顶端入射点 -> 透镜边缘点
+        pos.setXYZ(0, rx, lensY + 0.55, rz);
+        pos.setXYZ(1, rx, lensY, rz);
+
+        // 从透镜往下折向焦点；若台面在焦点之前截断，则按比例算出台面上的光斑落点
+        if (focalWorldY >= STAGE_TOP_Y) {
+          pos.setXYZ(2, 0, focalWorldY, 0);
+        } else {
+          const totalDy = lensY - focalWorldY;
+          const hitRatio = (lensY - STAGE_TOP_Y) / Math.max(0.01, totalDy);
+          pos.setXYZ(2, rx * (1 - hitRatio), STAGE_TOP_Y + 0.005, rz * (1 - hitRatio));
+        }
+        pos.needsUpdate = true;
+      }
+
+      // 地面光斑大小指示汇聚程度
+      if (focalWorldY >= STAGE_TOP_Y) {
+        const spread = Math.max(0.04, (focalWorldY - STAGE_TOP_Y) * 0.35);
+        focusSpot.position.set(0, STAGE_TOP_Y + 0.008, 0);
+        focusSpot.scale.setScalar(spread / 0.06);
+        focusSpot.material.opacity = 0.35;
+      } else {
+        const totalDy = lensY - focalWorldY;
+        const hitRatio = (lensY - STAGE_TOP_Y) / Math.max(0.01, totalDy);
+        const spotRadius = Math.max(0.04, (lensRadius * 0.74) * (1 - hitRatio));
+        focusSpot.position.set(0, STAGE_TOP_Y + 0.008, 0);
+        focusSpot.scale.setScalar(spotRadius / 0.06);
+        focusSpot.material.opacity = Math.min(0.85, 0.25 + (1 - spotRadius / 0.45) * 0.6);
+      }
+
+      // 光学计算与观察窗渲染
+      const optics = computeOptics();
+      renderViewWindow(optics);
+
+      // 更新 HUD 文本
+      distValEl.textContent = `${state.distanceCm.toFixed(1)}cm`;
+      obsDistEl.textContent = `${state.distanceCm.toFixed(1)} cm`;
+      obsCurveEl.textContent = cfg.desc;
+      obsSampleEl.textContent = SAMPLES[state.sample].label;
+      obsMagEl.textContent = optics.inverted
+        ? `约 ${optics.mag.toFixed(1)}× 倒立像`
+        : `约 ${optics.mag.toFixed(1)}× 正立像`;
+      statusPillEl.textContent = optics.statusText;
+      statusPillEl.className = optics.statusClass;
+    }
+
+    // =========================================================
+    // 7. 交互事件、视角重置与父窗口消息桥
+    // =========================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+      showToast('视角已重置');
+    }
+
+    function recordObservation() {
+      const cfg = CURVES[state.curve];
+      const optics = computeOptics();
+      const condition = `凸度=${cfg.label}，镜物距离=${state.distanceCm.toFixed(1)}cm，样品=${SAMPLES[state.sample].label}`;
+      const observation = `成像状态为“${optics.statusText}”，观察倍率为约${optics.mag.toFixed(1)}×（${optics.inverted ? '倒立' : '正立'}）`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前观察现象');
+    }
+
+    distSlider.addEventListener('input', (e) => {
+      state.distanceCm = parseFloat(e.target.value);
+      syncAll();
+    });
+
+    curveButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        curveButtons.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.curve = btn.dataset.curve;
+        syncAll();
+      });
+    });
+
+    btnSample.addEventListener('click', () => {
+      state.sample = state.sample === 'leaf' ? 'print' : 'leaf';
+      sampleCardMat.map = state.sample === 'leaf' ? leafTexture : printTexture;
+      sampleCardMat.needsUpdate = true;
+      btnSample.textContent = `🔍 切换样品：${SAMPLES[state.sample].label}`;
+      syncAll();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', resetView);
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================
+    // 8. 初始化与主动画循环
+    // =========================================================
+    syncAll();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

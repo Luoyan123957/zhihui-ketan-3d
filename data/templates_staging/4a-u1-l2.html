@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>声音的强与弱 · 3D交互实验</title>
+  <script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 16px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: min(360px, calc(50vw - 24px));
+    }
+    .lesson-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: rgba(14, 165, 233, 0.12);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .lesson-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+    .lesson-hint {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    #hud-right {
+      right: 14px;
+      width: 276px;
+      max-width: calc(48vw - 18px);
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .obs-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .obs-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      display: inline-block;
+      transition: background 0.2s;
+    }
+    .obs-dot.active {
+      background: #f59e0b;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+    }
+    .scope-wrap {
+      margin: 4px 0 8px;
+      background: #0f172a;
+      border-radius: 8px;
+      padding: 4px;
+      border: 1px solid rgba(51, 65, 85, 0.7);
+    }
+    #amp-canvas {
+      display: block;
+      width: 100%;
+      height: 74px;
+      border-radius: 5px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 3px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.25);
+      gap: 8px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label { color: #64748b; white-space: nowrap; }
+    .obs-val {
+      font-weight: 600;
+      color: #0f172a;
+      text-align: right;
+    }
+    .meter-track {
+      width: 78px;
+      height: 7px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 5px;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #f59e0b, #ef4444);
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    #control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 10px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      padding: 9px 14px;
+      z-index: 12;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #334155;
+      background: rgba(241, 245, 249, 0.78);
+      padding: 5px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(203, 213, 225, 0.7);
+    }
+    input[type="range"] {
+      width: 112px;
+      accent-color: #d97706;
+      cursor: pointer;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:hover {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+    .btn:active { transform: translateY(0); }
+    .btn-primary {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: 0 4px 12px rgba(217, 119, 6, 0.28);
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      border-color: transparent;
+    }
+    .btn-tension {
+      background: #f8fafc;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+    .btn-tension.loose {
+      background: #e0f2fe;
+      color: #0369a1;
+      border-color: #7dd3fc;
+    }
+    .btn-record {
+      background: #0f766e;
+      color: #ffffff;
+      border-color: transparent;
+    }
+    .btn-record:hover {
+      background: #0d9488;
+      border-color: transparent;
+    }
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 30;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="hud-left" class="hud-card">
+    <div class="lesson-badge">四年级上 · 第一单元 声音</div>
+    <div class="lesson-title">《声音的强与弱》</div>
+    <div class="lesson-hint">提示：拖动滑块改变拨动拉开幅度并点击释放，对照刻度板观察橡皮筋振幅与声强变化。</div>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="obs-header">
+      <div class="obs-title-wrap">
+        <span id="obs-dot" class="obs-dot"></span>
+        <span>振幅显示窗</span>
+      </div>
+      <span style="font-size:11px; color:#64748b;">包络与波形</span>
+    </div>
+    <div class="scope-wrap">
+      <canvas id="amp-canvas" width="240" height="74"></canvas>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">设定拉开幅度</span>
+      <span id="val-pull" class="obs-val">20 mm</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">当前最大振幅</span>
+      <span id="val-amp" class="obs-val">0.0 mm</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">相对声强</span>
+      <span class="obs-val">
+        <span class="meter-track"><span id="meter-fill" class="meter-fill"></span></span>
+        <span id="val-loud">静止</span>
+      </span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label">橡皮筋松紧</span>
+      <span id="val-tension" class="obs-val">标准</span>
+    </div>
+  </div>
+
+  <div id="control-bar">
+    <div class="ctrl-group">
+      <span>拨动拉开幅度 (5–35mm)</span>
+      <input id="slider-pull" type="range" min="5" max="35" step="1" value="20" />
+      <span id="pull-label" style="min-width:42px; text-align:right; color:#b45309;">20mm</span>
+    </div>
+    <button id="btn-pluck" class="btn btn-primary">🎵 拨动释放</button>
+    <button id="btn-tension" class="btn btn-tension">橡皮筋松紧：标准</button>
+    <button id="btn-reset" class="btn">🔄 重置视角</button>
+    <button id="btn-record" class="btn btn-record">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast">已记录当前实验现象</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // --- 场景、相机与渲染器初始化 ---
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+    scene.fog = new THREE.Fog(0xeaf1f8, 12, 26);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    camera.position.set(4, 3.2, 5.5);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    // --- 三点柔光 ---
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.2, 6.6, 4.8);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 18;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // --- 程序化纹理 ---
+    function createWoodDeskTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ead9c3';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 160; i++) {
+        const y = (i / 160) * 512;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(180, 140, 100, 0.14)' : 'rgba(210, 175, 138, 0.16)';
+        ctx.lineWidth = 1 + (i % 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(170, y + Math.sin(i * 0.4) * 8, 340, y - Math.cos(i * 0.3) * 8, 512, y);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 512; g += 64) {
+        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(512, g); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.5);
+      return tex;
+    }
+
+    const BOARD_H = 1.20;
+    const MM_TO_WORLD = 0.0125; // 40mm = 0.50 世界单位
+
+    function createRulerTexture() {
+      const w = 512;
+      const h = 640;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+
+      // 亚克力白底板
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, w, h);
+
+      // 边框
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, w - 8, h - 8);
+
+      // 顶部标题条
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(10, 10, w - 20, 42);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 21px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('振幅毫米刻度板 (mm)', w / 2, 31);
+
+      const centerY = h / 2;
+      const pxPerMm = (MM_TO_WORLD / BOARD_H) * h; // 6.6667 px / mm
+
+      // 中心 0 基准虚线贯穿全宽
+      ctx.strokeStyle = 'rgba(220, 38, 38, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(26, centerY);
+      ctx.lineTo(w - 26, centerY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 刻度线 (-40mm ~ 0 ~ +40mm)
+      const axisX = w * 0.48;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(axisX, centerY - 40 * pxPerMm);
+      ctx.lineTo(axisX, centerY + 40 * pxPerMm);
+      ctx.stroke();
+
+      for (let mm = -40; mm <= 40; mm += 2) {
+        const y = centerY - mm * pxPerMm;
+        const isTen = mm % 10 === 0;
+        const isFive = mm % 5 === 0;
+        const tickLen = isTen ? 52 : isFive ? 34 : 18;
+
+        ctx.strokeStyle = mm === 0 ? '#dc2626' : isTen ? '#0f172a' : '#64748b';
+        ctx.lineWidth = isTen ? 3.5 : isFive ? 2.2 : 1.4;
+
+        ctx.beginPath();
+        ctx.moveTo(axisX - tickLen * 0.45, y);
+        ctx.lineTo(axisX + tickLen, y);
+        ctx.stroke();
+
+        if (isTen) {
+          ctx.fillStyle = mm === 0 ? '#dc2626' : '#0f172a';
+          ctx.font = mm === 0 ? 'bold 24px monospace' : 'bold 20px monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          const label = mm > 0 ? `+${mm}` : `${mm}`;
+          ctx.fillText(label, axisX + tickLen + 14, y);
+        }
+      }
+
+      // 左侧标注 0mm 平衡位置
+      ctx.fillStyle = '#dc2626';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('平衡位置', axisX - 36, centerY);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // --- 实验台面 ---
+    const deskMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: createWoodDeskTexture(), roughness: 0.72, metalness: 0.02 })
+    );
+    deskMesh.position.set(0, -0.12, 0);
+    deskMesh.receiveShadow = true;
+    scene.add(deskMesh);
+
+    // --- 固定底座与两根立柱 ---
+    const REST_Y = 0.86;
+    const SPAN_HALF = 1.42;
+
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.55 });
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.78 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.75 });
+
+    const basePlate = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.14, 1.45), baseMat);
+    basePlate.position.set(0, 0.07, 0);
+    basePlate.castShadow = true;
+    basePlate.receiveShadow = true;
+    scene.add(basePlate);
+
+    for (const side of [-1, 1]) {
+      const px = side * (SPAN_HALF + 0.06);
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 1.18, 24), pillarMat);
+      pillar.position.set(px, 0.73, 0);
+      pillar.castShadow = true; pillar.receiveShadow = true;
+
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.05, 24), baseMat);
+      cap.position.set(px, 1.33, 0);
+      cap.castShadow = true;
+
+      const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.09, 20), brassMat);
+      clamp.position.set(px, REST_Y, 0);
+      clamp.castShadow = true;
+
+      const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.12, 16), brassMat);
+      peg.rotation.z = Math.PI / 2;
+      peg.position.set(px - side * 0.05, REST_Y, 0);
+      peg.castShadow = true;
+
+      scene.add(pillar, cap, clamp, peg);
+    }
+
+    // --- 后方立式毫米刻度板 ---
+    const boardGroup = new THREE.Group();
+    boardGroup.position.set(0, REST_Y, -0.22);
+    scene.add(boardGroup);
+
+    const boardFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(1.02, BOARD_H, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.1 })
+    );
+    boardFrame.castShadow = true;
+    boardFrame.receiveShadow = true;
+    boardGroup.add(boardFrame);
+
+    const boardFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.98, BOARD_H),
+      new THREE.MeshStandardMaterial({ map: createRulerTexture(), roughness: 0.45, metalness: 0.02 })
+    );
+    boardFace.position.z = 0.021;
+    boardFace.receiveShadow = true;
+    boardGroup.add(boardFace);
+
+    const boardStand = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.34, 0.14),
+      baseMat
+    );
+    boardStand.position.set(0, -REST_Y + 0.22, 0);
+    boardStand.castShadow = true;
+    boardGroup.add(boardStand);
+
+    // --- 黄色高弹力橡皮筋 (40段圆柱管道 BufferGeometry 实时变形) ---
+    const SEG_LEN = 44;
+    const SEG_RAD = 12;
+    const BAND_RADIUS_STD = 0.022;
+    const BAND_RADIUS_LOOSE = 0.026;
+
+    const bandPositions = new Float32Array((SEG_LEN + 1) * (SEG_RAD + 1) * 3);
+    const bandNormals = new Float32Array((SEG_LEN + 1) * (SEG_RAD + 1) * 3);
+    const bandIndices = [];
+    for (let i = 0; i < SEG_LEN; i++) {
+      for (let j = 0; j < SEG_RAD; j++) {
+        const a = i * (SEG_RAD + 1) + j;
+        const b = a + SEG_RAD + 1;
+        bandIndices.push(a, b, a + 1);
+        bandIndices.push(b, b + 1, a + 1);
+      }
+    }
+    const bandGeo = new THREE.BufferGeometry();
+    bandGeo.setAttribute('position', new THREE.BufferAttribute(bandPositions, 3));
+    bandGeo.setAttribute('normal', new THREE.BufferAttribute(bandNormals, 3));
+    bandGeo.setIndex(bandIndices);
+
+    const bandMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.38,
+      metalness: 0.05
+    });
+    const bandMesh = new THREE.Mesh(bandGeo, bandMat);
+    bandMesh.castShadow = true;
+    bandMesh.receiveShadow = true;
+    scene.add(bandMesh);
+
+    // --- 3D 残影包络 (上下包络线 + 半透明光影扇面) ---
+    const envPositions = new Float32Array((SEG_LEN + 1) * 2 * 3);
+    const envIndices = [];
+    for (let i = 0; i < SEG_LEN; i++) {
+      const a = i * 2;
+      const b = a + 2;
+      envIndices.push(a, a + 1, b);
+      envIndices.push(a + 1, b + 1, b);
+    }
+    const envGeo = new THREE.BufferGeometry();
+    envGeo.setAttribute('position', new THREE.BufferAttribute(envPositions, 3));
+    envGeo.setIndex(envIndices);
+    const envMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const envMesh = new THREE.Mesh(envGeo, envMat);
+    scene.add(envMesh);
+
+    const upperGhostPts = new Float32Array((SEG_LEN + 1) * 3);
+    const lowerGhostPts = new Float32Array((SEG_LEN + 1) * 3);
+    const upperGhostGeo = new THREE.BufferGeometry();
+    const lowerGhostGeo = new THREE.BufferGeometry();
+    upperGhostGeo.setAttribute('position', new THREE.BufferAttribute(upperGhostPts, 3));
+    lowerGhostGeo.setAttribute('position', new THREE.BufferAttribute(lowerGhostPts, 3));
+    const ghostLineMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0 });
+    const upperGhostLine = new THREE.Line(upperGhostGeo, ghostLineMat);
+    const lowerGhostLine = new THREE.Line(lowerGhostGeo, ghostLineMat);
+    scene.add(upperGhostLine, lowerGhostLine);
+
+    function bandProfileY(u, dispCenter, isPulled, sag) {
+      const sagOffset = -sag * Math.sin(Math.PI * u);
+      if (isPulled) {
+        // 被拨片勾住时呈柔和V形拉弯
+        const tent = 1 - Math.abs(2 * u - 1);
+        const smooth = tent * 0.75 + Math.sin(Math.PI * u) * 0.25;
+        return REST_Y + sagOffset + dispCenter * smooth;
+      }
+      return REST_Y + sagOffset + dispCenter * Math.sin(Math.PI * u);
+    }
+
+    function updateRubberBandGeometry(dispCenter, envMax, isPulled, isLoose) {
+      const radius = isLoose ? BAND_RADIUS_LOOSE : BAND_RADIUS_STD;
+      const sag = isLoose ? 0.036 : 0;
+
+      // 更新中心管状网格
+      let vIdx = 0;
+      for (let i = 0; i <= SEG_LEN; i++) {
+        const u = i / SEG_LEN;
+        const x = THREE.MathUtils.lerp(-SPAN_HALF, SPAN_HALF, u);
+        const cy = bandProfileY(u, dispCenter, isPulled, sag);
+        const uNext = Math.min(1, u + 0.01);
+        const uPrev = Math.max(0, u - 0.01);
+        const dy = bandProfileY(uNext, dispCenter, isPulled, sag) - bandProfileY(uPrev, dispCenter, isPulled, sag);
+        const dx = (uNext - uPrev) * (SPAN_HALF * 2);
+        const len = Math.hypot(dx, dy) || 1;
+        // 法向量在 XY 平面垂直于切线: (-dy, dx)
+        const nyPlane = dx / len;
+        const nxPlane = -dy / len;
+
+        for (let j = 0; j <= SEG_RAD; j++) {
+          const theta = (j / SEG_RAD) * Math.PI * 2;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          const nx = nxPlane * cosT;
+          const ny = nyPlane * cosT;
+          const nz = sinT;
+
+          bandPositions[vIdx * 3] = x + nx * radius;
+          bandPositions[vIdx * 3 + 1] = cy + ny * radius;
+          bandPositions[vIdx * 3 + 2] = nz * radius;
+
+          bandNormals[vIdx * 3] = nx;
+          bandNormals[vIdx * 3 + 1] = ny;
+          bandNormals[vIdx * 3 + 2] = nz;
+          vIdx++;
+        }
+
+        // 更新 3D 残影包络
+        const envOff = envMax * Math.sin(Math.PI * u);
+        const baseY = REST_Y - sag * Math.sin(Math.PI * u);
+        envPositions[i * 6] = x;
+        envPositions[i * 6 + 1] = baseY + envOff;
+        envPositions[i * 6 + 2] = 0;
+        envPositions[i * 6 + 3] = x;
+        envPositions[i * 6 + 4] = baseY - envOff;
+        envPositions[i * 6 + 5] = 0;
+
+        upperGhostPts[i * 3] = x;
+        upperGhostPts[i * 3 + 1] = baseY + envOff;
+        upperGhostPts[i * 3 + 2] = 0.005;
+
+        lowerGhostPts[i * 3] = x;
+        lowerGhostPts[i * 3 + 1] = baseY - envOff;
+        lowerGhostPts[i * 3 + 2] = 0.005;
+      }
+
+      bandGeo.attributes.position.needsUpdate = true;
+      bandGeo.attributes.normal.needsUpdate = true;
+      envGeo.attributes.position.needsUpdate = true;
+      upperGhostGeo.attributes.position.needsUpdate = true;
+      lowerGhostGeo.attributes.position.needsUpdate = true;
+    }
+
+    // --- 金属拨片头与前置滑轨 ---
+    const pickGroup = new THREE.Group();
+    scene.add(pickGroup);
+
+    const railStand = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 1.32, 16), pillarMat);
+    railStand.position.set(0.24, 0.72, 0.24);
+    railStand.castShadow = true;
+    scene.add(railStand);
+
+    const sliderCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.08, 16), baseMat);
+    sliderCollar.position.set(0.24, 0, 0.24);
+    sliderCollar.castShadow = true;
+
+    const pickArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.024, 0.026), pillarMat);
+    pickArm.position.set(0.12, 0, 0.14);
+    pickArm.castShadow = true;
+
+    // 三角形金属拨片头
+    const pickShape = new THREE.Shape();
+    pickShape.moveTo(0, 0.055);
+    pickShape.lineTo(0.06, -0.045);
+    pickShape.lineTo(-0.06, -0.045);
+    pickShape.closePath();
+    const pickGeo = new THREE.ExtrudeGeometry(pickShape, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 });
+    const pickMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.88 });
+    const pickHead = new THREE.Mesh(pickGeo, pickMat);
+    pickHead.position.set(0, -0.01, -0.01);
+    pickHead.rotation.x = 0.2;
+    pickHead.castShadow = true;
+
+    // 小钩槽视觉
+    const hookTip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.016, 0.05), brassMat);
+    hookTip.position.set(0, -0.018, 0.012);
+    hookTip.castShadow = true;
+
+    pickGroup.add(sliderCollar, pickArm, pickHead, hookTip);
+
+    // --- 声波光环池 ---
+    const soundRings = [];
+    const ringGeo = new THREE.TorusGeometry(0.28, 0.012, 10, 48);
+    for (let i = 0; i < 6; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(ringGeo, mat);
+      mesh.position.set(0, REST_Y, 0.02);
+      mesh.visible = false;
+      scene.add(mesh);
+      soundRings.push({ mesh, mat, active: false, age: 0, maxAge: 1.0, power: 1 });
+    }
+
+    function spawnSoundHalo(power) {
+      const slot = soundRings.find(r => !r.active) || soundRings[0];
+      slot.active = true;
+      slot.age = 0;
+      slot.maxAge = 0.75 + power * 0.75; // 拉开越大衰减越久
+      slot.power = power;
+      slot.mesh.visible = true;
+      slot.mesh.scale.setScalar(1);
+      slot.mat.opacity = 0.35 + power * 0.45;
+    }
+
+    // --- 可选 Web Audio 拨弦音 ---
+    let audioCtx = null;
+    function playPluckSound(power, isLoose) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!audioCtx) audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        const baseFreq = isLoose ? 148 : 235;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.96, now + 1.2);
+
+        const vol = 0.04 + power * 0.16; // 音量与拉开幅度正相关
+        const dur = (isLoose ? 0.95 : 1.35) + power * 0.7;
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.05);
+      } catch (_) {}
+    }
+
+    // --- 实验状态 ---
+    const state = {
+      pullMm: 20,           // 5..35mm
+      isLoose: false,       // false=标准, true=较松
+      mode: 'pulled',       // 'pulled' | 'vibrating' | 'idle'
+      currentAmpMm: 0,
+      phase: 0,
+      pickRetractZ: 0,
+      ringCooldown: 0
+    };
+
+    // --- UI 元素绑定 ---
+    const sliderPull = document.getElementById('slider-pull');
+    const pullLabel = document.getElementById('pull-label');
+    const btnPluck = document.getElementById('btn-pluck');
+    const btnTension = document.getElementById('btn-tension');
+    const btnReset = document.getElementById('btn-reset');
+    const btnRecord = document.getElementById('btn-record');
+
+    const obsDot = document.getElementById('obs-dot');
+    const valPull = document.getElementById('val-pull');
+    const valAmp = document.getElementById('val-amp');
+    const valLoud = document.getElementById('val-loud');
+    const meterFill = document.getElementById('meter-fill');
+    const valTension = document.getElementById('val-tension');
+    const ampCanvas = document.getElementById('amp-canvas');
+    const ampCtx = ampCanvas.getContext('2d');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    sliderPull.addEventListener('input', () => {
+      state.pullMm = Number(sliderPull.value);
+      pullLabel.textContent = `${state.pullMm}mm`;
+      valPull.textContent = `${state.pullMm} mm`;
+      // 拖动滑块时拨片立即钩住橡皮筋拉到对应刻度
+      state.mode = 'pulled';
+      state.currentAmpMm = 0;
+    });
+
+    function releasePluck() {
+      state.mode = 'vibrating';
+      state.currentAmpMm = state.pullMm;
+      state.phase = Math.PI * 0.5; // 从正向最大位移释放
+      state.ringCooldown = 0;
+      const power = state.pullMm / 35;
+      spawnSoundHalo(power);
+      playPluckSound(power, state.isLoose);
+    }
+    btnPluck.addEventListener('click', releasePluck);
+
+    btnTension.addEventListener('click', () => {
+      state.isLoose = !state.isLoose;
+      if (state.isLoose) {
+        btnTension.classList.add('loose');
+        btnTension.textContent = '橡皮筋松紧：较松';
+        valTension.textContent = '较松';
+      } else {
+        btnTension.classList.remove('loose');
+        btnTension.textContent = '橡皮筋松紧：标准';
+        valTension.textContent = '标准';
+      }
+    });
+
+    // 支持直接点击3D橡皮筋或拨片释放
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPos = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downPos = { x: e.clientX, y: e.clientY };
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([bandMesh, pickHead, hookTip], false);
+      if (hits.length > 0) releasePluck();
+    });
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+    btnReset.addEventListener('click', resetView);
+
+    function recordObservation() {
+      const condition = `拉开幅度=${state.pullMm}mm，橡皮筋松紧=${state.isLoose ? '较松' : '标准'}`;
+      const observation = `当前最大振幅：${valAmp.textContent}；相对声强：${valLoud.textContent}`;
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition,
+          observation,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前现象至实验日志');
+    }
+    btnRecord.addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    // --- 绘制 240x74 振幅显示窗 (包络 + 正弦波) ---
+    function drawAmplitudeWindow(ampMm, timeSec, isPulled, pullMm, isLoose) {
+      const w = ampCanvas.width;
+      const h = ampCanvas.height;
+      ampCtx.clearRect(0, 0, w, h);
+
+      ampCtx.fillStyle = '#0b1220';
+      ampCtx.fillRect(0, 0, w, h);
+
+      // 网格
+      ampCtx.strokeStyle = 'rgba(56, 189, 248, 0.13)';
+      ampCtx.lineWidth = 1;
+      for (let x = 24; x < w; x += 24) {
+        ampCtx.beginPath(); ampCtx.moveTo(x, 0); ampCtx.lineTo(x, h); ampCtx.stroke();
+      }
+      for (let y = 18; y < h; y += 18) {
+        ampCtx.beginPath(); ampCtx.moveTo(0, y); ampCtx.lineTo(w, y); ampCtx.stroke();
+      }
+
+      // 中心平衡线
+      ampCtx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+      ampCtx.beginPath();
+      ampCtx.moveTo(0, h / 2);
+      ampCtx.lineTo(w, h / 2);
+      ampCtx.stroke();
+
+      const maxPx = h * 0.42;
+      if (isPulled) {
+        const pullPx = (pullMm / 35) * maxPx;
+        ampCtx.strokeStyle = '#facc15';
+        ampCtx.lineWidth = 2;
+        ampCtx.beginPath();
+        ampCtx.moveTo(0, h / 2 - pullPx);
+        ampCtx.lineTo(w, h / 2 - pullPx);
+        ampCtx.stroke();
+        return;
+      }
+
+      const normAmp = ampMm / 35;
+      const envPx = normAmp * maxPx;
+
+      // 上下振幅包络虚线
+      if (normAmp > 0.015) {
+        ampCtx.strokeStyle = 'rgba(245, 158, 11, 0.78)';
+        ampCtx.lineWidth = 1.4;
+        ampCtx.setLineDash([5, 4]);
+        ampCtx.beginPath();
+        for (let x = 0; x <= w; x += 4) {
+          const u = x / w;
+          const shape = Math.sin(u * Math.PI) * 0.35 + 0.65;
+          const y = h / 2 - envPx * shape;
+          if (x === 0) ampCtx.moveTo(x, y); else ampCtx.lineTo(x, y);
+        }
+        ampCtx.stroke();
+        ampCtx.beginPath();
+        for (let x = 0; x <= w; x += 4) {
+          const u = x / w;
+          const shape = Math.sin(u * Math.PI) * 0.35 + 0.65;
+          const y = h / 2 + envPx * shape;
+          if (x === 0) ampCtx.moveTo(x, y); else ampCtx.lineTo(x, y);
+        }
+        ampCtx.stroke();
+        ampCtx.setLineDash([]);
+      }
+
+      // 实时简谐波形
+      const cycles = isLoose ? 14 : 26;
+      const speed = isLoose ? 14 : 26;
+      ampCtx.strokeStyle = normAmp > 0.02 ? '#38bdf8' : '#64748b';
+      ampCtx.lineWidth = 2;
+      ampCtx.beginPath();
+      for (let x = 0; x <= w; x += 2) {
+        const u = x / w;
+        const shape = Math.sin(u * Math.PI) * 0.35 + 0.65;
+        const y = h / 2 + Math.sin(u * cycles - timeSec * speed) * envPx * shape;
+        if (x === 0) ampCtx.moveTo(x, y); else ampCtx.lineTo(x, y);
+      }
+      ampCtx.stroke();
+    }
+
+    // --- 主循环 ---
+    const clock = new THREE.Clock();
+    let totalTime = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      totalTime += dt;
+
+      const sag = state.isLoose ? 0.036 : 0;
+      let dispCenter = 0;
+      let envWorld = 0;
+
+      if (state.mode === 'pulled') {
+        dispCenter = state.pullMm * MM_TO_WORLD;
+        state.pickRetractZ = THREE.MathUtils.lerp(state.pickRetractZ, 0, Math.min(1, dt * 16));
+        pickGroup.position.set(0, REST_Y - sag + dispCenter, state.pickRetractZ);
+        envMat.opacity = 0;
+        ghostLineMat.opacity = 0;
+      } else if (state.mode === 'vibrating') {
+        // 拨片退开到前方安全位
+        state.pickRetractZ = THREE.MathUtils.lerp(state.pickRetractZ, 0.22, Math.min(1, dt * 18));
+        pickGroup.position.set(0, REST_Y + state.pullMm * MM_TO_WORLD, state.pickRetractZ);
+
+        const omega = state.isLoose ? 30 : 56;
+        // 较大拉幅衰减略久一些，呈现更持久的声音
+        const decayBase = state.isLoose ? 1.15 : 0.92;
+        const decayRate = decayBase / (0.65 + (state.pullMm / 35) * 0.65);
+
+        state.phase += omega * dt;
+        state.currentAmpMm *= Math.exp(-decayRate * dt);
+        if (state.currentAmpMm < 0.25) {
+          state.currentAmpMm = 0;
+          state.mode = 'idle';
+        }
+
+        envWorld = state.currentAmpMm * MM_TO_WORLD;
+        dispCenter = Math.sin(state.phase) * envWorld;
+
+        const normAmp = state.currentAmpMm / 35;
+        envMat.opacity = Math.min(0.32, normAmp * 0.36);
+        ghostLineMat.opacity = Math.min(0.85, normAmp * 0.95);
+
+        // 持续发出声波光环
+        if (normAmp > 0.14) {
+          state.ringCooldown -= dt;
+          if (state.ringCooldown <= 0) {
+            spawnSoundHalo(normAmp);
+            state.ringCooldown = 0.22;
+          }
+        }
+      } else {
+        state.pickRetractZ = THREE.MathUtils.lerp(state.pickRetractZ, 0.22, Math.min(1, dt * 12));
+        pickGroup.position.set(0, REST_Y - sag, state.pickRetractZ);
+        envMat.opacity = 0;
+        ghostLineMat.opacity = 0;
+      }
+
+      updateRubberBandGeometry(dispCenter, envWorld, state.mode === 'pulled', state.isLoose);
+
+      // 更新声波光环
+      for (const r of soundRings) {
+        if (!r.active) continue;
+        r.age += dt;
+        const p = r.age / r.maxAge;
+        if (p >= 1) {
+          r.active = false;
+          r.mesh.visible = false;
+          continue;
+        }
+        const maxScale = 2.0 + r.power * 3.4; // 拉开越大光环半径越大
+        r.mesh.scale.setScalar(1 + p * maxScale);
+        r.mat.opacity = (1 - p) * (0.3 + r.power * 0.55);
+      }
+
+      // 更新右上角振幅显示窗与读数
+      drawAmplitudeWindow(state.currentAmpMm, totalTime, state.mode === 'pulled', state.pullMm, state.isLoose);
+
+      if (state.mode === 'pulled') {
+        obsDot.classList.remove('active');
+        valAmp.textContent = `待释放 (${state.pullMm} mm)`;
+        valLoud.textContent = '静止';
+        meterFill.style.width = '0%';
+      } else {
+        valAmp.textContent = `${state.currentAmpMm.toFixed(1)} mm`;
+        const pct = Math.min(100, (state.currentAmpMm / 35) * 100);
+        meterFill.style.width = `${pct.toFixed(0)}%`;
+
+        if (state.currentAmpMm > 24) {
+          obsDot.classList.add('active');
+          valLoud.textContent = '强';
+        } else if (state.currentAmpMm > 14) {
+          obsDot.classList.add('active');
+          valLoud.textContent = '较强';
+        } else if (state.currentAmpMm > 5) {
+          obsDot.classList.add('active');
+          valLoud.textContent = '较弱';
+        } else if (state.currentAmpMm > 0.25) {
+          obsDot.classList.add('active');
+          valLoud.textContent = '微弱';
+        } else {
+          obsDot.classList.remove('active');
+          valLoud.textContent = '静止';
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>

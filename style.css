@@ -362,6 +362,7 @@ button, input, select, textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
   margin-bottom: 24px;
 }
 
@@ -3064,7 +3065,8 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
   .agent-demo-chip { flex-shrink: 0; white-space: nowrap; padding: 4px 6px; }
   .agent-run-panel [data-agent-step="search_curriculum"] { align-items: flex-start; flex-direction: column; gap: 4px; }
   .template-grid { grid-template-columns: minmax(0, 1fr); }
-  .template-filters button { padding: 5px 7px; font-size: 12px; }
+  .template-filters { gap: 6px; }
+  .template-filters button { padding: 5px 7px; font-size: 12px; max-width: 100%; }
   .whiteboard-mode .stage-topbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

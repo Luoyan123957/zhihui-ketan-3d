@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>哪个传热快 · 3D交互实验</title>
+  <script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #eaf1f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #1e293b;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-card {
+      position: fixed;
+      top: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      padding: 12px 16px;
+      z-index: 10;
+    }
+    #hud-left {
+      left: 14px;
+      max-width: min(365px, calc(50vw - 24px));
+    }
+    .lesson-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0369a1;
+      background: rgba(14, 165, 233, 0.12);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 5px;
+    }
+    .lesson-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+    .lesson-hint {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    #hud-right {
+      right: 14px;
+      min-width: 274px;
+      max-width: min(340px, calc(48vw - 24px));
+    }
+    .obs-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .obs-header-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .obs-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      display: inline-block;
+    }
+    .obs-timer {
+      font-family: monospace;
+      font-size: 12px;
+      color: #0369a1;
+      background: rgba(14, 165, 233, 0.1);
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+    .obs-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.28);
+      gap: 8px;
+    }
+    .obs-row:last-child { border-bottom: none; }
+    .obs-label {
+      color: #475569;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .obs-val {
+      font-weight: 600;
+      color: #0f172a;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+    .obs-val.done { color: #dc2626; }
+    .obs-val.rising { color: #d97706; }
+    .obs-val.idle { color: #64748b; }
+
+    #control-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 14px;
+      max-width: calc(100% - 24px);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+      padding: 10px 16px;
+      z-index: 10;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: #334155;
+      font-weight: 600;
+    }
+    .temp-badge {
+      font-family: monospace;
+      font-size: 12.5px;
+      color: #dc2626;
+      background: rgba(239, 68, 68, 0.1);
+      padding: 2px 7px;
+      border-radius: 6px;
+      min-width: 48px;
+      text-align: center;
+    }
+    input[type="range"] {
+      width: 112px;
+      accent-color: #ef4444;
+      cursor: pointer;
+    }
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .toggle-label input {
+      width: 15px;
+      height: 15px;
+      accent-color: #0284c7;
+      cursor: pointer;
+    }
+    .btn {
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .btn:active { transform: translateY(1px); }
+    .btn-heat {
+      background: #ea580c;
+      border-color: #ea580c;
+      color: #ffffff;
+    }
+    .btn-heat:hover { background: #c2410c; border-color: #c2410c; }
+    .btn-heat.paused {
+      background: #f59e0b;
+      border-color: #f59e0b;
+    }
+    .btn-primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #0369a1; border-color: #0369a1; }
+
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.24s ease;
+      z-index: 30;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="hud-left" class="hud-card">
+    <div class="lesson-badge">五年级下 · 第四单元 热</div>
+    <div class="lesson-title">《哪个传热快》</div>
+    <div class="lesson-hint">点击“开始同时加热”将等尺寸棒材底端同时浸入恒温热水槽，观察升温、蜡珠掉落与到达 50°C 用时。</div>
+  </div>
+
+  <div id="hud-right" class="hud-card">
+    <div class="obs-header">
+      <span class="obs-header-left"><span class="obs-dot"></span>等距探头实时观测 (目标 50.0°C)</span>
+      <span class="obs-timer" id="obs-timer">0.0 s</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label"><span class="swatch" style="background:#c86d44"></span>铜条</span>
+      <span class="obs-val idle" id="obs-cu">24.0 °C · 未开始</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label"><span class="swatch" style="background:#cbd5e1;border:1px solid #94a3b8"></span>铝条</span>
+      <span class="obs-val idle" id="obs-al">24.0 °C · 未开始</span>
+    </div>
+    <div class="obs-row">
+      <span class="obs-label"><span class="swatch" style="background:#5b636e"></span>铁条</span>
+      <span class="obs-val idle" id="obs-fe">24.0 °C · 未开始</span>
+    </div>
+    <div class="obs-row" id="row-wood" style="display:none">
+      <span class="obs-label"><span class="swatch" style="background:#b6895b"></span>木条</span>
+      <span class="obs-val idle" id="obs-wood">24.0 °C · 未开始</span>
+    </div>
+  </div>
+
+  <div id="control-bar">
+    <button class="btn btn-heat" id="btn-toggle-heat">▶ 开始同时加热</button>
+
+    <div class="ctrl-group">
+      <span>恒温热水槽水温</span>
+      <input id="bath-temp" type="range" min="60" max="95" step="1" value="80" />
+      <span class="temp-badge" id="bath-temp-val">80°C</span>
+    </div>
+
+    <label class="toggle-label">
+      <input id="toggle-wood" type="checkbox" />
+      <span>加入木条对照</span>
+    </label>
+
+    <button class="btn" id="btn-cool">↺ 冷却重置实验</button>
+    <button class="btn" id="btn-reset-view">🔄 重置视角</button>
+    <button class="btn btn-primary" id="btn-record">📝 记录当前现象</button>
+  </div>
+
+  <div id="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeaf1f8);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 80);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    camera.position.set(4, 3.2, 5.5);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.8, 0);
+    controls.minDistance = 2.0; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI * 0.49; controls.update();
+
+    function resetView() {
+      camera.position.set(4, 3.2, 5.5);
+      controls.target.set(0, 0.8, 0);
+      controls.update();
+    }
+
+    // 三点柔光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0xcbd5e1, 0.55);
+    scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+    dirLight.position.set(4.6, 7.4, 4.8);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    dirLight.shadow.camera.left = -4.5;
+    dirLight.shadow.camera.right = 4.5;
+    dirLight.shadow.camera.top = 4.5;
+    dirLight.shadow.camera.bottom = -4.5;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // 程序化纹理
+    function makeBenchTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e7dfd3';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let y = 0; y < 512; y += 4) {
+        ctx.fillStyle = y % 12 === 0 ? 'rgba(180, 158, 130, 0.16)' : 'rgba(205, 188, 165, 0.10)';
+        ctx.fillRect(0, y, 512, 2);
+      }
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 512; i += 64) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.5);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createBathPanelController() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 128;
+      const ctx = c.getContext('2d');
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      function update(targetTemp, isRunning) {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, 512, 128);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(4, 4, 504, 120);
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('恒温热水槽控制器', 24, 42);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '20px sans-serif';
+        ctx.fillText(isRunning ? '加热状态：恒温保持中' : '加热状态：待机预热', 24, 84);
+
+        // LED 数显窗
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(306, 18, 182, 92);
+        ctx.strokeStyle = isRunning ? '#f97316' : '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(306, 18, 182, 92);
+
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 46px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${targetTemp}°C`, 397, 80);
+
+        // 状态指示灯
+        ctx.fillStyle = isRunning ? '#22c55e' : '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(270, 74, 10, 0, Math.PI * 2);
+        ctx.fill();
+        tex.needsUpdate = true;
+      }
+      update(80, false);
+      return { tex, update };
+    }
+
+    function makeLabelPlateTexture(text, bgHex) {
+      const c = document.createElement('canvas');
+      c.width = 192; c.height = 80;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 192, 80);
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(6, 6, 16, 68);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 38px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, 108, 53);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createProbeScreen(name, accent) {
+      const c = document.createElement('canvas');
+      c.width = 220; c.height = 128;
+      const ctx = c.getContext('2d');
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      function update(temp, reachTime) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 220, 128);
+        ctx.strokeStyle = reachTime !== null ? '#ef4444' : accent;
+        ctx.lineWidth = 5;
+        ctx.strokeRect(4, 4, 212, 120);
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 22px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(name, 14, 34);
+
+        if (reachTime !== null) {
+          ctx.fillStyle = '#fb7185';
+          ctx.font = 'bold 20px monospace';
+          ctx.textAlign = 'right';
+          ctx.fillText(`${reachTime.toFixed(1)}s`, 204, 34);
+        }
+
+        ctx.fillStyle = temp >= 50 ? '#fb7185' : temp >= 34 ? '#fbbf24' : '#38bdf8';
+        ctx.font = 'bold 46px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${temp.toFixed(1)}°C`, 14, 92);
+
+        const ratio = Math.max(0, Math.min(1, (temp - 24) / 56));
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(14, 104, 192, 10);
+        ctx.fillStyle = temp >= 50 ? '#f43f5e' : temp >= 34 ? '#f59e0b' : '#38bdf8';
+        ctx.fillRect(14, 104, 192 * ratio, 10);
+        tex.needsUpdate = true;
+      }
+      update(24.0, null);
+      return { tex, update };
+    }
+
+    // 热传导表面动态渐变 CanvasTexture
+    function createThermalBarTexture(baseRGB, isWood) {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 256;
+      const ctx = c.getContext('2d');
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+
+      function update(temps) {
+        // temps 数组索引 0..N-1 对应从水槽浸没端到顶端的温度
+        const N = temps.length;
+        for (let py = 0; py < 256; py++) {
+          // Canvas y=255 为底端(高温), y=0 为顶端
+          const u = 1 - py / 255;
+          const idxF = u * (N - 1);
+          const i0 = Math.floor(idxF);
+          const i1 = Math.min(N - 1, i0 + 1);
+          const f = idxF - i0;
+          const T = temps[i0] * (1 - f) + temps[i1] * f;
+          const heat = Math.max(0, Math.min(1, (T - 24) / 62));
+
+          let r = baseRGB[0];
+          let g = baseRGB[1];
+          let b = baseRGB[2];
+          if (isWood) {
+            const grain = Math.sin(py * 0.35) * 8;
+            r = Math.min(255, Math.max(0, r + grain));
+            g = Math.min(255, Math.max(0, g + grain * 0.7));
+            b = Math.min(255, Math.max(0, b + grain * 0.4));
+          }
+
+          // 叠加真实热感红橙色渐变
+          if (heat > 0.02) {
+            const tr = 248;
+            const tg = heat < 0.55 ? 115 + (1 - heat / 0.55) * 60 : 58;
+            const tb = 38;
+            const blend = Math.min(0.84, Math.pow(heat, 0.78) * 0.86);
+            r = Math.round(r * (1 - blend) + tr * blend);
+            g = Math.round(g * (1 - blend) + tg * blend);
+            b = Math.round(b * (1 - blend) + tb * blend);
+          }
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillRect(0, py, 64, 1);
+        }
+        tex.needsUpdate = true;
+      }
+      return { tex, update };
+    }
+
+    // 1. 实验台面 (y = 0)
+    const bench = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.24, 5.0),
+      new THREE.MeshStandardMaterial({ map: makeBenchTexture(), roughness: 0.78, metalness: 0.05 })
+    );
+    bench.position.set(0, -0.12, 0);
+    bench.receiveShadow = true;
+    scene.add(bench);
+
+    // 2. 恒温热水槽 (居中于桌面 y = 0)
+    const bathGroup = new THREE.Group();
+    const chassisMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.25 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.65 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.85 });
+
+    // 底座加热温控箱
+    const bathBase = new THREE.Mesh(new THREE.BoxGeometry(3.46, 0.24, 1.54), chassisMat);
+    bathBase.position.set(0, 0.12, 0);
+    bathBase.castShadow = true;
+    bathBase.receiveShadow = true;
+    bathGroup.add(bathBase);
+
+    const panelCtrl = createBathPanelController();
+    const controlPanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.48, 0.19),
+      new THREE.MeshBasicMaterial({ map: panelCtrl.tex })
+    );
+    controlPanel.position.set(0, 0.12, 0.773);
+    bathGroup.add(controlPanel);
+
+    // 透明水槽腔体 (y = 0.24 .. 0.88)
+    const TANK_W = 3.24;
+    const TANK_H = 0.64;
+    const TANK_D = 1.32;
+    const TANK_Y0 = 0.24;
+    const WATER_TOP_Y = 0.76;
+
+    const tankWallMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe,
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false
+    });
+    const tankBox = new THREE.Mesh(new THREE.BoxGeometry(TANK_W, TANK_H, TANK_D), tankWallMat);
+    tankBox.position.set(0, TANK_Y0 + TANK_H / 2, 0);
+    tankBox.renderOrder = 3;
+    bathGroup.add(tankBox);
+
+    const tankEdges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(TANK_W, TANK_H, TANK_D)),
+      new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.68 })
+    );
+    tankEdges.position.copy(tankBox.position);
+    bathGroup.add(tankEdges);
+
+    // 底部加热盘 + 热水体积
+    const heaterPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(3.08, 0.03, 1.18),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.75, roughness: 0.35 })
+    );
+    heaterPlate.position.set(0, TANK_Y0 + 0.015, 0);
+    bathGroup.add(heaterPlate);
+
+    const hotWaterMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.12,
+      depthWrite: false
+    });
+    const hotWater = new THREE.Mesh(new THREE.BoxGeometry(3.14, 0.48, 1.24), hotWaterMat);
+    hotWater.position.set(0, TANK_Y0 + 0.27, 0);
+    hotWater.renderOrder = 2;
+    bathGroup.add(hotWater);
+
+    const waterSurface = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.14, 1.24),
+      new THREE.MeshStandardMaterial({
+        color: 0xbae6fd,
+        transparent: true,
+        opacity: 0.44,
+        roughness: 0.1,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    waterSurface.rotation.x = -Math.PI / 2;
+    waterSurface.position.set(0, WATER_TOP_Y, 0);
+    waterSurface.renderOrder = 2;
+    bathGroup.add(waterSurface);
+
+    // 两侧垂直导向立柱 (保证升降横梁在“待机悬停”和“浸入加热”时始终牢牢固定无悬空)
+    [-1.56, 1.56].forEach((px) => {
+      const postBase = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.26), darkMetalMat);
+      postBase.position.set(px, 0.28, -0.14);
+      bathGroup.add(postBase);
+
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.52, 16), steelMat);
+      post.position.set(px, 1.04, -0.14);
+      post.castShadow = true;
+      bathGroup.add(post);
+    });
+
+    scene.add(bathGroup);
+
+    // 3. 上升水汽微粒
+    const STEAM_COUNT = 36;
+    const steamGeo = new THREE.SphereGeometry(0.038, 8, 8);
+    const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.36, depthWrite: false });
+    const steamInst = new THREE.InstancedMesh(steamGeo, steamMat, STEAM_COUNT);
+    steamInst.renderOrder = 4;
+    scene.add(steamInst);
+
+    const steamData = [];
+    for (let i = 0; i < STEAM_COUNT; i++) {
+      steamData.push({
+        x: (Math.random() - 0.5) * 2.8,
+        y: WATER_TOP_Y + Math.random() * 0.65,
+        z: (Math.random() - 0.5) * 0.9,
+        speed: 0.22 + Math.random() * 0.22,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    // 4. 可升降横梁与等尺寸四根实验棒 (铜/铝/铁/木)
+    const rackGroup = new THREE.Group();
+    const RACK_IMMERSED_Y = 0;      // 浸入状态偏移
+    const RACK_LIFTED_Y = 0.34;     // 未开始前刚脱离水面上方
+    rackGroup.position.y = RACK_LIFTED_Y;
+    scene.add(rackGroup);
+
+    // 横梁（横跨两立柱）
+    const crossBar = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.07, 0.14), darkMetalMat);
+    crossBar.position.set(0, 1.05, -0.14);
+    crossBar.castShadow = true;
+    rackGroup.add(crossBar);
+
+    [-1.56, 1.56].forEach((px) => {
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.13, 16), darkMetalMat);
+      sleeve.position.set(px, 1.05, -0.14);
+      rackGroup.add(sleeve);
+    });
+
+    const N_NODES = 28;
+    const PROBE_NODE = 18;
+    const WAX_NODE = 21;
+    const BAR_W = 0.15;
+    const BAR_H = 1.56;
+    const BAR_D = 0.065;
+    const BAR_BASE_Y = 0.48; // 浸入后底端位于 y = 0.48 (水深 0.28)
+
+    const barConfigs = [
+      {
+        id: 'cu', name: '铜条', hex: '#c86d44', baseRGB: [200, 109, 68],
+        metalness: 0.82, roughness: 0.25, isWood: false,
+        alpha: 0.100, hLoss: 0.005, obsEl: document.getElementById('obs-cu')
+      },
+      {
+        id: 'al', name: '铝条', hex: '#cbd5e1', baseRGB: [215, 222, 230],
+        metalness: 0.85, roughness: 0.22, isWood: false,
+        alpha: 0.059, hLoss: 0.0045, obsEl: document.getElementById('obs-al')
+      },
+      {
+        id: 'fe', name: '铁条', hex: '#5b636e', baseRGB: [95, 103, 114],
+        metalness: 0.72, roughness: 0.42, isWood: false,
+        alpha: 0.022, hLoss: 0.0030, obsEl: document.getElementById('obs-fe')
+      },
+      {
+        id: 'wood', name: '木条', hex: '#b6895b', baseRGB: [182, 137, 91],
+        metalness: 0.02, roughness: 0.86, isWood: true,
+        alpha: 0.0004, hLoss: 0.018, obsEl: document.getElementById('obs-wood')
+      }
+    ];
+
+    const bars = [];
+
+    barConfigs.forEach((cfg) => {
+      const unitGroup = new THREE.Group();
+      const temps = new Float32Array(N_NODES).fill(24.0);
+      const thermTex = createThermalBarTexture(cfg.baseRGB, cfg.isWood);
+      thermTex.update(temps);
+
+      const barMat = new THREE.MeshStandardMaterial({
+        map: thermTex.tex,
+        metalness: cfg.metalness,
+        roughness: cfg.roughness
+      });
+      const barMesh = new THREE.Mesh(new THREE.BoxGeometry(BAR_W, BAR_H, BAR_D), barMat);
+      barMesh.position.set(0, BAR_BASE_Y + BAR_H / 2, 0.02);
+      barMesh.castShadow = true;
+      barMesh.receiveShadow = true;
+      unitGroup.add(barMesh);
+
+      // 绝缘隔热夹持臂（连接横梁）
+      const clampArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.075, 0.24), darkMetalMat);
+      clampArm.position.set(0, 1.05, -0.05);
+      clampArm.castShadow = true;
+      unitGroup.add(clampArm);
+
+      // 材质铭牌
+      const plate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.26, 0.11),
+        new THREE.MeshBasicMaterial({ map: makeLabelPlateTexture(cfg.name, cfg.hex) })
+      );
+      plate.position.set(0, 1.05, 0.074);
+      unitGroup.add(plate);
+
+      // 等距同一高度电子温度探头 (对应 PROBE_NODE 位置)
+      const probeY = BAR_BASE_Y + 0.28 + (PROBE_NODE / (N_NODES - 1)) * (BAR_H - 0.28);
+      const probeClip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.06, 0.095),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 })
+      );
+      probeClip.position.set(0, probeY, 0.02);
+      unitGroup.add(probeClip);
+
+      const probeScreenCtrl = createProbeScreen(cfg.name, cfg.hex);
+      const displayBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.38, 0.22, 0.06),
+        darkMetalMat
+      );
+      displayBox.position.set(0, probeY + 0.18, -0.09);
+      displayBox.rotation.x = -0.14;
+      displayBox.castShadow = true;
+      unitGroup.add(displayBox);
+
+      const displayPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.34, 0.19),
+        new THREE.MeshBasicMaterial({ map: probeScreenCtrl.tex })
+      );
+      displayPlane.position.set(0, probeY + 0.18, -0.058);
+      displayPlane.rotation.x = -0.14;
+      unitGroup.add(displayPlane);
+
+      // 黄色示踪蜡珠 (位于探头上方同一高度 WAX_NODE)
+      const waxY = BAR_BASE_Y + 0.28 + (WAX_NODE / (N_NODES - 1)) * (BAR_H - 0.28);
+      const waxBead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.048, 16, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.05 })
+      );
+      waxBead.position.set(0, waxY, 0.072);
+      waxBead.castShadow = true;
+      unitGroup.add(waxBead);
+
+      rackGroup.add(unitGroup);
+
+      bars.push({
+        cfg,
+        unitGroup,
+        temps,
+        thermTex,
+        probeScreenCtrl,
+        waxBead,
+        waxHomeY: waxY,
+        waxVy: 0,
+        waxState: 'solid', // solid | melting | dropped
+        reachTime: null
+      });
+    });
+
+    // 状态
+    const state = {
+      running: false,
+      started: false,
+      bathTemp: 80,
+      includeWood: false,
+      elapsed: 0
+    };
+
+    function layoutBars() {
+      const positions3 = [-0.92, 0, 0.92];
+      const positions4 = [-1.11, -0.37, 0.37, 1.11];
+      const posArr = state.includeWood ? positions4 : positions3;
+      bars.forEach((b, idx) => {
+        if (b.cfg.id === 'wood') {
+          b.unitGroup.visible = state.includeWood;
+          if (state.includeWood) b.unitGroup.position.x = posArr[3];
+        } else {
+          b.unitGroup.visible = true;
+          b.unitGroup.position.x = posArr[idx];
+        }
+      });
+      document.getElementById('row-wood').style.display = state.includeWood ? 'flex' : 'none';
+    }
+    layoutBars();
+
+    const timerEl = document.getElementById('obs-timer');
+    const btnToggleHeat = document.getElementById('btn-toggle-heat');
+    const bathTempSlider = document.getElementById('bath-temp');
+    const bathTempVal = document.getElementById('bath-temp-val');
+    const toggleWood = document.getElementById('toggle-wood');
+
+    function refreshHUD() {
+      timerEl.textContent = `${state.elapsed.toFixed(1)} s`;
+      panelCtrl.update(state.bathTemp, state.running);
+
+      bars.forEach((b) => {
+        const probeTemp = b.temps[PROBE_NODE];
+        b.probeScreenCtrl.update(probeTemp, b.reachTime);
+
+        const el = b.cfg.obsEl;
+        if (b.reachTime !== null) {
+          const waxTxt = b.waxState === 'dropped' ? '蜡珠已掉落' : '蜡珠软化';
+          el.textContent = `${probeTemp.toFixed(1)} °C · 达50°C用时 ${b.reachTime.toFixed(1)}s (${waxTxt})`;
+          el.className = 'obs-val done';
+        } else if (state.started) {
+          el.textContent = `${probeTemp.toFixed(1)} °C · 升温中`;
+          el.className = probeTemp > 26 ? 'obs-val rising' : 'obs-val idle';
+        } else {
+          el.textContent = `${probeTemp.toFixed(1)} °C · 未开始`;
+          el.className = 'obs-val idle';
+        }
+      });
+    }
+
+    btnToggleHeat.addEventListener('click', () => {
+      state.running = !state.running;
+      if (state.running) state.started = true;
+      btnToggleHeat.textContent = state.running ? '⏸ 暂停加热' : '▶ 继续同时加热';
+      btnToggleHeat.classList.toggle('paused', state.running);
+      refreshHUD();
+    });
+
+    bathTempSlider.addEventListener('input', (e) => {
+      state.bathTemp = parseInt(e.target.value, 10);
+      bathTempVal.textContent = `${state.bathTemp}°C`;
+      refreshHUD();
+    });
+
+    toggleWood.addEventListener('change', (e) => {
+      state.includeWood = e.target.checked;
+      layoutBars();
+      refreshHUD();
+    });
+
+    function coolReset() {
+      state.running = false;
+      state.started = false;
+      state.elapsed = 0;
+      btnToggleHeat.textContent = '▶ 开始同时加热';
+      btnToggleHeat.classList.remove('paused');
+
+      bars.forEach((b) => {
+        b.temps.fill(24.0);
+        b.thermTex.update(b.temps);
+        b.reachTime = null;
+        b.waxState = 'solid';
+        b.waxVy = 0;
+        b.waxBead.position.set(0, b.waxHomeY, 0.072);
+        b.waxBead.scale.set(1, 1, 1);
+      });
+      refreshHUD();
+    }
+
+    document.getElementById('btn-cool').addEventListener('click', coolReset);
+    document.getElementById('btn-reset-view').addEventListener('click', resetView);
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function recordObservation() {
+      const activeBars = bars.filter((b) => b.cfg.id !== 'wood' || state.includeWood);
+      const summary = activeBars.map((b) => {
+        const t = b.temps[PROBE_NODE].toFixed(1);
+        const rt = b.reachTime !== null ? `达50°C用时${b.reachTime.toFixed(1)}s` : '未达50°C';
+        return `${b.cfg.name}${t}°C(${rt})`;
+      }).join('；');
+
+      window.parent.postMessage({
+        type: 'SANDBOX_TELEMETRY',
+        record: {
+          condition: `恒温水槽 ${state.bathTemp}°C，已加热 ${state.elapsed.toFixed(1)}s，对照含木条：${state.includeWood ? '是' : '否'}`,
+          observation: summary,
+          conclusion: '待多组对照后归纳'
+        }
+      }, '*');
+      showToast('已记录当前各棒材温度与用时数据');
+    }
+
+    document.getElementById('btn-record').addEventListener('click', recordObservation);
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'SANDBOX_CONTROL') {
+        const cmd = event.data.command || event.data || {};
+        if (cmd.reset) resetView();
+        if (cmd.record) recordObservation();
+      }
+    });
+
+    // 1D 热传导数值步进
+    const dx = 1 / (N_NODES - 1);
+    const invDx2 = 1 / (dx * dx);
+    const nextTemps = new Float32Array(N_NODES);
+
+    function stepHeatConduction(dt) {
+      const substeps = 12;
+      const subDt = dt / substeps;
+      const ambient = 24.0;
+
+      bars.forEach((b) => {
+        const { alpha, hLoss } = b.cfg;
+        const T = b.temps;
+        for (let s = 0; s < substeps; s++) {
+          T[0] = state.bathTemp;
+          nextTemps[0] = state.bathTemp;
+          for (let i = 1; i < N_NODES - 1; i++) {
+            const lap = (T[i - 1] - 2 * T[i] + T[i + 1]) * invDx2;
+            nextTemps[i] = T[i] + subDt * (alpha * lap - hLoss * (T[i] - ambient));
+          }
+          // 顶端绝热-对流边界
+          const lapTop = 2 * (T[N_NODES - 2] - T[N_NODES - 1]) * invDx2;
+          nextTemps[N_NODES - 1] = T[N_NODES - 1] + subDt * (alpha * lapTop - hLoss * (T[N_NODES - 1] - ambient));
+          T.set(nextTemps);
+        }
+
+        if (b.reachTime === null && T[PROBE_NODE] >= 50.0) {
+          b.reachTime = state.elapsed;
+        }
+        b.thermTex.update(T);
+      });
+    }
+
+    const dummy = new THREE.Object3D();
+    let lastTime = performance.now();
+    let hudAccum = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // 横梁平滑升降：开始后同时浸入恒温水槽
+      const targetRackY = state.started ? RACK_IMMERSED_Y : RACK_LIFTED_Y;
+      rackGroup.position.y += (targetRackY - rackGroup.position.y) * Math.min(1, dt * 8.5);
+
+      const immersedReady = Math.abs(rackGroup.position.y - RACK_IMMERSED_Y) < 0.04;
+      if (state.running && immersedReady) {
+        state.elapsed += dt;
+        stepHeatConduction(dt);
+      }
+
+      // 蜡珠软化与掉落动画
+      bars.forEach((b) => {
+        if (b.waxState === 'solid' && b.temps[WAX_NODE] >= 46.5) {
+          b.waxState = 'melting';
+        }
+        if (b.waxState === 'melting') {
+          const meltProgress = Math.min(1, (b.temps[WAX_NODE] - 46.5) / 2.2);
+          b.waxBead.scale.set(1 - 0.16 * meltProgress, 1 + 0.48 * meltProgress, 1 - 0.16 * meltProgress);
+          if (meltProgress >= 0.92) {
+            b.waxState = 'dropped';
+            b.waxVy = -0.15;
+          }
+        } else if (b.waxState === 'dropped') {
+          const minY = WATER_TOP_Y + 0.03;
+          if (b.waxBead.position.y > minY) {
+            b.waxVy -= 4.2 * dt;
+            b.waxBead.position.y = Math.max(minY, b.waxBead.position.y + b.waxVy * dt);
+            b.waxBead.scale.set(1.18, 0.72, 1.18);
+          }
+        }
+      });
+
+      // 上升水汽动画
+      const steamFactor = (state.bathTemp - 55) / 40;
+      for (let i = 0; i < STEAM_COUNT; i++) {
+        const s = steamData[i];
+        s.y += s.speed * steamFactor * dt;
+        s.x += Math.sin(now * 0.0015 + s.phase) * 0.06 * dt;
+        if (s.y > WATER_TOP_Y + 0.75) {
+          s.y = WATER_TOP_Y + 0.02;
+          s.x = (Math.random() - 0.5) * 2.8;
+        }
+        const life = (s.y - WATER_TOP_Y) / 0.75;
+        const sc = Math.sin(life * Math.PI) * (0.6 + 0.5 * steamFactor);
+        dummy.position.set(s.x, s.y, s.z);
+        dummy.scale.set(sc, sc * 1.15, sc);
+        dummy.updateMatrix();
+        steamInst.setMatrixAt(i, dummy.matrix);
+      }
+      steamInst.instanceMatrix.needsUpdate = true;
+
+      // 热水颜色微随温度加深暖意
+      const hotRatio = (state.bathTemp - 60) / 35;
+      hotWaterMat.color.setRGB(0.22 + 0.36 * hotRatio, 0.74 - 0.25 * hotRatio, 0.96 - 0.35 * hotRatio);
+
+      hudAccum += dt;
+      if (hudAccum >= 0.12) {
+        hudAccum = 0;
+        refreshHUD();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    refreshHUD();
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
