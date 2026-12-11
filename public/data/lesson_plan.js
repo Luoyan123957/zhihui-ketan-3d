@@ -1,8 +1,10 @@
+import { STUDIO_MODES, studioFaults, studioCases } from './studio_lessons.js';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES } from './fault_inquiry.js';
 
 export const CLASSROOM_FLOW = ['情境引入', '标准实验操作', '易错对比 / 翻车辨析', '实证归纳规律'];
 
 export function lessonFaults(engine, mode) {
+  if (STUDIO_MODES[mode]?.engine === engine) return studioFaults(mode);
   if (engine === 'mechanics' && mode !== 'inclined_plane') return {};
   if (engine === 'optics') {
     if (mode === 'straight') return { misaligned_card: FAULTS.optics.misaligned_card };
@@ -13,6 +15,7 @@ export function lessonFaults(engine, mode) {
 }
 
 export function lessonCases(engine, mode) {
+  if (STUDIO_MODES[mode]?.engine === engine) return studioCases(mode);
   return engine === 'optics' && mode === 'reflect' ? REFLECTION_CASES : FAULT_CASES[engine] || [];
 }
 
@@ -78,7 +81,7 @@ export function buildLessonNotes(lesson, direction) {
     return faults.map(([id, fault]) => ({
       id,
       ...fault,
-      question: trialQuestions[id] || cases.find((entry) => entry.fault === id)?.hints.find(Boolean)
+      question: fault.question || trialQuestions[id] || cases.find((entry) => entry.fault === id)?.hints.find(Boolean)
     }));
   }
   return (observationNotes[lesson.id] || []).map(([label, question, correction]) => ({ label, question, correction }));

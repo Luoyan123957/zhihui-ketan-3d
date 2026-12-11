@@ -1,4 +1,6 @@
+import { createOpticsLesson } from './optics_lessons.js';
 import * as THREE from 'three';
+import { STUDIO_MODES } from '../data/studio_lessons.js';
 import { firstObstructedCard, OPTICS_FAULT_SETTINGS } from './fault_physics.js';
 import { bindScenePicking, createExperimentStudio, createLabTable, createFaultVisuals, createPrincipleLayer, createGlowTexture, createBadgeSprite } from './scene_utils.js';
 export { formatHudMetrics } from './scene_utils.js';
@@ -9,6 +11,7 @@ const mirrorX = 0.35;
 const targetZ = 2.05;
 
 export function createScene(container, callbacks = {}) {
+  if (STUDIO_MODES[callbacks.mode]?.engine === 'optics') return createOpticsLesson(container, callbacks);
   const rig = createExperimentStudio(container, {
     cameraPos: callbacks.mysteryLayout ? [2.75, 6.3, 7.95] : [-3.1, 5.7, 8.8], targetPos: [0, 0.36, 0],
     initialView: callbacks.initialView, lighting: 'darklab', maxDistance: 16

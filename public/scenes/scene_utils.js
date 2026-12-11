@@ -140,7 +140,7 @@ export function createExperimentStudio(container, options = {}) {
     });
   }
 
-  function captureSnapshot() {
+  function captureSnapshot(disclosure) {
     if (disposed || renderer.getContext().isContextLost()) return '';
     const { x: width, y: height } = renderer.getSize(new THREE.Vector2());
     const pixelRatio = renderer.getPixelRatio();
@@ -158,7 +158,21 @@ export function createExperimentStudio(container, options = {}) {
       }
       camera.updateProjectionMatrix();
       renderer.render(scene, camera);
-      return renderer.domElement.toDataURL('image/png');
+      if (!disclosure) return renderer.domElement.toDataURL('image/png');
+      const snapshot = document.createElement('canvas');
+      snapshot.width = 1920;
+      snapshot.height = 1080;
+      const context = snapshot.getContext('2d');
+      context.drawImage(renderer.domElement, 0, 0);
+      context.font = '600 23px "Microsoft YaHei", "PingFang SC", sans-serif';
+      const left = 28;
+      const top = 1021;
+      context.fillStyle = '#152337e8';
+      context.fillRect(left, top, context.measureText(disclosure).width + 32, 38);
+      context.fillStyle = '#f8fafc';
+      context.textBaseline = 'middle';
+      context.fillText(disclosure, left + 16, top + 19);
+      return snapshot.toDataURL('image/png');
     } finally {
       camera.aspect = aspect;
       camera.fov = oldFov;

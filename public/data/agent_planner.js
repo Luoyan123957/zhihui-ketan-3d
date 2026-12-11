@@ -9,7 +9,7 @@ import {
   getFallbackDirections,
   isLunarLesson
 } from './textbook_2022.js';
-import { FAULTS, FAULT_CASES, REFLECTION_CASES } from './fault_inquiry.js';
+import { STUDIO_LESSONS, STUDIO_MODES } from './studio_lessons.js';
 import { lessonFaults, lessonCases } from './lesson_plan.js';
 
 export const AGENT_DEMO_PROMPTS = [
@@ -70,6 +70,16 @@ const VOLUME_HINTS = [
 ];
 
 const KEYWORD_LESSON_RULES = [
+  { lessonId: '6a-u4-l1', pattern: /奥斯特|磁针偏转/ },
+  { lessonId: '6a-u4-l2', pattern: /电磁铁|铁钉线圈/ },
+  { lessonId: '6a-u1-l1', pattern: /放大镜|凸透镜/ },
+  { lessonId: '6a-u2-l2', pattern: /昼夜交替|晨昏线/ },
+  { lessonId: '6a-u2-l3', pattern: /四季|春分|秋分|夏至|冬至/ },
+  { lessonId: '5a-u2-l3', pattern: /火山|岩浆/ },
+  { lessonId: '2a-u1-l3', pattern: /太阳.*位置.*方向/ },
+  { lessonId: '1b-u1-l2', pattern: /谁轻谁重|托盘天平/ },
+  { lessonId: '3b-u1-l2', pattern: /曲线运动|弯道.*轨|直线.*曲线/ },
+  { lessonId: '4a-u3-l3', pattern: /设计.*小车|气球.*小车|橡皮筋.*(?:动力|小车)/ },
   { lessonId: '5a-u3-l2', pattern: /机械摆钟|等时性/ },
   { lessonId: '5a-u3-l4', pattern: /制作钟摆|秒摆/ },
   { lessonId: '5a-u3-l3', pattern: /摆的快慢|单摆|摆长|半摆|摆锤|摆绳/ },
@@ -121,8 +131,10 @@ const CONTROL_WHITELISTS = {
   }
 };
 
-function sanitizeControl(engine, rawControl = {}) {
-  const spec = CONTROL_WHITELISTS[engine];
+function sanitizeControl(engine, rawControl = {}, mode = rawControl.mode) {
+  const studio = STUDIO_MODES[mode];
+  const spec = studio ? { keys: ['mode', 'start', 'reset', 'resetFault', 'record', ...studio.controls.map(([key]) => key)] }
+    : CONTROL_WHITELISTS[engine];
   if (!spec) {
     return rawControl && typeof rawControl === 'object' && Object.hasOwn(rawControl, 'reset')
       ? { reset: Boolean(rawControl.reset) }
@@ -139,7 +151,7 @@ function sanitizeControl(engine, rawControl = {}) {
 
 function inferEngineAndMode(lesson, direction) {
   const engine = direction?.engineType || lesson?.presetEngine || 'ai_sandbox';
-  let mode = direction?.initialPreset?.mode || LESSON_DEFAULT_MODES[lesson?.id] || null;
+  let mode = direction?.initialPreset?.mode || STUDIO_LESSONS[lesson?.id]?.mode || LESSON_DEFAULT_MODES[lesson?.id] || null;
   if (!mode && engine === 'optics') {
     const title = String(lesson?.title || '');
     if (/反射|平面镜/.test(title)) mode = 'reflect';
@@ -190,6 +202,7 @@ function pickTrialAndMysteryFaults(engine, mode, goalText = '', focusFaultId = n
 }
 
 function buildFaultTrialControl(engine, mode, faultId) {
+  if (STUDIO_MODES[mode]) return { mode, ...STUDIO_MODES[mode].baseline };
   if (engine === 'pendulum') {
     return sanitizeControl(engine, {
       lengthCm: 30,
@@ -231,6 +244,8 @@ function buildFaultTrialControl(engine, mode, faultId) {
 }
 
 function buildStandardControl(engine, mode, lesson, isRepair = false) {
+  const studio = STUDIO_MODES[mode];
+  if (studio) return { mode, ...studio.baseline, start: Boolean(studio.run), resetFault: true };
   if (engine === 'pendulum') {
     return sanitizeControl(engine, {
       lengthCm: lesson?.id === '5a-u3-l4' ? 25 : 30,
@@ -287,7 +302,7 @@ function buildStandardControl(engine, mode, lesson, isRepair = false) {
 
 function buildFaultEnginePlaybook(lesson, engine, mode, focusFaultId, goalText) {
   const { trialFault, mysteryFault } = pickTrialAndMysteryFaults(engine, mode, goalText, focusFaultId);
-  const trialSpec = FAULTS[engine]?.[trialFault];
+  const trialSpec = lessonFaults(engine, mode)[trialFault];
   const cases = lessonCases(engine, mode);
   const mysteryCase = cases.find((c) => c.fault === mysteryFault) || cases[0];
   const mysteryPhenomenon = mysteryCase?.phenomenon || '观察 3D 实验台出现的异常现象，结合证据排查真正原因。';
@@ -325,7 +340,13 @@ function buildFaultEnginePlaybook(lesson, engine, mode, focusFaultId, goalText) 
     }
   };
 
-  const copy = engineLabels[engine];
+  const studio = STUDIO_MODES[mode];
+  const copy = studio ? {
+    stdGoal: '用规范操作建立可比较的观测基准。',
+    stdSay: studio.question,
+    repairGoal: '复位并按相同条件重做，对照修复前后的现象。',
+    repairSay: lessonFaults(engine, mode)[mysteryFault]?.correction + ' ' + studio.question
+  } : engineLabels[engine];
   return [
     {
       id: 'act-1',
@@ -569,10 +590,7 @@ function buildNonFaultPlaybook(lesson, engine, mode) {
 
 export function getDefaultPlaybookForLesson(lesson, direction = null, focusFaultId = null, goalText = '') {
   const { engine, mode } = inferEngineAndMode(lesson, direction);
-  const isFaultEngine = engine === 'pendulum'
-    || engine === 'circuit'
-    || (engine === 'mechanics' && mode === 'inclined_plane')
-    || (engine === 'optics' && (mode === 'straight' || mode === 'reflect'));
+  const isFaultEngine = Object.keys(lessonFaults(engine, mode)).length > 0;
 
   const acts = isFaultEngine
     ? buildFaultEnginePlaybook(lesson, engine, mode, focusFaultId, goalText)
@@ -580,6 +598,7 @@ export function getDefaultPlaybookForLesson(lesson, direction = null, focusFault
 
   return {
     lessonId: lesson?.id || 'custom',
+    ...(STUDIO_MODES[mode] && { studioMode: mode }),
     title: `《${lesson?.title || '科学探究'}》课堂 3D 演练剧本`,
     goalSummary: goalText
       ? `围绕“${goalText}”编排 ${acts.length} 幕交互式 3D 教学流程。`
@@ -901,7 +920,7 @@ export async function planLessonWithAgent(goalText, context = {}, options = {}) 
 
   const verifiedIds = Array.isArray(options?.verifiedTemplateIds) ? options.verifiedTemplateIds : [];
   const hasVerifiedTemplate = lesson.presetEngine === 'ai_sandbox' && verifiedIds.includes(lesson.id);
-  const faultLabel = matchedFaultId ? FAULTS[engine]?.[matchedFaultId]?.label : null;
+  const faultLabel = matchedFaultId ? lessonFaults(engine, mode)[matchedFaultId]?.label : null;
 
   const toolSteps = [
     {

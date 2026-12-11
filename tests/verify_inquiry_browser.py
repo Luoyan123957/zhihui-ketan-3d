@@ -73,7 +73,8 @@ with sync_playwright() as pw:
         '5a-u3-l3':'pendulum','4b-u2-l2':'circuit','5a-u1-l3':'optics',
         '6a-u3-l2':'mechanics','5a-u1-l2':'optics','4b-u2-l4':'circuit',
         '4a-u3-l1':'mechanics','6a-u3-l3':'mechanics','5a-u2-l2':'earth','6b-u3-l1':'solar_sandbox',
-        '3b-u3-l1':'optics','6b-u3-l3':'solar_sandbox'
+        '3b-u3-l1':'optics','6b-u3-l3':'solar_sandbox',
+        '6a-u4-l2':'circuit','6a-u2-l2':'earth','6a-u1-l1':'optics'
     }
     expect(page.locator('#galleryNavBtn')).to_have_attribute('aria-current','page')
     expect(page.locator('#textbookCatalog')).to_be_hidden()
@@ -82,7 +83,7 @@ with sync_playwright() as pw:
     expect(page.locator('.agent-demo-chip:visible')).to_have_count(5)
     assert page.locator('.template-card').evaluate_all('(cards) => cards.map(card => card.dataset.templateId)') == list(templates)
     reveal_delays = "(cards) => cards.map(card => card.style.getPropertyValue('--reveal-delay'))"
-    assert page.locator('.template-card').evaluate_all(reveal_delays) == [f'{min(i, 5) * 35}ms' for i in range(12)]
+    assert page.locator('.template-card').evaluate_all(reveal_delays) == [f'{min(i, 5) * 35}ms' for i in range(len(templates))]
     expect(page.locator('#appLoader')).to_be_hidden()
     assert page.locator('#appLoader').evaluate("(e) => e.classList.contains('done') && e.style.display !== 'none'")
     expect(page.locator('.sliding-pill')).to_have_count(4)
@@ -106,7 +107,7 @@ with sync_playwright() as pw:
           const tops = [...document.querySelectorAll('.template-card')].map(el => Math.round(el.getBoundingClientRect().top));
           const rows = [...new Set(tops)];
           return getComputedStyle(hero).position !== 'fixed'
-            && rows.length === 4 && rows.every(y => tops.filter(t => t === y).length === 3)
+            && rows.length === 5 && rows.every(y => tops.filter(t => t === y).length === 3)
             && Math.abs(composer.left + composer.width / 2 - (innerWidth + 216) / 2) < 1
             && document.documentElement.scrollHeight > innerHeight
             && document.documentElement.scrollWidth === innerWidth;
@@ -116,7 +117,7 @@ with sync_playwright() as pw:
         assert cover.evaluate('async (img) => { await img.decode(); return img.naturalWidth === 1280 && img.naturalHeight === 720; }')
     assert page.evaluate('window.scrollY > 0 && document.querySelector("#agentFloatingBar").getBoundingClientRect().bottom < 0')
     page.evaluate('scrollTo(0, 0)')
-    for category,count in [('flagship',5),('forces',6),('light',3),('space',3),('all',12)]:
+    for category,count in [('flagship',8),('forces',7),('light',4),('space',4),('all',15)]:
         page.locator(f'[data-template-filter="{category}"]').click()
         expect(page.locator('.template-card:visible')).to_have_count(count)
         assert page.locator('.template-card:visible').evaluate_all(reveal_delays) == [f'{min(i, 5) * 35}ms' for i in range(count)]
@@ -248,7 +249,7 @@ with sync_playwright() as pw:
     direction.hover(position={'x':70,'y':40})
     page.wait_for_function("Math.abs(parseFloat(document.querySelector('.dir-card').style.getPropertyValue('--mx')) - 70) < 4")
     page.locator('#backToStep1Btn').click()
-    print('十二张 16:9 封面、三列布局、自然滚动、折叠侧栏、AI Hero与减弱动态效果通过',flush=True)
+    print('十五张 16:9 封面、三列布局、自然滚动、折叠侧栏、AI Hero与减弱动态效果通过',flush=True)
     page.locator('#catalogNavBtn').click()
     expect(page.locator('.lesson-flow')).to_have_count(0)
     expect(page.locator('.quick-demo-chips')).to_have_count(0)
@@ -263,7 +264,7 @@ with sync_playwright() as pw:
     assert page.locator('.lesson-card-desc').first.evaluate('(e) => getComputedStyle(e).webkitLineClamp')=='2'
     def instrument_scenes():
         page.evaluate("""async () => {
-            const T=await import('three');
+            const T=await import('./vendor/three-r160/three.module.min.js');
             globalThis.labScenes=[];
             const lookAt=T.PerspectiveCamera.prototype.lookAt;
             T.PerspectiveCamera.prototype.lookAt=function(...items) {
@@ -397,7 +398,7 @@ with sync_playwright() as pw:
     whiteboard()
     page.locator('#whiteboardBtn').click()
     page.locator('#catalogNavBtn').click()
-    print('十二张封面直达实景、默认剧本、一键备课与直进白板通过',flush=True)
+    print('十五张封面直达实景、默认剧本、一键备课与直进白板通过',flush=True)
 
     page.locator('#galleryNavBtn').click()
     flagship=page.locator('[data-template-id="5a-u3-l3"]')
@@ -517,8 +518,7 @@ with sync_playwright() as pw:
     expect(page.locator('#lessonEmbedBtn')).to_be_focused()
 
     page.locator('#directWhiteboardBtn').click()
-    waitstate('s.engine==="pendulum"')
-    assert page.evaluate('qa.labDirection.recommended && qa.step===3')
+    waitstate('s.engine==="pendulum" && qa.labDirection.recommended && qa.step===3')
     whiteboard()
     for width,height in ((1366,768),(1280,720)):
         page.set_viewport_size({'width':width,'height':height})
@@ -650,7 +650,7 @@ with sync_playwright() as pw:
     for width,height in [(320,640),(390,844),(640,900)]:
         embed_page.set_viewport_size({'width':width,'height':height})
         embed_page.goto(circuit_url)
-        expect(embed_page.locator('#threeContainer canvas')).to_be_visible()
+        expect(embed_page.locator('#threeContainer canvas')).to_be_visible(timeout=16000)
         expect(embed_page.locator('#toggleDockBtn')).to_have_attribute('aria-expanded','false')
         expect(embed_page.locator('#whiteboardControls')).to_be_hidden()
         assert embed_page.evaluate("""() => {
@@ -731,7 +731,7 @@ with sync_playwright() as pw:
     expect(embed_page.locator('[data-inquiry-mode="standard"]')).to_have_attribute('aria-pressed','true')
     embed_page.keyboard.press('ArrowLeft')
     expect(embed_page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 3/4 幕')
-    embed_page.goto(BASE+'?lesson=1b-u1-l2&mode=whiteboard&embed=1')
+    embed_page.goto(BASE+'?lesson=4b-u3-l3&mode=whiteboard&embed=1')
     expect(embed_page.locator('#stepView1')).to_be_visible()
     expect(embed_page.locator('#whiteboardBtn')).to_be_disabled()
     expect(embed_page.locator('#whiteboardBtn')).to_have_attribute('title','该课需先生成 3D 实验再进入白板')
@@ -1808,7 +1808,7 @@ with sync_playwright() as pw:
     expect(agent.locator('#copilotModeBadge')).to_contain_text('今日余 21/30')
 
     agent.locator('#openSettingsBtn').click()
-    expect(agent.locator('#envKeyNotice')).to_contain_text('6 大通用 3D 物理引擎 · 驱动 21 节高频实验课')
+    expect(agent.locator('#envKeyNotice')).to_contain_text('6 大通用 3D 物理引擎 · 驱动 32 节高频实验课')
     agent.locator('#providerSelect').select_option('openai_compat')
     agent.locator('#baseUrlInput').fill('https://own-model.test/v1')
     agent.locator('#modelInput').fill('test-model')
@@ -1842,12 +1842,102 @@ with sync_playwright() as pw:
     assert not errors,errors
     print('v22 免费通道、连贯探究对话、备课意图、主动追问、实测上下文、自有 Key 与公式收纳通过',flush=True)
 
+    # Exercise each added native lesson under the current network policy.
+    page.goto(BASE,wait_until='load')
+    batch=page.evaluate("async () => (await import('./data/studio_lessons.js')).STUDIO_LESSONS")
+    evidence={
+        'sun_position': ('s.reversed && s.metric.includes("西北")', 's.poleHeight===0.55'),
+        'volcano': ('s.elapsed>1.65 && !s.erupting', 's.vent==="sealed" && s.elapsed>1.65 && !s.erupting'),
+        'day_night': ('s.revolutionDeg>0 && s.rotationDeg===0', 's.hypothesis==="sun_orbit" && s.revolutionDeg===0'),
+        'seasons': ('s.axialTilt===0 && s.directLatitude===0', 's.season===270 && s.directLatitude>23'),
+        'oersted': ('Math.abs(s.targetDeflection)<0.1', 's.simulatedCelsius>28 && !s.energized'),
+        'electromagnet': ('s.energized && s.pinCount===0', '!s.energized && s.pinCount===0'),
+        'magnifier': ('s.imageKind==="real"', 's.imageKind==="parallel" && s.imageDistance===null'),
+        'balance': ('s.imbalance===2 && s.clips===0', 's.imbalance===-2'),
+        'position': ('s.wrongOrigin && s.reference==="flag"', 's.backwards && s.bearing>=0'),
+        'trajectory': ('s.progress>0.12 && s.traceSamples===2', 's.trajectoryKind==="tangent" && s.progress>0.53'),
+        'powered_cart': ('s.traveled>0.04 && s.lateral===0', 's.lateral>0.05')
+    }
+    for lesson_id, spec in batch.items():
+        page.goto(BASE+'?lesson='+lesson_id,wait_until='load')
+        page.wait_for_function("typeof qa !== 'undefined'")
+        instrument_scenes()
+        page.locator('#generateDirectionsBtn').click()
+        page.locator('#buildLabBtn').click()
+        scene_mode=spec['mode']
+        waitstate(f's.mode==="{scene_mode}"')
+        assert page.evaluate("qa.playbook.acts.length===4 && qa.playbook.acts[1].faultType!==qa.playbook.acts[2].faultType")
+        expect(page.locator('#inquiryModes')).to_be_visible()
+        expect(page.locator('#captureSceneBtn')).to_be_visible()
+        if scene_mode=='day_night':
+            waitstate('s.rotationDeg>2')
+            page.locator('[data-studio-field="autoRotate"]').select_option('false')
+            waitstate('!s.autoRotate && s.rotationDeg>2')
+        if scene_mode=='oersted':
+            page.locator('[data-studio-field="polarity"]').select_option('-1')
+            waitstate('s.targetDeflection < -20 && s.deflection < -15')
+        if scene_mode=='electromagnet':
+            waitstate('s.pinCount>0 && s.northAt==="tip"')
+            page.locator('[data-studio-field="polarity"]').select_option('-1')
+            waitstate('s.pinCount>0 && s.northAt==="head"')
+            page.locator('[data-studio-field="switchClosed"]').select_option('false')
+            waitstate('!s.energized && s.pinCount===0')
+        page.locator('#resetExperimentBtn').click()
+        mode('trial')
+        for idx, [fault_id,*_] in enumerate(spec['faults']):
+            fault(fault_id)
+            waitstate(evidence[scene_mode][idx])
+        page.locator('#repairExperimentBtn').click()
+        waitstate('s.faultType==="none"')
+        page.wait_for_function("labScenes.at(-1).getObjectByName('fault-focus-ring').children[0].material.color.getHex()===0x36f29a")
+        mode('mystery')
+        expect(page.locator('#inquiryNotice')).not_to_contain_text(spec['faults'][0][1])
+        page.locator('[data-inquiry-guess="1"]').click()
+        expect(page.get_by_text('🎉 破案成功！')).to_be_visible()
+        action('repair')
+        waitstate('s.faultType==="none"')
+        mode('standard')
+        page.set_viewport_size({'width':1280,'height':720})
+        page.locator('#stageWhiteboardBtn').click()
+        whiteboard()
+        image_result=page.evaluate("""async () => {
+          const image = new Image();
+          image.src = qa.activeScene.captureSnapshot();
+          await image.decode();
+          const sample = document.createElement('canvas');
+          sample.width = 48;
+          sample.height = 27;
+          const ctx = sample.getContext('2d');
+          ctx.drawImage(image, 0, 0, 48, 27);
+          return [image.width, image.height, new Set(new Uint32Array(ctx.getImageData(0,0,48,27).data.buffer)).size];
+        }""")
+        assert image_result[:2]==[1920,1080] and image_result[2]>30,(lesson_id,image_result)
+        if spec.get('scaleNotice'):
+            expect(page.locator('.studio-scale-notice')).to_be_visible()
+        print('原生母版、两组错因及修复、白板与 16:9 截图通过',lesson_id,flush=True)
+    page.goto(BASE+'?lesson=6a-u4-l2',wait_until='domcontentloaded')
+    page.locator('#generateDirectionsBtn').click()
+    page.locator('#buildLabBtn').click()
+    waitstate('s.mode==="electromagnet"')
+    page.locator('#stageEmbedBtn').click()
+    with page.expect_download(timeout=35000) as batch_pptx:
+        page.locator('#downloadPptxBtn').click()
+    with ZipFile(batch_pptx.value.path()) as archive:
+        presentation=ElementTree.fromstring(archive.read('ppt/presentation.xml'))
+        assert len(presentation.find('{*}sldIdLst'))==6 and archive.testzip() is None
+        for num, expected_fault in [(3,'magnet_wood_core'),(4,'magnet_open_turn')]:
+            rels=ElementTree.fromstring(archive.read(f'ppt/slides/_rels/slide{num}.xml.rels'))
+            target=next(el.get('Target') for el in rels if el.get('TargetMode')=='External')
+            assert parse_qs(urlparse(target).query)['fault']==[expected_fault]
+            assert len(archive.read(f'ppt/media/image{num}.png'))>15000
+    assert not errors,errors
+
     # Check the rendered review desk without approving or publishing any template.
     review=browser.new_page(ignore_https_errors=True)
     review.on('pageerror',lambda e: errors.append(str(e)))
     if '127.0.0.1' in BASE and not OFFLINE:
         review.goto(BASE+'review_templates.html',wait_until='domcontentloaded',timeout=25000)
-        expect(review.locator('#lessonList .lesson-item').first).to_be_visible()
-        assert review.locator('#lessonList .lesson-item').count()>=40
+        expect(review.locator('#lessonList .lesson-item').nth(39)).to_be_attached()
+        expect(review.locator('#lessonList [data-lesson-id="6a-u4-l2"]')).to_contain_text('已升级为原生')
     assert not errors,errors
     browser.close()

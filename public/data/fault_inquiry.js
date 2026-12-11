@@ -1,3 +1,5 @@
+import { STUDIO_MODES, studioFaults } from './studio_lessons.js';
+
 export const FAULTS = {
   circuit: {
     short: {
@@ -190,16 +192,18 @@ export const REFLECTION_CASES = [{
   hints: ['', '从侧面看，有一条集中的反射光束指向标靶附近吗？', '追踪入射红光，它停在了哪里？']
 }];
 
-export function findFaultCommand(engine, text) {
-  if (!FAULTS[engine]) return null;
+export function findFaultCommand(engine, text, mode) {
+  const faults = STUDIO_MODES[mode]?.engine === engine ? studioFaults(mode) : FAULTS[engine];
+  if (!faults) return null;
   if (/复位|清除|取消|恢复/.test(text) && /故障|试错|标准|正常/.test(text)) return { resetFault: true };
   if (!/演示|模拟|试错|看看|试试|会怎样/.test(text)) return null;
-  const faultType = Object.keys(FAULTS[engine]).find((id) => FAULTS[engine][id].match.test(text));
+  const faultType = Object.keys(faults).find((id) => text.includes(faults[id].label) || faults[id].match.test(text));
   return faultType ? { faultType } : null;
 }
 
-export function judgeFaultGuess(engine, mystery, guess) {
-  const spec = FAULTS[engine][mystery.fault];
+export function judgeFaultGuess(engine, mystery, guess, mode) {
+  const faults = STUDIO_MODES[mode]?.engine === engine ? studioFaults(mode) : FAULTS[engine];
+  const spec = faults[mystery.fault];
   const text = String(guess).trim();
   const matches = mystery.suspects.map((suspect, index) => text.includes(suspect) ? index : -1).filter((index) => index >= 0);
   const numbered = /^(?:我选|选)?\s*第?\s*([123])\s*(?:号|项|个)?[。.]?$/.exec(text);

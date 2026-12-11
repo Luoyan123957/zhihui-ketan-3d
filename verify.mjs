@@ -30,6 +30,7 @@ import { buildLessonHtml, buildStudentWorksheetHtml } from './public/data/export
 import { encodeClassroomQr } from './public/data/classroom_qr.js';
 import { buildLessonNotes } from './public/data/lesson_plan.js';
 import { AGENT_DEMO_PROMPTS, getDefaultPlaybookForLesson, planLessonWithAgent, classifyHomeIntent, decideHomeRoute } from './public/data/agent_planner.js';
+import { STUDIO_LESSONS } from './public/data/studio_lessons.js';
 import { FEATURED_TEMPLATES } from './public/data/template_covers.js';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './public/data/fault_inquiry.js';
 import {
@@ -57,10 +58,10 @@ const REMOVED_IDS = `
 
 const ENGINE_LESSONS = {
   pendulum: ['5a-u3-l2', '5a-u3-l3', '5a-u3-l4'],
-  circuit: ['4b-u2-l1', '4b-u2-l2', '4b-u2-l3', '4b-u2-l4'],
-  earth: ['5a-u2-l2', '6a-u2-l1'],
-  optics: ['5a-u1-l2', '5a-u1-l3', '3b-u3-l1'],
-  mechanics: ['6a-u3-l2', '6a-u3-l3', '4a-u3-l1', '4a-u3-l2', '3b-u1-l3'],
+  circuit: ['4b-u2-l1', '4b-u2-l2', '4b-u2-l3', '4b-u2-l4', '6a-u4-l1', '6a-u4-l2'],
+  earth: ['5a-u2-l2', '6a-u2-l1', '5a-u2-l3', '6a-u2-l2', '6a-u2-l3'],
+  optics: ['5a-u1-l2', '5a-u1-l3', '3b-u3-l1', '2a-u1-l3', '6a-u1-l1'],
+  mechanics: ['6a-u3-l2', '6a-u3-l3', '4a-u3-l1', '4a-u3-l2', '3b-u1-l3', '1b-u1-l2', '3b-u1-l1', '3b-u1-l2', '4a-u3-l3'],
   solar_sandbox: ['6b-u3-l1', '6b-u3-l2', '6b-u3-l3', '3b-u3-l2']
 };
 
@@ -114,9 +115,25 @@ async function testCurriculumData() {
     assert.ok(prompt.includes(lesson.interactionBlueprint));
     assert.ok(prompt.includes(lesson.equipmentList.join('、')));
   }
+  assert.equal(builtIn.size, 32);
+  assert.equal(Object.keys(STUDIO_LESSONS).length, 11);
+  for (const [id, studio] of Object.entries(STUDIO_LESSONS)) {
+    const { lesson } = getLessonLocationById(id);
+    assert.equal(studio.engine, lesson.presetEngine);
+    const directions = getFallbackDirections(lesson, getCoreConceptById(lesson.coreConceptId));
+    assert.ok(directions.every((dir) => dir.initialPreset.mode === studio.mode), id);
+    assert.equal(directions[2].initialPreset.inquiryMode, 'mystery', id);
+    const plan = await planLessonWithAgent('备课《' + lesson.title + '》');
+    assert.equal(plan.playbook.lessonId, id);
+    const [baseline, trial, mystery, repair] = plan.playbook.acts;
+    assert.deepEqual(plan.playbook.acts.map((act) => act.inquiryMode), ['standard','trial','mystery','standard']);
+    assert.ok(baseline.control.mode === studio.mode && repair.control.resetFault && repair.repairDemo);
+    assert.notEqual(trial.faultType, mystery.faultType);
+    for (const id of [trial.faultType, mystery.faultType]) assert.ok(studio.faults.some(([fault]) => fault === id));
+  }
   assert.ok([...builtIn.keys()].every((id) => getLessonLocationById(id)));
   assert.equal(createCustomLesson('探究纸桥承重能力', 13, '5-6').lesson.coreConceptId, 13);
-  console.log('✔ 精确删除 48 节，保留 11 册 / 26 单元 / 61 课，其中 21 课映射到六大内置引擎');
+  console.log('✔ 精确删除 48 节，保留 11 册 / 26 单元 / 61 课，其中 32 课映射到六大内置引擎');
 }
 
 async function testJavaScriptSyntax(dir = __dirname) {
@@ -132,9 +149,9 @@ async function testJavaScriptSyntax(dir = __dirname) {
 }
 
 async function testTemplateGallery() {
-  const ids = ['5a-u3-l3', '4b-u2-l2', '5a-u1-l3', '6a-u3-l2', '5a-u1-l2', '4b-u2-l4', '4a-u3-l1', '6a-u3-l3', '5a-u2-l2', '6b-u3-l1', '3b-u3-l1', '6b-u3-l3'];
+  const ids = ['5a-u3-l3', '4b-u2-l2', '5a-u1-l3', '6a-u3-l2', '5a-u1-l2', '4b-u2-l4', '4a-u3-l1', '6a-u3-l3', '5a-u2-l2', '6b-u3-l1', '3b-u3-l1', '6b-u3-l3', '6a-u4-l2', '6a-u2-l2', '6a-u1-l1'];
   assert.deepEqual(FEATURED_TEMPLATES.map(({ id }) => id), ids);
-  assert.equal(FEATURED_TEMPLATES.filter(({ flagship }) => flagship).length, 5);
+  assert.equal(FEATURED_TEMPLATES.filter(({ flagship }) => flagship).length, 8);
   const engines = new Set();
   let coverBytes = 0;
   for (const { id, detail, category, badge } of FEATURED_TEMPLATES) {
@@ -149,14 +166,14 @@ async function testTemplateGallery() {
     coverBytes += cover.length;
   }
   assert.deepEqual([...engines].sort(), Object.keys(ENGINE_LESSONS).sort());
-  assert.ok(coverBytes < 512 * 1024, '十二张首页封面应合计小于 512 KB');
+  assert.ok(coverBytes < 512 * 1024, '十五张首页封面应合计小于 512 KB');
   const html = await fs.readFile(path.join(__dirname, 'public/index.html'), 'utf8');
   for (const id of ['appSidebar', 'templateGallery', 'templateFilters', 'templateGrid', 'textbookCatalog', 'agentFloatingBar', 'agentGoalInput', 'agentRunPanel']) {
     assert.ok(html.includes(`id="${id}"`), `工作台缺少 ${id}`);
   }
   assert.match(html, /<textarea id="agentGoalInput"/);
   assert.equal((html.match(/data-agent-demo=/g) || []).length, 5);
-  console.log('✔ 实验广场十二张本地封面、六类内置引擎、筛选分类与首页 AI 入口校验通过');
+  console.log('✔ 实验广场十五张本地封面、六类内置引擎、筛选分类与首页 AI 入口校验通过');
 }
 
 async function testThreeScenesContract() {
@@ -571,9 +588,9 @@ function testPrintableLesson() {
       const coreConcept = getCoreConceptById(lesson.coreConceptId);
       const direction = getFallbackDirections(lesson, coreConcept).find((item) => item.recommended);
       const notes = buildLessonNotes(lesson, direction);
-      const count = engine === 'circuit' ? 5 : engine === 'pendulum' ? 4
+      const count = STUDIO_LESSONS[id]?.faults.length ?? (engine === 'circuit' ? 5 : engine === 'pendulum' ? 4
         : engine === 'mechanics' && direction.initialPreset.mode === 'inclined_plane' ? 3
-        : engine === 'optics' && direction.initialPreset.mode === 'straight' ? 1 : 2;
+        : engine === 'optics' && direction.initialPreset.mode === 'straight' ? 1 : 2);
       assert.equal(notes.length, count, lesson.title);
       assert.ok(notes.every((note) => note.question.endsWith('？') && note.correction), lesson.title);
     }
@@ -621,7 +638,7 @@ function testPrintableLesson() {
   assert.match(worksheet, /@page \{ size: A4/);
   assert.match(worksheet, /学生实验单[\s\S]*保持不变的条件[\s\S]*观察现象或读数/);
   assert.match(worksheet, /whiteboard&amp;embed=1/);
-  console.log('✔ 21 节内置课的备课提示、A4 教案剧本表、XSS 转义与安全分享链接校验通过');
+  console.log('✔ 32 节内置课的备课提示、A4 教案剧本表、XSS 转义与安全分享链接校验通过');
 }
 
 async function testClassroomQrAndIcons() {

@@ -1,4 +1,6 @@
+import { createEarthLesson } from './earth_lessons.js';
 import * as THREE from 'three';
+import { STUDIO_MODES } from '../data/studio_lessons.js';
 import {
   createExperimentStudio,
   createEarthSurfaceTexture,
@@ -50,6 +52,7 @@ export const EARTH_LAYERS_INFO = {
 };
 
 export function createScene(container, callbacks = {}) {
+  if (STUDIO_MODES[callbacks.mode]?.engine === 'earth') return createEarthLesson(container, callbacks);
   const rig = createExperimentStudio(
     container,
     {

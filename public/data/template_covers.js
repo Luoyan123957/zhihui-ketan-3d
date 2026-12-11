@@ -10,5 +10,8 @@ export const FEATURED_TEMPLATES = [
   { id: '5a-u2-l2', category: 'space', badge: '🌍 3D 剖切', detail: '0°–180° 四圈层立体剖面' },
   { id: '6b-u3-l1', category: 'space', badge: '🪐 3D 宇宙', detail: '八大行星轨道与公转' },
   { id: '3b-u3-l1', title: '影子的秘密', category: 'light', badge: '🔦 光学', detail: '调节太阳方位，观察影长' },
-  { id: '6b-u3-l3', category: 'space', badge: '🌍 地球与宇宙', detail: '日地月对齐与月球影区' }
+  { id: '6b-u3-l3', category: 'space', badge: '🌍 地球与宇宙', detail: '日地月对齐与月球影区' },
+  { id: '6a-u4-l2', category: 'forces', badge: '🔥 双向错因', flagship: true, detail: '线圈匝数、铁芯与大头针升降' },
+  { id: '6a-u2-l2', category: 'space', badge: '🔥 双向错因', flagship: true, detail: '地球自转与四种昼夜假说' },
+  { id: '6a-u1-l1', category: 'light', badge: '🔥 双向错因', flagship: true, detail: '凸度、物距与正倒成像' }
 ];

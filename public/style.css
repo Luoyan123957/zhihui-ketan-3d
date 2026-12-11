@@ -3275,3 +3275,14 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
   .whiteboard-mode .board-guess-overlay { transition: none; }
   .hud-metric { opacity: 1; }
 }
+
+/* Keep model-scale disclosures legible in both the teacher desk and whiteboard. */
+.studio-hud .hud-metric.studio-scale-notice,
+.whiteboard-mode .stage-hud .hud-metric.studio-scale-notice {
+  display: block;
+  font-size: clamp(11px, 1vw, 14px);
+  font-weight: 600;
+  margin-top: 4px;
+}
+.studio-controls > label { max-width: 100%; }
+.studio-controls select { max-width: min(260px, 68vw); }

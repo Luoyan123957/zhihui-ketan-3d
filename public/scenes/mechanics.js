@@ -1,4 +1,6 @@
+import { createMechanicsLesson } from './mechanics_lessons.js';
 import * as THREE from 'three';
+import { STUDIO_MODES } from '../data/studio_lessons.js';
 import { FAULTS } from '../data/fault_inquiry.js';
 import { gaugeIndication, inclineSample } from './fault_physics.js';
 import { bindScenePicking, createExperimentStudio, createLabTable, createWoodTexture, createFaultVisuals, createPrincipleLayer, createBadgeSprite } from './scene_utils.js';
@@ -32,6 +34,7 @@ export function computePullForce(angle, friction) {
 }
 
 export function createScene(container, callbacks = {}) {
+  if (STUDIO_MODES[callbacks.mode]?.engine === 'mechanics') return createMechanicsLesson(container, callbacks);
   const rig = createExperimentStudio(container, {
     cameraPos: callbacks.mysteryLayout ? [-3.25, 4.6, 8.6] : [2.8, 4.2, 8.7], targetPos: [0, 0.85, 0],
     initialView: callbacks.initialView, lighting: 'daylight', maxDistance: 15
