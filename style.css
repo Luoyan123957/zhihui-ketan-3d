@@ -551,9 +551,10 @@ button, input, select, textarea {
 }
 #agentGoalInput:focus { outline: none; }
 #agentGoalInput::placeholder { color: #64748b; }
-.agent-input-tools, .agent-demo-chips { display: flex; align-items: center; gap: 8px; }
+.agent-input-tools, .agent-demo-chips, .agent-submit-tools { display: flex; align-items: center; gap: 8px; }
 .agent-input-tools { justify-content: space-between; padding-top: 8px; }
 .agent-demo-chips { flex-wrap: wrap; }
+.agent-submit-tools { flex: none; justify-content: flex-end; }
 #runAgentPrepBtn {
   flex: none;
   width: 42px;
@@ -705,6 +706,8 @@ button, input, select, textarea {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+[data-agent-step="search_curriculum"] .agent-run-step-summary { white-space: normal; overflow-wrap: anywhere; }
 
 .step1-layout {
   padding: 24px clamp(16px, 3vw, 32px) 48px;
@@ -3052,9 +3055,14 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 }
 
 @media (max-width: 640px) {
-  .agent-hero h1 { font-size: clamp(24px, 7.5vw, 32px); }
-  .agent-demo-chips { gap: 4px; }
-  .agent-demo-chip { padding: 4px 6px; }
+  .agent-hero { padding-top: max(32px, calc(24px + env(safe-area-inset-top, 0px))); }
+  #agentHeroTitle { margin: 0; font-size: clamp(24px, 7.5vw, 32px); line-height: 1.25; }
+  #agentHeroTitle img { flex: none; }
+  .agent-input-tools { flex-direction: column; align-items: stretch; gap: 10px; }
+  .agent-demo-chips { flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 4px; }
+  .agent-demo-chips::-webkit-scrollbar { display: none; }
+  .agent-demo-chip { flex-shrink: 0; white-space: nowrap; padding: 4px 6px; }
+  .agent-run-panel [data-agent-step="search_curriculum"] { align-items: flex-start; flex-direction: column; gap: 4px; }
   .template-grid { grid-template-columns: minmax(0, 1fr); }
   .template-filters button { padding: 5px 7px; font-size: 12px; }
   .whiteboard-mode .stage-topbar {
@@ -3197,6 +3205,7 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 }
 .home-inquiry .chat-msg { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .home-inquiry #homeInquiryStatus { margin: 8px 0; color: #475569; font-size: 14px; }
+.home-inquiry-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .teacher-background {
   margin: 16px 0;
   padding: 10px 12px;

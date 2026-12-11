@@ -11,7 +11,7 @@
     "imports": {
       "three": "./vendor/three-r160/three.module.min.js",
       "three/addons/controls/OrbitControls.js": "./vendor/three-r160/OrbitControls.js",
-      "./data/agent_planner.js": "./data/agent_planner.js?v=teaching-v22",
+      "./data/agent_planner.js": "./data/agent_planner.js?v=home-router-v1",
       "./data/fault_inquiry.js": "./data/fault_inquiry.js?v=science-v21",
       "./data/lesson_plan.js": "./data/lesson_plan.js?v=classroom-v20",
       "./data/sandbox_presets.js": "./data/sandbox_presets.js?v=teaching-v22",
@@ -27,7 +27,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=ui-motion-v1" />
+  <link rel="stylesheet" href="./style.css?v=home-router-v1" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -101,8 +101,10 @@
                 <button type="button" class="agent-demo-chip" data-agent-demo="ppt">📊 整套 PPT 课件</button>
                 <button type="button" class="agent-demo-chip" data-agent-demo="worksheet">📄 A4 实验教案单</button>
               </div>
-              <button type="button" id="voicePrepBtn" class="btn secondary hidden" aria-label="语音备课" aria-pressed="false" title="语音备课">🎤</button>
-              <button type="button" id="runAgentPrepBtn" class="btn primary" aria-label="发送备课需求" title="发送备课需求">↑</button>
+              <div class="agent-submit-tools">
+                <button type="button" id="voicePrepBtn" class="btn secondary hidden" aria-label="语音备课" aria-pressed="false" title="语音备课">🎤</button>
+                <button type="button" id="runAgentPrepBtn" class="btn primary" aria-label="发送备课需求" title="发送备课需求">↑</button>
+              </div>
             </div>
           </div>
           <ul id="lessonSuggestions" class="lesson-suggestions hidden" aria-label="找课建议"></ul>
@@ -113,7 +115,10 @@
             </header>
             <div id="homeInquiryHistory" class="home-inquiry-history" role="log" aria-label="探究对话记录"></div>
             <p id="homeInquiryStatus" role="status" hidden></p>
-            <button type="button" id="homeInquirySettings" class="btn secondary small hidden">⚙️ 打开 API 设置</button>
+            <div class="home-inquiry-actions">
+              <button type="button" id="homeInquirySettings" class="btn secondary small hidden">⚙️ 打开 API 设置</button>
+              <button type="button" id="homeInquiryBuildBtn" class="btn secondary small">🧪 直接为这个主题生成 3D 实验</button>
+            </div>
           </section>
           <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
         </section>
@@ -573,6 +578,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=ui-motion-v1"></script>
+  <script type="module" src="./app.js?v=home-router-v1"></script>
 </body>
 </html>

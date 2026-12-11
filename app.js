@@ -20,7 +20,7 @@ import {
 } from './data/sandbox_presets.js';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
-import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS, classifyHomeIntent, isScienceQuestion } from './data/agent_planner.js';
+import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS, decideHomeRoute, isScienceQuestion } from './data/agent_planner.js';
 import { bindBoardAnnotation } from './board_annotation.js?v=17';
 import { drawClassroomQr } from './data/classroom_qr.js';
 import { FEATURED_TEMPLATES } from './data/template_covers.js?v=gallery-12';
@@ -604,7 +604,7 @@ function renderEnvNotice() {
   els.envKeyNotice.textContent = ENGINE_OVERVIEW + '。' + notice;
 }
 
-async function callDirectBrowserChat({ cfg, systemPrompt, messages, responseFormat, temperature = 0.4, signal }) {
+async function callDirectBrowserChat({ cfg, systemPrompt, messages, responseFormat, temperature = 0.4, signal, maxTokens }) {
   const provider = cfg.provider === 'openai_compat' ? 'openai_compat' : 'gemini';
   const rawMessages = Array.isArray(messages) ? messages : [];
   if (rawMessages.length === 0) {
@@ -654,7 +654,7 @@ async function callDirectBrowserChat({ cfg, systemPrompt, messages, responseForm
         method: 'POST',
         headers,
         signal,
-        body: JSON.stringify({ model, temperature, messages: outMessages })
+        body: JSON.stringify({ model, temperature, messages: outMessages, max_tokens: maxTokens })
       });
       const data = await resp.json().catch(() => null);
       if (!resp.ok) {
@@ -676,7 +676,7 @@ async function callDirectBrowserChat({ cfg, systemPrompt, messages, responseForm
       role: msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user',
       parts: [{ text: String(msg.content || '') }]
     }));
-    const generationConfig = { temperature };
+    const generationConfig = { temperature, maxOutputTokens: maxTokens };
     if (responseFormat === 'json') {
       generationConfig.responseMimeType = 'application/json';
     }
@@ -713,7 +713,7 @@ async function callDirectBrowserChat({ cfg, systemPrompt, messages, responseForm
   }
 }
 
-async function callChatApi({ systemPrompt, messages, responseFormat, temperature = 0.4, signal, maxTokens = 4096 }, cfg = appState.apiConfig) {
+async function callChatApi({ systemPrompt, messages, responseFormat, temperature = 0.4, signal, maxTokens }, cfg = appState.apiConfig) {
   if (!cfg.apiKey && appState.freeChat) {
     const resp = await fetch('./api/chat', {
       method: 'POST',
@@ -722,7 +722,7 @@ async function callChatApi({ systemPrompt, messages, responseFormat, temperature
       body: JSON.stringify({
         messages: [...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []), ...messages],
         temperature,
-        max_tokens: maxTokens,
+        max_tokens: maxTokens ?? 4096,
         ...(responseFormat === 'json' && { response_format: { type: 'json_object' } })
       })
     });
@@ -746,7 +746,8 @@ async function callChatApi({ systemPrompt, messages, responseFormat, temperature
         systemPrompt,
         messages,
         responseFormat,
-        temperature
+        temperature,
+        maxTokens
       })
     });
     if (resp.status !== 404 && resp.status !== 405) {
@@ -759,7 +760,7 @@ async function callChatApi({ systemPrompt, messages, responseFormat, temperature
     appState.backendApiAvailable = false;
     renderEnvNotice();
   }
-  return await callDirectBrowserChat({ cfg, systemPrompt, messages, responseFormat, temperature, signal });
+  return await callDirectBrowserChat({ cfg, systemPrompt, messages, responseFormat, temperature, signal, maxTokens });
 }
 
 // ==================== 步骤一：选课级联渲染 ====================
@@ -892,12 +893,15 @@ const homeInquiry = document.getElementById('homeInquiry');
 const homeInquiryHistory = document.getElementById('homeInquiryHistory');
 const homeInquiryStatus = document.getElementById('homeInquiryStatus');
 const homeInquirySettings = document.getElementById('homeInquirySettings');
+let homeInquiryTopic = '';
+let homeRouteAbort;
 
 function closeHomeInquiry() {
   if (homeInquiry.classList.contains('hidden')) return;
   appState.homeInquiryRun++;
   appState.homeInquiryAbort?.abort();
   appState.homeInquiryMessages = [];
+  homeInquiryTopic = '';
   homeInquiry.classList.add('hidden');
   homeInquiryHistory.replaceChildren();
   if (!appState.agentRunning) els.runAgentPrepBtn.disabled = false;
@@ -916,6 +920,7 @@ async function askHomeQuestion(text) {
   const run = ++appState.homeInquiryRun;
   const controller = new AbortController();
   appState.homeInquiryAbort = controller;
+  homeInquiryTopic = text;
   els.runAgentPrepBtn.disabled = true;
   homeInquiry.classList.remove('hidden');
   homeInquirySettings.classList.add('hidden');
@@ -951,12 +956,7 @@ async function askHomeQuestion(text) {
 
 function submitHomeGoal() {
   if (els.runAgentPrepBtn.disabled || appState.agentRunning) return;
-  const goal = els.agentGoalInput.value.trim();
-  if (goal && classifyHomeIntent(goal) === 'question') askHomeQuestion(goal);
-  else {
-    closeHomeInquiry();
-    runAgentPrepFlow(goal);
-  }
+  runAgentPrepFlow(els.agentGoalInput.value);
 }
 
 function delayMs(ms) {
@@ -964,22 +964,24 @@ function delayMs(ms) {
 }
 
 function clearAgentRun() {
+  homeRouteAbort?.abort();
   appState.agentRun++;
   appState.agentRunning = false;
   els.agentRunPanel?.classList.add('hidden');
   if (els.runAgentPrepBtn) els.runAgentPrepBtn.disabled = false;
 }
 
-function renderAgentRunSteps(statuses, toolSteps = []) {
+function renderAgentRunSteps(statuses, toolSteps = [], routeReason = '') {
   if (!els.agentRunPanel) return;
   els.agentRunPanel.classList.remove('hidden');
   const completed = new Set(Array.from(els.agentRunPanel.querySelectorAll('.agent-run-step.done'), (row) => row.dataset.agentStep));
   const stepMap = new Map((toolSteps || []).map((step) => [step.id, step]));
-  const items = AGENT_PREP_STEPS.map((step, idx) => {
+  const items = AGENT_PREP_STEPS.slice(0, statuses.length).map((step, idx) => {
     const status = statuses[idx] || 'pending';
     const matched = stepMap.get(step.id);
-    const label = matched?.label || step.label;
-    const summary = status === 'done'
+    const label = idx === 0 ? '判断意图与匹配教材' : matched?.label || step.label;
+    const summary = idx === 0 && routeReason ? [routeReason, matched?.summary].filter(Boolean).join(' · ')
+      : status === 'done'
       ? (matched?.summary || step.defaultSummary)
       : status === 'running'
         ? '正在执行…'
@@ -996,7 +998,7 @@ function renderAgentRunSteps(statuses, toolSteps = []) {
   els.agentRunPanel.innerHTML = `<div class="agent-run-steps">${items}</div>`;
 }
 
-async function runAgentPrepFlow(rawGoal) {
+async function runAgentPrepFlow(rawGoal, forceBuild = false) {
   if (appState.agentRunning) return;
   const goal = String(rawGoal ?? els.agentGoalInput?.value ?? '').trim();
   if (!goal) {
@@ -1011,11 +1013,33 @@ async function runAgentPrepFlow(rawGoal) {
   if (els.runAgentPrepBtn) els.runAgentPrepBtn.disabled = true;
 
   try {
+    renderAgentRunSteps(['running', 'pending', 'pending', 'pending'], [], '正在识别备课、建模或科学提问…');
     await freeChatProbe;
     if (run !== appState.agentRun) return;
+    const controller = new AbortController();
+    homeRouteAbort = controller;
+    const route = await decideHomeRoute(goal, {
+      callChatApi: appState.liveMode ? callChatApi : null,
+      previousQuestion: homeInquiryTopic === goal ? '' : homeInquiryTopic,
+      forceBuild,
+      signal: controller.signal
+    });
+    if (homeRouteAbort === controller) homeRouteAbort = null;
+    if (run !== appState.agentRun || appState.step !== 1) return;
+    if (route.tool === 'student_inquiry') {
+      clearAgentRun();
+      renderAgentRunSteps(['done'], [], route.reason);
+      return askHomeQuestion(goal);
+    }
+    closeHomeInquiry();
+    const routeTarget = getLessonLocationById(route.lessonId);
+    const routeReason = routeTarget
+      ? `${route.reason} → ${routeTarget.volume.label}《${routeTarget.lesson.title}》`
+      : route.reason;
     let resolvedPlan = null;
     const planPromise = planLessonWithAgent(goal, getCurrentContext(), {
-      liveMode: appState.liveMode,
+      route,
+      liveMode: appState.liveMode && route.tool === 'prep_builtin',
       callChatApi: appState.liveMode ? callChatApi : null,
       verifiedTemplateIds: Array.from(appState.verifiedTemplateIds)
     }).then((res) => {
@@ -1023,23 +1047,23 @@ async function runAgentPrepFlow(rawGoal) {
       return res;
     }).catch((error) => ({ error }));
 
-    renderAgentRunSteps(['running', 'pending', 'pending', 'pending']);
+    renderAgentRunSteps(['running', 'pending', 'pending', 'pending'], [], routeReason);
     await delayMs(260);
     if (run !== appState.agentRun) return;
-    renderAgentRunSteps(['done', 'running', 'pending', 'pending'], resolvedPlan?.toolSteps);
+    renderAgentRunSteps(['done', 'running', 'pending', 'pending'], resolvedPlan?.toolSteps, routeReason);
     await delayMs(260);
     if (run !== appState.agentRun) return;
-    renderAgentRunSteps(['done', 'done', 'running', 'pending'], resolvedPlan?.toolSteps);
+    renderAgentRunSteps(['done', 'done', 'running', 'pending'], resolvedPlan?.toolSteps, routeReason);
 
     const [plan] = await Promise.all([planPromise, delayMs(260)]);
     if (run !== appState.agentRun) return;
     if (plan.error) throw plan.error;
-    renderAgentRunSteps(['done', 'done', 'done', 'running'], plan.toolSteps);
+    renderAgentRunSteps(['done', 'done', 'done', 'running'], plan.toolSteps, routeReason);
     await delayMs(260);
     if (run !== appState.agentRun) return;
-    renderAgentRunSteps(['done', 'done', 'done', 'done'], plan.toolSteps);
+    renderAgentRunSteps(['done', 'done', 'done', 'done'], plan.toolSteps, routeReason);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await delayMs(150);
-    if (run !== appState.agentRun) return;
+    if (run !== appState.agentRun || appState.step !== 1) return;
 
     appState.conceptFilter = 'all';
     if (els.conceptFilterSelect) els.conceptFilterSelect.value = 'all';
@@ -1072,6 +1096,7 @@ async function runAgentPrepFlow(rawGoal) {
     appState.playbook = getLessonPlaybook(plan.lesson, plan.direction, plan.playbook);
     appState.activeActIndex = 0;
 
+    addAgentTrace('首页意图决策', routeReason, 'ok');
     for (const step of plan.toolSteps || []) {
       addAgentTrace(step.label, step.summary, 'ok');
     }
@@ -4040,7 +4065,12 @@ function bindEvents() {
   els.runAgentPrepBtn.addEventListener('click', submitHomeGoal);
   document.getElementById('closeHomeInquiry').addEventListener('click', () => {
     closeHomeInquiry();
+    clearAgentRun();
     els.agentGoalInput.focus();
+  });
+  document.getElementById('homeInquiryBuildBtn').addEventListener('click', () => {
+    const topic = appState.homeInquiryMessages[0]?.content || homeInquiryTopic;
+    if (topic) runAgentPrepFlow(topic, true);
   });
   homeInquirySettings.addEventListener('click', openApiModal);
 
