@@ -40,6 +40,16 @@ with sync_playwright() as pw:
     page.route('**/app.js*',instrument)
     page.route('**/data/sandbox_presets.js*',instrument_solar)
     page.add_init_script('''(() => {
+      window.viewTransitions = [];
+      if (document.startViewTransition) {
+        const start = document.startViewTransition.bind(document);
+        document.startViewTransition = (update) => {
+          const transition = start(update);
+          transition.ready.then(() => viewTransitions.push(document.getAnimations()
+            .map(animation => animation.animationName).filter(name => name?.startsWith('view-dissolve-'))), () => {});
+          return transition;
+        };
+      }
       window.heardNotes = [];
       if (!window.AudioContext) return;
       const create = AudioContext.prototype.createOscillator;
@@ -71,6 +81,21 @@ with sync_playwright() as pw:
     expect(page.locator('#stepView1 > #agentFloatingBar')).to_be_visible()
     expect(page.locator('.agent-demo-chip:visible')).to_have_count(5)
     assert page.locator('.template-card').evaluate_all('(cards) => cards.map(card => card.dataset.templateId)') == list(templates)
+    reveal_delays = "(cards) => cards.map(card => card.style.getPropertyValue('--reveal-delay'))"
+    assert page.locator('.template-card').evaluate_all(reveal_delays) == [f'{min(i, 5) * 35}ms' for i in range(12)]
+    expect(page.locator('#appLoader')).to_be_hidden()
+    assert page.locator('#appLoader').evaluate("(e) => e.classList.contains('done') && e.style.display !== 'none'")
+    expect(page.locator('.sliding-pill')).to_have_count(4)
+    def pill_aligned(selector):
+        page.wait_for_function('''selector => {
+          const group = document.querySelector(selector);
+          const pill = group.querySelector('.sliding-pill');
+          const selected = group.querySelector('button:is([aria-current], [aria-selected=true], [aria-pressed=true])');
+          const position = new DOMMatrix(getComputedStyle(pill).transform);
+          return selected.offsetWidth > 0 && Math.abs(pill.offsetWidth - selected.offsetWidth) < 1
+            && Math.abs(position.e - selected.offsetLeft) < 1 && Math.abs(position.f - selected.offsetTop) < 1;
+        }''', arg=selector)
+    pill_aligned('.home-tabs')
     for width,height in ((1280,720),(1366,768)):
         page.set_viewport_size({'width':width,'height':height})
         assert page.locator('#appSidebar').evaluate('(e) => e.offsetWidth') == 216
@@ -94,17 +119,41 @@ with sync_playwright() as pw:
     for category,count in [('flagship',5),('forces',6),('light',3),('space',3),('all',12)]:
         page.locator(f'[data-template-filter="{category}"]').click()
         expect(page.locator('.template-card:visible')).to_have_count(count)
+        assert page.locator('.template-card:visible').evaluate_all(reveal_delays) == [f'{min(i, 5) * 35}ms' for i in range(count)]
+    assert page.evaluate("""() => {
+      const card = document.querySelector('.template-card');
+      const prior = card.getAnimations().find(animation => animation.animationName === 'apple-rise');
+      document.querySelector('[data-template-filter=\"flagship\"]').click();
+      const next = card.getAnimations().find(animation => animation.animationName === 'apple-rise');
+      document.querySelector('[data-template-filter=\"all\"]').click();
+      return Boolean(next && prior !== next);
+    }""")
+    page.locator('[data-template-filter="space"]').click()
+    pill_aligned('#templateFilters')
     page.locator('#sidebarToggleBtn').click()
     expect(page.locator('#sidebarToggleBtn')).to_have_attribute('aria-expanded','false')
     assert page.locator('#appSidebar').evaluate('(e) => e.offsetWidth') == 64
     page.locator('#sidebarToggleBtn').click()
     page.set_viewport_size({'width':390,'height':844})
+    pill_aligned('#templateFilters')
     assert page.locator('#appSidebar').evaluate('(e) => e.offsetWidth') == 60
     assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
     page.locator('#sidebarToggleBtn').click()
     assert page.locator('#appSidebar').evaluate('(e) => e.offsetWidth') == 216
+    assert page.locator('#appSidebar').evaluate('(e) => getComputedStyle(e).animationName') == 'rail-slide-in'
     page.locator('#sidebarToggleBtn').click()
     page.set_viewport_size({'width':1366,'height':768})
+    page.locator('[data-template-filter="all"]').click()
+    cover = page.locator('.template-card').first
+    cover.hover(position={'x':24,'y':24})
+    page.wait_for_function('''() => {
+      const {style} = document.querySelector('.template-card');
+      const x = parseFloat(style.getPropertyValue('--rx'));
+      const y = parseFloat(style.getPropertyValue('--ry'));
+      return x > 0 && x <= 3.5 && y < 0 && y >= -3.5;
+    }''')
+    page.mouse.move(1, 1)
+    assert cover.evaluate("(e) => !e.style.getPropertyValue('--rx')")
     page.locator('#newAgentPrepBtn').click()
     expect(page.locator('#agentGoalInput')).to_be_focused()
     expect(page.locator('#recentPrep')).to_be_hidden()
@@ -125,7 +174,12 @@ with sync_playwright() as pw:
     }""")
     page.locator('#openSettingsBtn').click()
     assert page.locator('#apiModal .modal-card').evaluate('(e) => getComputedStyle(e).animationName') == 'apple-dialog'
-    page.mouse.click(20,20)
+    assert page.evaluate("""() => {
+      const modal = document.querySelector('#apiModal');
+      modal.click();
+      return modal.classList.contains('closing') &&
+        getComputedStyle(modal.querySelector('.modal-card')).animationName === 'apple-dialog-out';
+    }""")
     expect(page.locator('#apiModal')).to_be_hidden()
     page.emulate_media(reduced_motion='reduce')
     first_cover=page.locator('.template-card').first
@@ -147,8 +201,18 @@ with sync_playwright() as pw:
     assert page.locator('#pptExportModal').evaluate(
         "(e) => getComputedStyle(e).animationName === 'none' && getComputedStyle(e,'::backdrop').animationName === 'none'")
     page.keyboard.press('Escape')
+    expect(page.locator('#pptExportModal')).to_be_hidden()
     page.emulate_media(reduced_motion='no-preference')
+    page.locator('#lessonEmbedBtn').click()
+    assert page.locator('#pptExportModal').evaluate("""(modal) => {
+      modal.querySelector('form[method=dialog]').requestSubmit();
+      return modal.open && modal.classList.contains('closing') &&
+        getComputedStyle(modal).animationName === 'apple-dialog-out';
+    }""")
+    expect(page.locator('#pptExportModal')).to_be_hidden()
     page.locator('#galleryNavBtn').click()
+    page.wait_for_function("viewTransitions.some(names => names.includes('view-dissolve-out') && names.includes('view-dissolve-in'))")
+    pill_aligned('.home-tabs')
     first_cover.hover()
     first_cover.locator('.cover-switch').click()
     assert page.locator('.step2-container').evaluate('(e) => getComputedStyle(e).animationName') == 'apple-rise'
@@ -190,7 +254,7 @@ with sync_playwright() as pw:
         }""")
     instrument_scenes()
     def waitstate(expr, timeout=16000):
-        page.wait_for_function(f'() => {{const s=qa.activeScene?.getState(); return Boolean(s && ({expr}));}}', timeout=timeout)
+        page.wait_for_function(f'() => {{const s=qa.activeScene?.getState?.(); return Boolean(s && ({expr}));}}', timeout=timeout)
     def state():
         return page.evaluate('qa.activeScene.getState()')
     def choose(id,engine):
@@ -442,7 +506,8 @@ with sync_playwright() as pw:
             && Math.abs(title.y + title.height / 2 - buttons.y - buttons.height / 2) < 1;
         }""")
     assert page.locator('#whiteboardDock').evaluate("(e) => getComputedStyle(e).backdropFilter") == 'saturate(1.8) blur(20px)'
-    assert page.locator('[data-inquiry-mode="standard"]').evaluate("(e) => getComputedStyle(e).backgroundColor") == 'rgb(255, 255, 255)'
+    pill_aligned('#inquiryModes')
+    assert page.locator('#inquiryModes .sliding-pill').evaluate("(e) => getComputedStyle(e).backgroundColor") == 'rgb(255, 255, 255)'
     assert page.locator('#pendLenSlider').evaluate('(e) => e.offsetHeight')>=42
     page.locator('#toggleDockBtn').click()
     expect(page.locator('#whiteboardControls')).to_be_hidden()
