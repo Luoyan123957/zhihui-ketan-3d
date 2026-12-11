@@ -394,7 +394,7 @@ function renderTemplateGallery() {
     const { lesson, volume } = getLessonLocationById(template.id);
     const { id, category, flagship, badge, detail } = template;
     const title = escapeHtml(template.title || lesson.title);
-    return `<article class="template-card" data-template-id="${id}" data-category="${category}" data-flagship="${Boolean(flagship)}">
+    return `<article class="template-card" style="--reveal-delay:${Math.min(index, 5) * 35}ms" data-template-id="${id}" data-category="${category}" data-flagship="${Boolean(flagship)}">
       <div class="template-cover">
         <img src="./assets/covers/${id}.webp?v=gallery-12" alt="" width="1280" height="720" ${index > 2 ? 'loading="lazy"' : ''} decoding="async">
         <button type="button" class="cover-open" data-template-action="prep" aria-label="备课 · ${title}"></button>
@@ -409,6 +409,19 @@ function renderTemplateGallery() {
       <p>${escapeHtml(volume.label)} · ${detail}</p>
     </article>`;
   }).join('');
+}
+
+function withViewTransition(fn) {
+  if (typeof document.startViewTransition !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return fn();
+
+  let result;
+  const transition = document.startViewTransition(() => {
+    // Start the view update without holding the snapshot open while a 3D module loads.
+    result = fn();
+  });
+  transition.ready.catch(() => {});
+  transition.finished.catch(() => {});
+  return transition.updateCallbackDone.then(() => result);
 }
 
 function openHomeView(view) {
@@ -794,7 +807,7 @@ function renderUnitsAndLessons() {
     renderVolumePills();
     const concept = getCoreConceptById(cid);
     els.unitTabs.innerHTML = `<div class="unit-tab active">核心概念 ${cid}. ${escapeHtml(concept.name)}（跨年级共 ${matchingLessons.length} 课）</div>`;
-    els.lessonGrid.innerHTML = matchingLessons.map(({ lesson }) => renderLessonCardHtml(lesson)).join('') || '<p class="sub-desc">该筛选条件下暂无匹配课文。</p>';
+    els.lessonGrid.innerHTML = matchingLessons.map(({ lesson }, index) => renderLessonCardHtml(lesson, index)).join('') || '<p class="sub-desc">该筛选条件下暂无匹配课文。</p>';
     renderCurriculumInspector();
     return;
   }
@@ -822,7 +835,7 @@ function renderUnitsAndLessons() {
     if (!appState.customLessonEntry && !currentUnit.lessons.some((l) => l.id === appState.lessonId)) {
       appState.lessonId = currentUnit.lessons[0].id;
     }
-    els.lessonGrid.innerHTML = currentUnit.lessons.map((l) => renderLessonCardHtml(l)).join('');
+    els.lessonGrid.innerHTML = currentUnit.lessons.map(renderLessonCardHtml).join('');
   } else {
     els.lessonGrid.innerHTML = '<p class="sub-desc">该筛选条件下暂无匹配课文。</p>';
   }
@@ -830,7 +843,7 @@ function renderUnitsAndLessons() {
   renderCurriculumInspector();
 }
 
-function renderLessonCardHtml(lesson) {
+function renderLessonCardHtml(lesson, index) {
   const active = !appState.customLessonEntry && lesson.id === appState.lessonId ? 'active' : '';
   const concept = getCoreConceptById(lesson.coreConceptId);
   const mode = getFallbackDirections(lesson, concept)[0].initialPreset?.mode;
@@ -839,7 +852,7 @@ function renderLessonCardHtml(lesson) {
   const tagClass = inquiry ? 'inquiry' : sandbox ? 'ai' : 'sculpted';
   const tagText = inquiry ? '🔍 可双向试错' : sandbox ? '✨ AI 实验' : '⚡ 精雕 3D';
 
-  return `<button type="button" class="lesson-card ${active}" data-lesson-id="${lesson.id}">
+  return `<button type="button" class="lesson-card ${active}" style="--reveal-delay:${Math.min(index, 5) * 35}ms" data-lesson-id="${lesson.id}">
     <div class="lesson-card-top">
       <span class="lesson-card-title">${escapeHtml(lesson.title)}</span>
       <span class="lesson-tag ${tagClass}">${tagText}</span>
@@ -1063,7 +1076,7 @@ async function runAgentPrepFlow(rawGoal) {
       addAgentTrace(step.label, step.summary, 'ok');
     }
 
-    await buildAndEnterLab({ preservePlaybook: true, generatedSession: true });
+    await withViewTransition(() => buildAndEnterLab({ preservePlaybook: true, generatedSession: true }));
   } catch (err) {
     if (run !== appState.agentRun) return;
     addAgentTrace('智能备课', err?.message || '规划失败', 'error');
@@ -3451,7 +3464,7 @@ function setWhiteboardMode(active, focus = true) {
 }
 
 function toggleWhiteboardMode() {
-  setWhiteboardMode(!els.appShell.classList.contains('whiteboard-mode'));
+  return withViewTransition(() => setWhiteboardMode(!els.appShell.classList.contains('whiteboard-mode')));
 }
 
 function syncSolarBoardMode() {
@@ -3808,10 +3821,30 @@ function bindPptExport() {
       modal.showModal();
     });
   }
+  const closePptModal = () => {
+    if (!modal.open || modal.classList.contains('closing')) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      modal.close();
+      return;
+    }
+    modal.classList.add('closing');
+    setTimeout(() => {
+      modal.classList.remove('closing');
+      modal.close();
+    }, 220);
+  };
   modal.addEventListener('click', (event) => {
     if (event.target !== modal) return;
     const rect = modal.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closePptModal();
+  });
+  modal.querySelector('form[method="dialog"]').addEventListener('submit', (event) => {
+    event.preventDefault();
+    closePptModal();
+  });
+  modal.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closePptModal();
   });
   modal.addEventListener('change', (event) => {
     if (event.target.name === 'pptScope') updateScope();
@@ -3872,7 +3905,11 @@ async function toggleWhiteboardFullscreen() {
 
 function bindEvents() {
   els.stepBtns.forEach((btn) => {
-    btn.addEventListener('click', () => goToStep(Number(btn.dataset.stepBtn)));
+    btn.addEventListener('click', () => {
+      const target = Number(btn.dataset.stepBtn);
+      if (Math.abs(appState.step - target) === 2) return withViewTransition(() => goToStep(target));
+      return goToStep(target);
+    });
   });
 
   els.modeToggleBtn.addEventListener('click', () => {
@@ -4045,7 +4082,7 @@ function bindEvents() {
       const directions = appState.directions;
       appState.selectedDirectionId = (directions.find((dir) => dir.recommended) || directions[0]).id;
     }
-    setWhiteboardMode(true);
+    withViewTransition(() => setWhiteboardMode(true));
   });
 
   // 步骤二交互
@@ -4119,6 +4156,12 @@ function bindEvents() {
   els.apiModal.addEventListener('click', (e) => {
     if (e.target === els.apiModal) closeApiModal();
   });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented ||
+        els.apiModal.classList.contains('hidden') || document.getElementById('pptExportModal').open) return;
+    event.preventDefault();
+    closeApiModal();
+  });
 
   els.providerSelect.addEventListener('change', syncModalProviderFields);
   document.querySelectorAll('[data-preset]').forEach((btn) => {
@@ -4160,6 +4203,8 @@ function syncModalProviderFields() {
   }
 }
 
+let apiModalCloseTimer;
+
 function openApiModal() {
   const cfg = appState.apiConfig;
   els.providerSelect.value = cfg.provider;
@@ -4168,11 +4213,21 @@ function openApiModal() {
   els.apiKeyInput.value = cfg.apiKey || '';
   els.testConnStatus.classList.add('hidden');
   syncModalProviderFields();
-  els.apiModal.classList.remove('hidden');
+  clearTimeout(apiModalCloseTimer);
+  els.apiModal.classList.remove('hidden', 'closing');
 }
 
 function closeApiModal() {
-  els.apiModal.classList.add('hidden');
+  if (els.apiModal.classList.contains('hidden') || els.apiModal.classList.contains('closing')) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    els.apiModal.classList.add('hidden');
+    return;
+  }
+  els.apiModal.classList.add('closing');
+  apiModalCloseTimer = setTimeout(() => {
+    els.apiModal.classList.add('hidden');
+    els.apiModal.classList.remove('closing');
+  }, 220);
 }
 
 async function testApiConnection() {
@@ -4198,8 +4253,74 @@ async function testApiConnection() {
   }
 }
 
+function setupSlidingPills() {
+  for (const group of document.querySelectorAll('.home-tabs, .template-filters, .prep-tabs, .inquiry-modes')) {
+    const pill = document.createElement('span');
+    pill.className = 'sliding-pill';
+    pill.setAttribute('aria-hidden', 'true');
+    group.classList.add('sliding-control');
+    group.prepend(pill);
+
+    const update = () => {
+      const active = group.querySelector('button:is([aria-current="page"], [aria-pressed="true"], [aria-selected="true"])');
+      if (!active?.offsetWidth) return;
+      const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = active;
+      pill.style.transform = `translateX(${offsetLeft}px) translateY(${offsetTop}px)`;
+      pill.style.width = `${offsetWidth}px`;
+      pill.style.height = `${offsetHeight}px`;
+      group.classList.add('has-sliding-pill');
+    };
+
+    const selection = new MutationObserver(update);
+    const layout = new ResizeObserver(update);
+    layout.observe(group);
+    for (const button of group.querySelectorAll('button')) {
+      selection.observe(button, { attributeFilter: ['aria-current', 'aria-pressed', 'aria-selected'] });
+      layout.observe(button);
+    }
+    update();
+  }
+}
+
+function setupGalleryTilt(finePointer) {
+  let frame = 0;
+  let card;
+  let pointer;
+  const reset = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    for (const prop of ['--rx', '--ry', '--glare-x', '--glare-y']) card?.style.removeProperty(prop);
+    card = null;
+  };
+  templateGrid.addEventListener('pointermove', (event) => {
+    if (!finePointer.matches || event.pointerType !== 'mouse') return;
+    const hovered = event.target.closest('.template-card');
+    if (!hovered) return;
+    if (card !== hovered) reset();
+    card = hovered;
+    pointer = event;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const bounds = card.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (pointer.clientX - bounds.left) / bounds.width));
+      const y = Math.max(0, Math.min(1, (pointer.clientY - bounds.top) / bounds.height));
+      card.style.setProperty('--rx', `${(0.5 - y) * 7}deg`);
+      card.style.setProperty('--ry', `${(x - 0.5) * 7}deg`);
+      card.style.setProperty('--glare-x', `${x * bounds.width}px`);
+      card.style.setProperty('--glare-y', `${y * bounds.height}px`);
+    });
+  }, { passive: true });
+  templateGrid.addEventListener('pointerout', (event) => {
+    if (card?.contains(event.target) && !card.contains(event.relatedTarget)) reset();
+  });
+  finePointer.addEventListener('change', reset);
+}
+
 function setupInterfaceMotion() {
   const finePointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  setupSlidingPills();
+  setupGalleryTilt(finePointer);
   let frame = 0;
   document.querySelector('.main-stage').addEventListener('pointermove', (event) => {
     if (!finePointer.matches || event.pointerType !== 'mouse') return;
@@ -4235,14 +4356,18 @@ function bindWorkbench() {
     const nav = event.target.closest('[data-home-view]');
     const start = event.target.closest('#newAgentPrepBtn');
     if (!nav && !start) return;
-    if (nav) openHomeView(nav.dataset.homeView);
-    else if (appState.step !== 1) goToStep(1);
-    sidebar.classList.remove('rail-open');
-    syncRailToggle();
-    if (start) {
-      els.agentGoalInput.scrollIntoView({ block: 'center' });
-      els.agentGoalInput.focus({ preventScroll: true });
-    }
+    const changeView = () => {
+      if (nav) openHomeView(nav.dataset.homeView);
+      else if (appState.step !== 1) goToStep(1);
+      sidebar.classList.remove('rail-open');
+      syncRailToggle();
+      if (start) {
+        els.agentGoalInput.scrollIntoView({ block: 'center' });
+        els.agentGoalInput.focus({ preventScroll: true });
+      }
+    };
+    if (appState.step === 3 || nav && nav.getAttribute('aria-current') !== 'page') withViewTransition(changeView);
+    else changeView();
   });
 
   const filters = document.getElementById('templateFilters');
@@ -4251,11 +4376,20 @@ function bindWorkbench() {
     if (!button) return;
     const filter = button.dataset.templateFilter;
     filters.querySelectorAll('button').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
+    templateGrid.classList.add('reordering');
+    let index = 0;
     for (const card of templateGrid.children) {
       const show = filter === 'all' || filter === card.dataset.category ||
         (filter === 'flagship' && card.dataset.flagship === 'true');
       card.classList.toggle('hidden', !show);
+      if (show) {
+        card.style.setProperty('--reveal-delay', `${Math.min(index, 5) * 35}ms`);
+        index += 1;
+      }
     }
+    // Restart the entrance animation for the whole filtered grid in one layout pass.
+    void templateGrid.offsetWidth;
+    templateGrid.classList.remove('reordering');
   });
 
   lessonSuggestions.addEventListener('click', (event) => {
@@ -4312,10 +4446,11 @@ async function openGalleryLesson(location, action, history) {
       appState.directionLesson = lesson;
       appState.selectedDirectionId = directions.find(({ id }) => id === history.direction)?.id
         || (directions.find((item) => item.recommended) || directions[0]).id;
-      await buildAndEnterLab({ generated: saved?.playbook, generatedSession: Boolean(saved?.playbook) });
+      await withViewTransition(() => buildAndEnterLab({ generated: saved?.playbook, generatedSession: Boolean(saved?.playbook) }));
       if (Number.isInteger(history.act) && history.act >= 0 && appState.labLesson === lesson) await playPlaybookAct(history.act, false);
-    } else if (action === 'board') await setWhiteboardMode(true);
-    else await goToStep(action === 'directions' ? 2 : 3);
+    } else if (action === 'board') await withViewTransition(() => setWhiteboardMode(true));
+    else if (action === 'directions') goToStep(2);
+    else await withViewTransition(() => goToStep(3));
   } catch {
     goToStep(1);
     showPageFeedback('3D 实验加载失败，请刷新或使用支持 WebGL 的浏览器。');
@@ -4401,7 +4536,7 @@ function init() {
 init();
 
 const appLoader = document.getElementById('appLoader');
-const appLoaderFallback = setTimeout(() => appLoader?.style.setProperty('display', 'none'), 2500);
+const appLoaderFallback = setTimeout(() => appLoader?.classList.add('done'), 2500);
 document.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => {
     clearTimeout(appLoaderFallback);
