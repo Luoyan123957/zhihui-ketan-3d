@@ -74,7 +74,8 @@ with sync_playwright() as pw:
         '6a-u3-l2':'mechanics','5a-u1-l2':'optics','4b-u2-l4':'circuit',
         '4a-u3-l1':'mechanics','6a-u3-l3':'mechanics','5a-u2-l2':'earth','6b-u3-l1':'solar_sandbox',
         '3b-u3-l1':'optics','6b-u3-l3':'solar_sandbox',
-        '6a-u4-l2':'circuit','6a-u2-l2':'earth','6a-u1-l1':'optics'
+        '6a-u4-l2':'circuit','6a-u2-l2':'earth','6a-u1-l1':'optics',
+        '3a-u1-l2':'thermal_lab','5b-u4-l1':'thermal_lab','6b-u4-l2':'thermal_lab'
     }
     expect(page.locator('#galleryNavBtn')).to_have_attribute('aria-current','page')
     expect(page.locator('#textbookCatalog')).to_be_hidden()
@@ -107,7 +108,7 @@ with sync_playwright() as pw:
           const tops = [...document.querySelectorAll('.template-card')].map(el => Math.round(el.getBoundingClientRect().top));
           const rows = [...new Set(tops)];
           return getComputedStyle(hero).position !== 'fixed'
-            && rows.length === 5 && rows.every(y => tops.filter(t => t === y).length === 3)
+            && rows.length === 6 && rows.every(y => tops.filter(t => t === y).length === 3)
             && Math.abs(composer.left + composer.width / 2 - (innerWidth + 216) / 2) < 1
             && document.documentElement.scrollHeight > innerHeight
             && document.documentElement.scrollWidth === innerWidth;
@@ -117,7 +118,7 @@ with sync_playwright() as pw:
         assert cover.evaluate('async (img) => { await img.decode(); return img.naturalWidth === 1280 && img.naturalHeight === 720; }')
     assert page.evaluate('window.scrollY > 0 && document.querySelector("#agentFloatingBar").getBoundingClientRect().bottom < 0')
     page.evaluate('scrollTo(0, 0)')
-    for category,count in [('flagship',8),('forces',7),('light',4),('space',4),('all',15)]:
+    for category,count in [('flagship',11),('forces',7),('light',4),('space',4),('thermal',3),('all',18)]:
         page.locator(f'[data-template-filter="{category}"]').click()
         expect(page.locator('.template-card:visible')).to_have_count(count)
         assert page.locator('.template-card:visible').evaluate_all(reveal_delays) == [f'{min(i, 5) * 35}ms' for i in range(count)]
@@ -138,7 +139,8 @@ with sync_playwright() as pw:
     page.set_viewport_size({'width':390,'height':844})
     pill_aligned('#templateFilters')
     assert page.locator('#appSidebar').evaluate('(e) => e.offsetWidth') == 60
-    assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    assert page.locator('#templateFilters').evaluate('(e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth')
     page.evaluate('scrollTo(0, 0)')
     for width in (320, 390, 640):
         page.set_viewport_size({'width':width,'height':844})
@@ -249,7 +251,7 @@ with sync_playwright() as pw:
     direction.hover(position={'x':70,'y':40})
     page.wait_for_function("Math.abs(parseFloat(document.querySelector('.dir-card').style.getPropertyValue('--mx')) - 70) < 4")
     page.locator('#backToStep1Btn').click()
-    print('十五张 16:9 封面、三列布局、自然滚动、折叠侧栏、AI Hero与减弱动态效果通过',flush=True)
+    print('十八张 16:9 封面、三列布局、自然滚动、折叠侧栏、AI Hero与减弱动态效果通过',flush=True)
     page.locator('#catalogNavBtn').click()
     expect(page.locator('.lesson-flow')).to_have_count(0)
     expect(page.locator('.quick-demo-chips')).to_have_count(0)
@@ -398,7 +400,7 @@ with sync_playwright() as pw:
     whiteboard()
     page.locator('#whiteboardBtn').click()
     page.locator('#catalogNavBtn').click()
-    print('十五张封面直达实景、默认剧本、一键备课与直进白板通过',flush=True)
+    print('十八张封面直达实景、默认剧本、一键备课与直进白板通过',flush=True)
 
     page.locator('#galleryNavBtn').click()
     flagship=page.locator('[data-template-id="5a-u3-l3"]')
@@ -1317,7 +1319,7 @@ with sync_playwright() as pw:
     if OFFLINE:
         assert all(url.startswith(BASE) for url in requested),requested
     assert not errors,errors
-    print('断网冷启动、错因案件及内置 WebGL 引擎通过' if OFFLINE else '错因案件、课例隔离及六个引擎交互，AI 请求的模拟防泄题和记录导出通过',flush=True)
+    print('断网冷启动、错因案件及内置 WebGL 引擎通过' if OFFLINE else '错因案件、课例隔离及七个引擎交互，AI 请求的模拟防泄题和记录导出通过',flush=True)
 
     def change_direction(letter):
         page.locator('[data-step-btn="2"]').click()
@@ -1555,8 +1557,17 @@ with sync_playwright() as pw:
     page.locator('#runAgentPrepBtn').click()
     expect(page.locator('#agentRunPanel .agent-run-step.done')).to_have_count(4,timeout=10000)
     expect(page.locator('#stepView3')).to_be_visible()
-    page.wait_for_function('() => qa.activeEngine === "ai_sandbox" && qa.labLesson?.title === "水沸腾了"')
+    page.wait_for_function('() => qa.activeEngine === "thermal_lab" && qa.labLesson?.title === "水沸腾了"')
     expect(page.locator('#stageLessonTitle')).to_have_text('水沸腾了')
+    expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(4)
+
+    page.locator('[data-step-btn="1"]').click()
+    page.locator('#agentGoalInput').fill('四下《比较不同的土壤》')
+    page.locator('#runAgentPrepBtn').click()
+    expect(page.locator('#agentRunPanel .agent-run-step.done')).to_have_count(4,timeout=10000)
+    expect(page.locator('#stepView3')).to_be_visible()
+    page.wait_for_function('() => qa.activeEngine === "ai_sandbox" && qa.labLesson?.title === "比较不同的土壤"')
+    expect(page.locator('#stageLessonTitle')).to_have_text('比较不同的土壤')
     expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(3)
 
     page.locator('[data-step-btn="1"]').click()
@@ -1808,7 +1819,7 @@ with sync_playwright() as pw:
     expect(agent.locator('#copilotModeBadge')).to_contain_text('今日余 21/30')
 
     agent.locator('#openSettingsBtn').click()
-    expect(agent.locator('#envKeyNotice')).to_contain_text('6 大通用 3D 物理引擎 · 驱动 32 节高频实验课')
+    expect(agent.locator('#envKeyNotice')).to_contain_text('7 大通用 3D 实验引擎 · 驱动 44 节高频实验课')
     agent.locator('#providerSelect').select_option('openai_compat')
     agent.locator('#baseUrlInput').fill('https://own-model.test/v1')
     agent.locator('#modelInput').fill('test-model')
@@ -1856,7 +1867,19 @@ with sync_playwright() as pw:
         'balance': ('s.imbalance===2 && s.clips===0', 's.imbalance===-2'),
         'position': ('s.wrongOrigin && s.reference==="flag"', 's.backwards && s.bearing>=0'),
         'trajectory': ('s.progress>0.12 && s.traceSamples===2', 's.trajectoryKind==="tangent" && s.progress>0.53'),
-        'powered_cart': ('s.traveled>0.04 && s.lateral===0', 's.lateral>0.05')
+        'powered_cart': ('s.traveled>0.04 && s.lateral===0', 's.lateral>0.05'),
+        'evaporation': ('!s.equalInitial && s.sealedCovered', '!s.sealedCovered && s.sealedMl<80'),
+        'boiling': ('s.bulbTouchBottom && s.tempC>103', '!s.gauzePresent && s.blownOut'),
+        'dissolving': ('s.dumpedAll && s.saltUndissolved>0 && s.sodaUndissolved>0', 's.saltWaterMl===80 && s.sodaWaterMl===30'),
+        'air_space': ('s.paperWet && s.bubblesEscaping && s.cupTiltDeg===30', 's.paperWet && s.paperDropped && s.cupTiltDeg===0'),
+        'compress_air': ('!s.capped && s.airMl===0 && s.reboundForce===0', 's.waterForced && s.airMl===20 && s.waterMl===20'),
+        'hot_cold_air': ('s.topHole && s.altitude===0', '!s.heated && s.altitude===0'),
+        'measure_temp': ('s.inSun && s.trueTempC===34.5', '!s.inSun && s.parallaxError>0'),
+        'metal_conduction': ('s.reversedArrow && s.droppedCount>=2', 's.unevenMatches && !s.reversedArrow'),
+        'water_convection': ('s.topHeated && !s.convectionActive', 's.muddyWater && s.convectionActive && s.metric.includes("遮挡")'),
+        'heat_conductors': ('!s.fairDepth && s.fairSize', '!s.fairSize && s.fairDepth'),
+        'gas_reaction': ('!s.neckSealed && s.bubbleActive && s.balloonScale<=1.01', '!s.isVinegar && !s.bubbleActive'),
+        'iron_rust': ('!s.oilSealed && s.rustOil>0.25', '!s.dryControlValid && s.rustDry>0.25')
     }
     for lesson_id, spec in batch.items():
         page.goto(BASE+'?lesson='+lesson_id,wait_until='load')
@@ -1915,21 +1938,25 @@ with sync_playwright() as pw:
         if spec.get('scaleNotice'):
             expect(page.locator('.studio-scale-notice')).to_be_visible()
         print('原生母版、两组错因及修复、白板与 16:9 截图通过',lesson_id,flush=True)
-    page.goto(BASE+'?lesson=6a-u4-l2',wait_until='domcontentloaded')
-    page.locator('#generateDirectionsBtn').click()
-    page.locator('#buildLabBtn').click()
-    waitstate('s.mode==="electromagnet"')
-    page.locator('#stageEmbedBtn').click()
-    with page.expect_download(timeout=35000) as batch_pptx:
-        page.locator('#downloadPptxBtn').click()
-    with ZipFile(batch_pptx.value.path()) as archive:
-        presentation=ElementTree.fromstring(archive.read('ppt/presentation.xml'))
-        assert len(presentation.find('{*}sldIdLst'))==6 and archive.testzip() is None
-        for num, expected_fault in [(3,'magnet_wood_core'),(4,'magnet_open_turn')]:
-            rels=ElementTree.fromstring(archive.read(f'ppt/slides/_rels/slide{num}.xml.rels'))
-            target=next(el.get('Target') for el in rels if el.get('TargetMode')=='External')
-            assert parse_qs(urlparse(target).query)['fault']==[expected_fault]
-            assert len(archive.read(f'ppt/media/image{num}.png'))>15000
+    for ppt_lesson, ppt_mode, exp_faults in [
+        ('6a-u4-l2', 'electromagnet', [(3,'magnet_wood_core'),(4,'magnet_open_turn')]),
+        ('3a-u1-l2', 'boiling', [(3,'boil_touch_bottom'),(4,'boil_unsafe_lamp')])
+    ]:
+        page.goto(BASE+f'?lesson={ppt_lesson}',wait_until='domcontentloaded')
+        page.locator('#generateDirectionsBtn').click()
+        page.locator('#buildLabBtn').click()
+        waitstate(f's.mode==="{ppt_mode}"')
+        page.locator('#stageEmbedBtn').click()
+        with page.expect_download(timeout=35000) as batch_pptx:
+            page.locator('#downloadPptxBtn').click()
+        with ZipFile(batch_pptx.value.path()) as archive:
+            presentation=ElementTree.fromstring(archive.read('ppt/presentation.xml'))
+            assert len(presentation.find('{*}sldIdLst'))==6 and archive.testzip() is None
+            for num, expected_fault in exp_faults:
+                rels=ElementTree.fromstring(archive.read(f'ppt/slides/_rels/slide{num}.xml.rels'))
+                target=next(el.get('Target') for el in rels if el.get('TargetMode')=='External')
+                assert parse_qs(urlparse(target).query)['fault']==[expected_fault]
+                assert len(archive.read(f'ppt/media/image{num}.png'))>15000
     assert not errors,errors
 
     # Check the rendered review desk without approving or publishing any template.

@@ -13,5 +13,8 @@ export const FEATURED_TEMPLATES = [
   { id: '6b-u3-l3', category: 'space', badge: '🌍 地球与宇宙', detail: '日地月对齐与月球影区' },
   { id: '6a-u4-l2', category: 'forces', badge: '🔥 双向错因', flagship: true, detail: '线圈匝数、铁芯与大头针升降' },
   { id: '6a-u2-l2', category: 'space', badge: '🔥 双向错因', flagship: true, detail: '地球自转与四种昼夜假说' },
-  { id: '6a-u1-l1', category: 'light', badge: '🔥 双向错因', flagship: true, detail: '凸度、物距与正倒成像' }
+  { id: '6a-u1-l1', category: 'light', badge: '🔥 双向错因', flagship: true, detail: '凸度、物距与正倒成像' },
+  { id: '3a-u1-l2', category: 'thermal', badge: '🔥 双向错因', flagship: true, detail: '陶土网加热、100℃ 平台与安全盖灭' },
+  { id: '5b-u4-l1', category: 'thermal', badge: '🔥 双向错因', flagship: true, detail: '感温色带与火柴依次掉落' },
+  { id: '6b-u4-l2', category: 'thermal', badge: '🔥 双向错因', flagship: true, detail: '小苏打白醋产气鼓球与吸热对照' }
 ];
