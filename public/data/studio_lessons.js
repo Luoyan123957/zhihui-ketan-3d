@@ -342,6 +342,87 @@ export const STUDIO_LESSONS = {
         '第一支试管少了橡皮塞和干燥剂还进了潮气，铁钉表面也锈迹斑斑，没法证明干燥空气不生锈。', '看看第一支试管的管口和底部，塞紧橡皮塞、放干燥剂了吗？',
         '补回干燥剂并塞紧橡皮塞保持干燥空气对照，才能对比出水和空气缺一不可。', '第三支试管水太少了', '铁钉表面涂了油漆']
     ]
+  },
+  '2b-u1-l1': {
+    engine: 'magnet_sound', mode: 'magnet_materials', run: '靠近并提起磁铁',
+    baseline: { sample: 'nail', gap: 1 }, anatomy: { sample: 'clip', gap: 1 },
+    controls: [['sample', '测试样品', { clip: '钢回形针', nail: '铁钉', nickel: '镍片', copper: '铜片', aluminum: '铝片', wood: '木块', plastic: '塑料尺', eraser: '橡皮' }], ['gap', '最近间距', { 1: '近距离', 6: '远距离' }]],
+    question: '用同一块磁铁、从同样近的距离逐个试，金属做的物体都会被吸起来吗？',
+    teacherTip: '用纯铜和纯铝薄片作样品；有些硬币的镀层或合金含可被磁铁明显吸引的金属。压住或挂在铁件上的样品要拆开单测。木板不会屏蔽磁场，它只是增大了实际间距。',
+    faults: [
+      ['magnet_thick_wood', '隔着厚木板测试铁钉', /厚木板|距离太远|隔.*木板/, { sample: 'nail', gap: 6, barrier: true, start: true },
+        '磁铁提起来了，下面的铁钉一直留在托盘上。', '转到托盘侧面，磁铁的底面离铁钉有多远？', '移走厚板，保持近距离逐件测试。', '铁钉换成了铜钉', '磁铁从两极中间断开了'],
+      ['magnet_mixed_samples', '铜片夹在钢回形针上一起测试', /混.*铁|铜片.*夹|一起测/, { sample: 'copper', gap: 1, mixed: true, start: true },
+        '铜片跟着磁铁升起来了；铜片和磁铁之间还夹着一件小物品。', '放大铜片上方，哪件物品先接触到磁铁？', '拆开回形针和铜片，再分别测试铜片和铝片。', '铜片放得不够近', '换成了另一块磁铁']
+    ]
+  },
+  '2b-u1-l2': {
+    engine: 'magnet_sound', mode: 'magnet_poles', run: '同步测试五个位置',
+    baseline: { display: 'clips' }, anatomy: { display: 'field' },
+    controls: [['display', '观察方式', { clips: '回形针计数', field: '铁粉 / 磁感线模型' }]],
+    question: '五组回形针都从同样的高度靠近磁铁，哪两个位置吸起的最多？正中呢？',
+    teacherTip: '回形针计数用来比较同一块磁铁不同部位，数量是本台教具的示意结果。铁粉显出局部排列方向，磁感线是连续模型，外部由 N 极指向 S 极。',
+    faults: [
+      ['magnet_one_end', '只用铁钉测一端就判断整块磁力一样', /只.*一端|整块.*一样/, { onlyEnd: true, display: 'clips', start: true },
+        '只有 A 点吸起了一枚铁钉，B、C、D、E 都没有测量数据。', '这次有几个位置接受了测试？哪里还能再取证？', '用同样的钢回形针，以相同间距测量 A–E 五点。', '回形针不是金属', '磁铁的两头都向上翘了'],
+      ['magnet_tilted_bar', '把磁铁斜着固定后比较各点', /磁铁.*倾斜|斜着固定|位置偏移/, { tilted: true, display: 'clips', start: true },
+        'A 点吸起的回形针比 E 点多，五组测试距离看起来并不一样。', '从正面平视，A 点与 E 点到磁铁的间距相同吗？', '调平夹架，让磁铁与五组回形针保持相同的测试间距。', '只测了中间', 'E 点换用了木制夹子']
+    ]
+  },
+  '2b-u1-l3': {
+    engine: 'magnet_sound', mode: 'magnet_carts', run: '同时松开小车',
+    baseline: { facing: 'NN' }, anatomy: { facing: 'NS' },
+    controls: [['facing', '相向的两极', { NN: 'N ↔ N', SS: 'S ↔ S', NS: 'N ↔ S', SN: 'S ↔ N' }]],
+    question: '改变两块磁铁相向的磁极，松手后两车的间距怎样变化？',
+    teacherTip: '相互作用来自两块磁铁。先把车轮、起始间距和磁极高度调成一致。模型可比较间距变化的方向，不能用这些位移预测真实磁力大小。',
+    faults: [
+      ['magnet_held_carts', '按住车身还没真正松开', /按住.*车|没.*松开/, { facing: 'NN', held: true, start: true },
+        '两个红色 N 极彼此相向，车距却一直没变。', '从车轮往上看，哪些部件限制了两辆车的运动？', '移开压块，保持两极相对，再同时释放两车。', 'N 极遇到 N 极会相吸', '两辆车没有安装磁铁'],
+      ['magnet_side_by_side', '把两块磁铁侧面贴近，没有对准端面', /侧贴|侧面贴近|没.*对准/, { facing: 'NS', side: true, start: true },
+        '车头先偏转再靠拢，沿车道测出的间距不能代表两磁极间距。', '俯视两车，靠得最近的是磁极端面还是磁铁长边？', '把两辆车放回同一条中线，使相向的两极端面对齐。', '磁铁太短', '两辆车被压块按住了']
+    ]
+  },
+  '4a-u1-l1': {
+    engine: 'magnet_sound', mode: 'sound_fork', run: '用橡胶锤敲击音叉',
+    baseline: { evidence: 'ball', held: false }, anatomy: { evidence: 'water', held: false },
+    controls: [['evidence', '振动证据', { ball: '悬吊乒乓球', water: '让叉尖接触水面' }], ['held', '叉股状态', { false: '松开叉股', true: '按住叉股止振' }]],
+    scaleNotice: '※ 振动慢放、位移放大；声音按原音高播放',
+    question: '音叉碰到静止的小球或水面时，有什么证据说明正在发声的音叉在振动？',
+    teacherTip: '先敲击再用一侧叉尖轻触乒乓球或浅浅接触水面；小球已经获得的运动会逐渐衰减。画面放大并放慢叉股的运动，发出的模拟声音保持固定音高。',
+    faults: [
+      ['sound_gentle_touch', '只用橡胶锤轻碰叉股，没有有效敲击', /轻轻?碰|没有.*敲击|未敲响/, { gentle: true, evidence: 'ball', held: false, start: true },
+        '锤头碰到了叉股，但没有听见持续的音叉声，乒乓球也没被弹开。', '橡胶锤接触叉股前后，叉股和小球发生了什么变化？', '适度敲击音叉，比较敲击前后的叉股、声音和小球。', '乒乓球没有吊起来', '敲响后把水槽倒空了'],
+      ['sound_distant_probe', '小球或水面离叉尖太远', /太远|未接触水面|没有碰到.*水/, { distant: true, held: false, start: true },
+        '音叉持续振动并发声，但小球没跳开，换到水槽也看不到涟漪。', '侧面看叉尖与小球或水面，其中留有缝隙吗？', '让振动的叉尖轻触小球，或只浅浅触到水面。', '橡胶锤没有敲动', '用手按停了叉股']
+    ]
+  },
+  '4a-u1-l2': {
+    engine: 'magnet_sound', mode: 'sound_loudness', run: '拨动钢尺',
+    baseline: { force: 'light', length: 18 }, anatomy: { force: 'strong', length: 18 },
+    controls: [['force', '拨动用力', { light: '轻轻拨动', strong: '用力拨动' }]],
+    scaleNotice: '※ 钢尺振动慢放、位移放大',
+    question: '把钢尺夹在同一个刻度处，只改变拨动用力，哪次振幅更大、声音更强？',
+    teacherTip: '音量是听感。保持音高、听音距离和环境相近时，振幅较大的振动通常听起来较响。本课用波形高度和听感比较，避开分贝的对数定义。',
+    faults: [
+      ['sound_changed_length', '用力拨动时还缩短了钢尺伸出长度', /同时.*长度|缩短.*钢尺|改变.*伸出/, { force: 'strong', length: 12, start: true },
+        '第二次拨动后波形更高，波峰也密了；刻度从 18 cm 变成了 12 cm。', '两次除了拨动用力，夹口对准的刻度还一样吗？', '两次都固定在 18 cm，只改变拨动用力。', '听音人走远了', '钢尺振动端被压住了'],
+      ['sound_damped_ruler', '用手压住钢尺振动端', /压住.*振动端|按住.*钢尺/, { force: 'strong', damped: true, start: true },
+        '钢尺自由端的摆动很快消失，音量和波形都迅速减弱。', '看尺的两头，哪一个位置多了接触物？', '只固定桌沿的一端，让伸出的尺端自由振动。', '换了一把更长的钢尺', '把拨动力度调小了']
+    ]
+  },
+  '4a-u1-l3': {
+    engine: 'magnet_sound', mode: 'sound_pitch', run: '拨尺 / 敲击铝片',
+    baseline: { length: 18, force: 'light', instrument: 'ruler' }, anatomy: { length: 12, force: 'light', instrument: 'bars' },
+    controls: [['length', '长度', { 12: '短 · 12 cm', 18: '中 · 18 cm', 24: '长 · 24 cm' }], ['force', '用力', { light: '轻', strong: '重' }], ['instrument', '器材', { ruler: '桌沿钢尺', bars: '三音铝片琴' }]],
+    scaleNotice: '※ 振动慢放、位移放大；频率为教学模拟值',
+    question: '用相同力度拨动伸出长短不同的钢尺，哪把振动更快、听起来更高？',
+    teacherTip: '同一把钢尺悬出越短，振动越快；固定长度只改变拨动幅度，主要改变强弱。铝片琴只比较同材质、同厚度的三片，不把单个频率值当成所有实物的通用读数。',
+    faults: [
+      ['sound_force_is_pitch', '保持长度不变，误把重拨的响声当成高音', /用力.*高音|重拨|响声.*高音/, { instrument: 'ruler', length: 18, force: 'strong', compareForce: true, start: true },
+        '波形比轻拨时高，但同一时间窗内波峰个数相同。', '两条波线是高度不同，还是同一时间里波峰个数不同？', '先固定拨动用力，再对比短、中、长三个长度。', '夹口从 18 cm 移到了 12 cm', '换成了铝片琴'],
+      ['sound_loose_clamp', '钢尺夹口松动，没有压紧尺身', /夹口松|未按紧|杂音|没.*压紧/, { instrument: 'ruler', length: 18, force: 'strong', loose: true, start: true },
+        '桌沿处的尺身拍打着夹口，听到一阵断续杂音，波峰间距也不再稳定。', '注意桌沿处，固定端也在上下拍动吗？', '夹紧桌沿上的尺身，再用相同力度拨动自由端。', '用了太短的铝片', '音量按钮被调低了']
+    ]
   }
 };
 

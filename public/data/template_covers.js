@@ -16,5 +16,8 @@ export const FEATURED_TEMPLATES = [
   { id: '6a-u1-l1', category: 'light', badge: '🔥 双向错因', flagship: true, detail: '凸度、物距与正倒成像' },
   { id: '3a-u1-l2', category: 'thermal', badge: '🔥 双向错因', flagship: true, detail: '陶土网加热、100℃ 平台与安全盖灭' },
   { id: '5b-u4-l1', category: 'thermal', badge: '🔥 双向错因', flagship: true, detail: '感温色带与火柴依次掉落' },
-  { id: '6b-u4-l2', category: 'thermal', badge: '🔥 双向错因', flagship: true, detail: '小苏打白醋产气鼓球与吸热对照' }
+  { id: '6b-u4-l2', category: 'thermal', badge: '🔥 双向错因', flagship: true, detail: '小苏打白醋产气鼓球与吸热对照' },
+  { id: '2b-u1-l2', category: 'magnet-sound', badge: '🔥 双向错因', flagship: true, detail: '五点回形针对照与磁感线' },
+  { id: '4a-u1-l1', category: 'magnet-sound', badge: '🔥 双向错因', flagship: true, detail: '音叉振动、乒乓球与水面涟漪' },
+  { id: '4a-u1-l3', category: 'magnet-sound', badge: '🔥 双向错因', flagship: true, detail: '钢尺长短、铝片琴与听音对照' }
 ];

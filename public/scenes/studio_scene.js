@@ -153,6 +153,6 @@ export function createStudioLessonScene(container, callbacks, mode, view, build)
     getState, applyControl, recordCurrent, captureSnapshot: () => rig.captureSnapshot(state.scaleNotice), getCameraView: rig.getCameraView,
     focusFault: visuals.focusFault, resetCamera: visuals.resetCamera, focusAnatomy, focusChallenge: focusAnatomy,
     setAnatomyVisible(visible) { anatomy.visible = visible; },
-    dispose() { visuals.dispose(); rig.dispose(); }
+    dispose() { model.dispose?.(); visuals.dispose(); rig.dispose(); }
   };
 }

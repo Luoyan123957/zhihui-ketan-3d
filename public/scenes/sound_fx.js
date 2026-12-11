@@ -2,6 +2,7 @@ const storageKey = 'xiaoke-sound-muted';
 let muted = false;
 try { muted = localStorage.getItem(storageKey) === 'true'; } catch {}
 let audio;
+const activeTones = new Set();
 
 const notes = {
   switch: [[820, 0, 0.041, 0.12, 'triangle', 245]],
@@ -26,9 +27,62 @@ export function isSoundMuted() {
 
 export function setSoundMuted(value) {
   muted = value;
-  if (muted) audio?.suspend().catch(() => {});
-  else unlockSound();
+  if (muted) {
+    activeTones.forEach((stop) => stop());
+    audio?.suspend().catch(() => {});
+  } else if (audio) {
+    audio.resume().catch(() => {});
+  } else {
+    unlockSound();
+  }
   try { localStorage.setItem(storageKey, String(muted)); } catch {}
+}
+
+export function createExperimentTone() {
+  let voice;
+  let gain;
+  let lastLevel;
+  let lastHz;
+  function stop() {
+    if (!voice) return;
+    const now = audio.currentTime;
+    const oscillator = voice;
+    const envelope = gain;
+    envelope.gain.cancelScheduledValues(now);
+    envelope.gain.setTargetAtTime(0, now, 0.003);
+    oscillator.stop(now + 0.016);
+    oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); };
+    activeTones.delete(stop);
+    voice = null;
+  }
+  function update(hz, level, rough = false) {
+    if (muted || audio?.state !== 'running' || level < 0.002) {
+      stop();
+      return;
+    }
+    const now = audio.currentTime;
+    const wave = rough ? 'square' : 'sine';
+    if (!voice) {
+      voice = audio.createOscillator();
+      gain = audio.createGain();
+      voice.type = wave;
+      voice.frequency.setValueAtTime(hz, now);
+      gain.gain.setValueAtTime(0, now);
+      voice.connect(gain).connect(audio.destination);
+      voice.start(now);
+      activeTones.add(stop);
+      lastLevel = lastHz = 0;
+    } else if (voice.type !== wave) voice.type = wave;
+    if (Math.abs(level - lastLevel) >= 0.001) {
+      gain.gain.setTargetAtTime(level, now, 0.02);
+      lastLevel = level;
+    }
+    if (Math.abs(hz - lastHz) >= 1) {
+      voice.frequency.setTargetAtTime(hz, now, 0.015);
+      lastHz = hz;
+    }
+  }
+  return { update, stop };
 }
 
 export function playSound(effect) {
