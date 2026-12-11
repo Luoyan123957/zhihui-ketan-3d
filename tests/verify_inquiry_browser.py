@@ -138,6 +138,30 @@ with sync_playwright() as pw:
     pill_aligned('#templateFilters')
     assert page.locator('#appSidebar').evaluate('(e) => e.offsetWidth') == 60
     assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
+    page.evaluate('scrollTo(0, 0)')
+    for width in (320, 390, 640):
+        page.set_viewport_size({'width':width,'height':844})
+        assert page.evaluate('''() => {
+          const hero = document.querySelector('.agent-hero');
+          const title = document.querySelector('#agentHeroTitle');
+          const chips = document.querySelector('.agent-demo-chips');
+          const row = document.querySelector('.agent-submit-tools');
+          const rect = (element) => element.getBoundingClientRect();
+          const buttons = [...chips.children];
+          const needsScroll = chips.scrollWidth > chips.clientWidth;
+          chips.scrollLeft = chips.scrollWidth;
+          const canScroll = !needsScroll || chips.scrollLeft > 0;
+          chips.scrollLeft = 0;
+          return parseFloat(getComputedStyle(hero).paddingTop) >= 24
+            && rect(title).top >= 24 && rect(title.firstElementChild).top >= 24
+            && getComputedStyle(chips).overflowX === 'auto' && canScroll
+            && (innerWidth === 640 || needsScroll)
+            && buttons.length === 5 && buttons.every(button => rect(button).top === rect(buttons[0]).top)
+            && rect(row).top >= rect(chips).bottom
+            && Math.abs(rect(row).right - rect(row.lastElementChild).right) < 1
+            && document.documentElement.scrollWidth === innerWidth;
+        }'''), width
+    page.set_viewport_size({'width':390,'height':844})
     page.locator('#sidebarToggleBtn').click()
     assert page.locator('#appSidebar').evaluate('(e) => e.offsetWidth') == 216
     assert page.locator('#appSidebar').evaluate('(e) => getComputedStyle(e).animationName') == 'rail-slide-in'
@@ -1693,41 +1717,78 @@ with sync_playwright() as pw:
     agent.route('**/app.js*',instrument)
     agent.route('**/api/config-status',lambda route: route.fulfill(status=200,content_type='text/plain',body='static'))
     free_calls=[]
+    route_calls=[]
+    build_calls=[]
     own_calls=[]
+    own_routes=[]
+    sandbox_html='<canvas id="mockSandbox"></canvas><script>document.getElementById("mockSandbox").width = 320;</script>'
     def mock_free(route):
         if route.request.method=='GET':
             route.fulfill(json={'available':True,'provider':'deepseek','dailyLimit':30},headers={'X-RateLimit-Remaining':'30'})
             return
         data=route.request.post_data_json
         assert 'Authorization' not in route.request.headers and 'apiKey' not in data
-        free_calls.append(data)
         system=data['messages'][0]['content']
-        if '只润色每幕' in system:
-            acts=json.loads(data['messages'][1]['content'])['acts']
-            reply=json.dumps({'goalSummary':'先预测，后对比。','acts':[{'id':acts[0]['id'],'title':'先预测灯泡状态'}]})
-        elif '课堂快照' in system:
-            # A question can never execute even an unexpected control returned by the model.
-            reply=json.dumps({'reply':'红线接到哪里？试着用记录里的正常通路做对比。','control':{'resetFault':True}})
+        if '首页意图路由器' in system:
+            assert data['max_tokens']==180 and data['response_format']=={'type':'json_object'}
+            goal=json.loads(data['messages'][1]['content'])['goal']
+            route_calls.append(goal)
+            if '岩石与土壤' in goal:
+                reply=json.dumps({'tool':'generate_3d','lessonId':'4b-u3-l3','reason':'识别为生成 3D 模型'})
+            elif '课堂剧本' in goal:
+                reply=json.dumps({'tool':'prep_builtin','lessonId':'4b-u2-l2','reason':'识别为备课'})
+            else:
+                reply=json.dumps({'tool':'student_inquiry','reason':'先用问题引导科学探究'})
+        elif data['max_tokens']==8192:
+            build_calls.append(data)
+            reply=sandbox_html
         else:
-            reply='把冰块放在室内和较冷的地方，猜猜哪块先出现水珠？'
+            free_calls.append(data)
+            if '只润色每幕' in system:
+                acts=json.loads(data['messages'][1]['content'])['acts']
+                reply=json.dumps({'goalSummary':'先预测，后对比。','acts':[{'id':acts[0]['id'],'title':'先预测灯泡状态'}]})
+            elif '课堂快照' in system:
+                # A question can never execute even an unexpected control returned by the model.
+                reply=json.dumps({'reply':'红线接到哪里？试着用记录里的正常通路做对比。','control':{'resetFault':True}})
+            else:
+                reply='看看灯泡有哪些接点，你想先试接哪两个？'
+        remaining=30-len(free_calls)-len(route_calls)-len(build_calls)
         route.fulfill(json={'model':'deepseek-chat','choices':[{'message':{'content':reply}}]},
-                      headers={'X-RateLimit-Remaining':str(30-len(free_calls))})
+                      headers={'X-RateLimit-Remaining':str(remaining)})
     def mock_own(route):
         own_calls.append(route.request.headers.get('authorization'))
-        route.fulfill(json={'choices':[{'message':{'content':json.dumps({'reply':'你能先比一比两条回路吗？'})}}]})
+        data=route.request.post_data_json
+        if '首页意图路由器' in data['messages'][0]['content']:
+            assert data['max_tokens']==180
+            own_routes.append(json.loads(data['messages'][1]['content'])['goal'])
+            reply=json.dumps({'tool':'student_inquiry','reason':'观察种子发芽的条件'})
+        elif data.get('max_tokens')==8192:
+            reply=sandbox_html
+        else:
+            reply=json.dumps({'reply':'你能先比一比两条回路吗？'})
+        route.fulfill(json={'choices':[{'message':{'content':reply}}]})
     agent.route('**/api/chat',mock_free)
     agent.route('https://own-model.test/v1/chat/completions',mock_own)
     agent.goto(BASE,wait_until='networkidle',timeout=60000)
     expect(agent.locator('#modeToggleText')).to_contain_text('今日余 30/30')
-    agent.locator('#agentGoalInput').fill('为什么冰块会融化？')
+    agent.locator('#agentGoalInput').fill('帮我生成岩石与土壤的模型')
     agent.locator('#agentGoalInput').press('Enter')
-    expect(agent.locator('#homeInquiryHistory .assistant')).to_contain_text('猜猜哪块先出现水珠')
-    expect(agent.locator('#agentRunPanel')).to_be_hidden()
+    expect(agent.locator('#agentRunPanel [data-agent-step=search_curriculum]')).to_contain_text('识别为生成 3D 模型')
+    expect(agent.locator('#stageLessonTitle')).to_have_text('比较不同的土壤')
+    expect(agent.frame_locator('#sandboxFrame').locator('#mockSandbox')).to_be_visible()
+    expect(agent.locator('#homeInquiry')).to_be_hidden()
+    assert not free_calls and len(build_calls)==1 and '岩石与土壤' in build_calls[0]['messages'][1]['content']
+    agent.locator('#galleryNavBtn').click()
+    agent.locator('#agentGoalInput').fill('直接告诉我电路怎么连才能亮')
+    agent.locator('#agentGoalInput').press('Enter')
+    expect(agent.locator('#homeInquiryHistory .assistant')).to_contain_text('你想先试接哪两个')
+    expect(agent.locator('#agentRunPanel .agent-run-step')).to_have_count(1)
+    expect(agent.locator('#agentRunPanel')).to_contain_text('先用问题引导科学探究')
     agent.locator('#agentGoalInput').fill('还有什么可以观察？')
     agent.locator('#runAgentPrepBtn').click()
     expect(agent.locator('#homeInquiryHistory .assistant')).to_have_count(2)
     assert len(free_calls[1]['messages'])==4 and '苏格拉底' in free_calls[1]['messages'][0]['content']
-    expect(agent.locator('#modeToggleText')).to_contain_text('今日余 28/30')
+    expect(agent.locator('#modeToggleText')).to_contain_text('今日余 24/30')
     agent.locator('#agentGoalInput').fill('备一节《简易电路》，生成课堂剧本')
     agent.locator('#runAgentPrepBtn').click()
     expect(agent.locator('#stageLessonTitle')).to_have_text('简易电路')
@@ -1744,7 +1805,7 @@ with sync_playwright() as pw:
     state=json.loads(free_calls[-1]['messages'][0]['content'].split('课堂快照')[1].split('\n')[1])
     assert state['lessonId']=='4b-u2-l2' and state['state']['isShortAlarm'] and state['recordCount']==1 and state['records']
     assert agent.evaluate('qa.activeScene.getState().isShortAlarm')
-    expect(agent.locator('#copilotModeBadge')).to_contain_text('今日余 26/30')
+    expect(agent.locator('#copilotModeBadge')).to_contain_text('今日余 21/30')
 
     agent.locator('#openSettingsBtn').click()
     expect(agent.locator('#envKeyNotice')).to_contain_text('6 大通用 3D 物理引擎 · 驱动 21 节高频实验课')
@@ -1769,6 +1830,14 @@ with sync_playwright() as pw:
     agent.locator('#stageWhiteboardBtn').click()
     expect(background.locator('p')).to_be_hidden()
     expect(agent.locator('#stageHud')).not_to_contain_text('2π')
+    agent.goto(BASE,wait_until='domcontentloaded')
+    agent.locator('#agentGoalInput').fill('为什么种子需要水才能发芽？')
+    agent.locator('#agentGoalInput').press('Enter')
+    expect(agent.locator('#homeInquiryHistory .assistant')).to_be_visible()
+    agent.locator('#homeInquiryBuildBtn').click()
+    expect(agent.frame_locator('#sandboxFrame').locator('#mockSandbox')).to_be_visible()
+    expect(agent.locator('#homeInquiry')).to_be_hidden()
+    assert own_routes==['为什么种子需要水才能发芽？']
     agent.close()
     assert not errors,errors
     print('v22 免费通道、连贯探究对话、备课意图、主动追问、实测上下文、自有 Key 与公式收纳通过',flush=True)

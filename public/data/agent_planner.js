@@ -627,7 +627,7 @@ function extractBookTitle(goalText) {
   return match ? match[1].trim() : '';
 }
 
-function matchTextbookLesson(goalText) {
+function matchTextbookLesson(goalText, includeKeywords = true) {
   const text = String(goalText || '').trim();
   if (!text) return null;
 
@@ -673,6 +673,19 @@ function matchTextbookLesson(goalText) {
     return { location: titleMatches[0], focusFaultId: null };
   }
 
+  const unitMatches = entries.filter(({ unit }) => {
+    const name = unit.title.replace(/^第[^\s]+单元\s*/, '');
+    // Short names such as 水 and 电路 also occur in ordinary science questions.
+    return text === name || bookTitle === name || text.includes(unit.title)
+      || text.includes(`${name}单元`) || (name.length > 2 && text.includes(name));
+  });
+  if (unitMatches.length) {
+    unitMatches.sort((a, b) => Number(preferredVolumes.has(b.volume.id)) - Number(preferredVolumes.has(a.volume.id))
+      || b.unit.title.length - a.unit.title.length);
+    return { location: unitMatches[0], focusFaultId: null };
+  }
+  if (!includeKeywords) return null;
+
   for (const rule of KEYWORD_LESSON_RULES) {
     if (rule.pattern.test(text)) {
       const loc = getLessonLocationById(rule.lessonId);
@@ -688,13 +701,58 @@ export function isScienceQuestion(text) {
 }
 
 export function classifyHomeIntent(text) {
-  const goal = String(text || '').trim();
-  if (/备课|备.{0,5}节|教案|剧本|课件|教学设计|实验单|(?:设计|生成|做).{0,12}(?:实验|3D|课堂)/.test(goal)) return 'prep';
-  const topic = extractBookTitle(goal);
-  const matched = matchTextbookLesson(goal);
-  const title = topic || matched?.location.lesson.title;
-  if (isScienceQuestion(title ? goal.replace(title, '') : goal)) return 'question';
-  return topic || matched || /^(?:探究|研究|比较|对比|观察|模拟)/.test(goal) ? 'prep' : 'question';
+  return hasExplicitPrepIntent(text) || !isScienceQuestion(text) ? 'prep' : 'question';
+}
+
+const HOME_TOOLS = {
+  prep_builtin: '备课与内置实验',
+  generate_3d: '生成 3D 模型',
+  student_inquiry: '科学探究对话'
+};
+const HOME_BUILD_WORDS = /生成|做个|做一个|建一个|制作|演示|模型|3d|实验台/i;
+
+function hasExplicitPrepIntent(text) {
+  return HOME_BUILD_WORDS.test(text) || /备课|备.{0,5}节|教案|课件|剧本|PPT|教学设计|实验单/i.test(text)
+    || Boolean(matchTextbookLesson(text, false));
+}
+
+export async function decideHomeRoute(goal, { callChatApi, previousQuestion, forceBuild, signal } = {}) {
+  const localMatch = matchTextbookLesson(goal);
+  const lesson = localMatch?.location.lesson;
+  const explicitPrep = hasExplicitPrepIntent(goal);
+  const needsSandbox = lesson ? lesson.presetEngine === 'ai_sandbox' : forceBuild || HOME_BUILD_WORDS.test(goal);
+  const tool = !forceBuild && !explicitPrep && isScienceQuestion(goal) ? 'student_inquiry'
+    : needsSandbox ? 'generate_3d' : 'prep_builtin';
+  const local = { tool, lessonId: lesson?.id, reason: `本地识别为「${HOME_TOOLS[tool]}」` };
+  if (forceBuild || !callChatApi) return local;
+
+  const catalog = getAllLessonEntries().map(({ lesson, unit }) =>
+    `${lesson.id} ${lesson.title} [${unit.title}，${lesson.presetEngine === 'ai_sandbox' ? '沙箱' : '内置'}]`).join('\n');
+  try {
+    const deadline = AbortSignal.timeout(3500);
+    const { content } = await callChatApi({
+      systemPrompt: `你是小科智教首页意图路由器。只选工具，不回答用户的问题，不生成 HTML 或剧本。\n` +
+        `prep_builtin：备课、教案、剧本、PPT，或调用内置 3D 课；命中非内置课并要构建实验时用 generate_3d。\n` +
+        `generate_3d：为非内置课或自定义主题生成、制作、演示 3D。优先选教材中最相关的沙箱课 ID，否则返回简短主题名。\n` +
+        `student_inquiry：科学原理、追问或索要答案，且没有备课或生成需求。仅提到电路等学科词也可以是问题。\n` +
+        `返回 JSON：{"tool":"工具名","lessonId":null,"topic":null,"reason":"一句中文判断理由"}。课 ID 只能从以下目录选取：\n${catalog}`,
+      messages: [{ role: 'user', content: JSON.stringify({ goal, previousQuestion }) }],
+      responseFormat: 'json', temperature: 0, maxTokens: 180,
+      signal: signal ? AbortSignal.any([signal, deadline]) : deadline
+    });
+    const route = extractJsonObject(content);
+    if (typeof route?.tool !== 'string' || !Object.hasOwn(HOME_TOOLS, route.tool)
+      || typeof route.reason !== 'string' || !route.reason.trim()) return local;
+    if (route.tool === 'student_inquiry' && explicitPrep) return local;
+    const target = route.lessonId ? getLessonLocationById(route.lessonId)?.lesson : null;
+    const topic = typeof route.topic === 'string' ? route.topic.trim().slice(0, 80) : '';
+    if (route.lessonId && !target) return local;
+    if (route.tool === 'generate_3d' && (target ? target.presetEngine !== 'ai_sandbox' : !topic)) return local;
+    if (route.tool === 'prep_builtin' && ((target || lesson)?.presetEngine === 'ai_sandbox')) return local;
+    return { tool: route.tool, lessonId: target?.id, topic, reason: `🧠 ${route.reason.trim().slice(0, 140)}` };
+  } catch {
+    return local;
+  }
 }
 
 function inferCustomMeta(topicText, context = {}) {
@@ -808,9 +866,14 @@ async function tryRefinePlaybookWithLiveAi(playbook, { goalText, lesson, coreCon
 export async function planLessonWithAgent(goalText, context = {}, options = {}) {
   const cleanGoal = String(goalText || '').trim();
   const matched = matchTextbookLesson(cleanGoal);
-  const isCustom = !matched;
-  const lessonLocation = matched ? matched.location : buildCustomLessonLocation(cleanGoal, context);
+  const route = options.route;
+  const routedLocation = getLessonLocationById(route?.lessonId);
+  const customSandbox = route?.tool === 'generate_3d' && !routedLocation;
+  const location = routedLocation || (!customSandbox && matched?.location);
+  const isCustom = !location;
+  const lessonLocation = location || buildCustomLessonLocation(customSandbox && route.topic ? route.topic : cleanGoal, context);
   const lesson = lessonLocation.lesson;
+  if (customSandbox) lesson.presetEngine = 'ai_sandbox';
   const coreConcept = getCoreConceptById(lesson.coreConceptId);
   const crossConcept = getCrossConceptByName(lesson.crossConcept);
   const gradeBand = GRADE_BANDS[lessonLocation.volume.gradeBand] || GRADE_BANDS['3-4'];

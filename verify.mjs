@@ -29,7 +29,7 @@ import { buildLessonMarkdown } from './public/data/export_md.js';
 import { buildLessonHtml, buildStudentWorksheetHtml } from './public/data/export_lesson_html.js';
 import { encodeClassroomQr } from './public/data/classroom_qr.js';
 import { buildLessonNotes } from './public/data/lesson_plan.js';
-import { AGENT_DEMO_PROMPTS, getDefaultPlaybookForLesson, planLessonWithAgent, classifyHomeIntent } from './public/data/agent_planner.js';
+import { AGENT_DEMO_PROMPTS, getDefaultPlaybookForLesson, planLessonWithAgent, classifyHomeIntent, decideHomeRoute } from './public/data/agent_planner.js';
 import { FEATURED_TEMPLATES } from './public/data/template_covers.js';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './public/data/fault_inquiry.js';
 import {
@@ -372,6 +372,43 @@ function testSandboxAndMarkdown() {
 async function testAgentPlanner() {
   const plannerCode = await fs.readFile(path.join(__dirname, 'public/data/agent_planner.js'), 'utf8');
   assert.doesNotMatch(plannerCode, /['"]\.\/scenes\/|from\s+['"]three['"]|import\s*\(\s*['"]three['"]\s*\)/, 'agent_planner.js 严禁导入 ./scenes/ 或 three');
+
+  const rockGoal = '帮我生成岩石与土壤的模型';
+  const wireQuestion = '直接告诉我电路怎么连才能亮';
+  for (const question of ['为什么冰块会融化', wireQuestion, '讲讲光的反射']) {
+    assert.equal(classifyHomeIntent(question), 'question', question);
+  }
+  for (const prep of [rockGoal, '岩石与土壤', '《光的反射》为什么发生？', '三年级《水沸腾了》', '做个种子发芽演示',
+    '备一节五上《摆的快慢》，重点是半摆当一摆', '光是怎样传播的', '探究降落伞下降快慢']) {
+    assert.equal(classifyHomeIntent(prep), 'prep', prep);
+  }
+  const rockRoute = await decideHomeRoute(rockGoal);
+  assert.equal(rockRoute.tool, 'generate_3d');
+  assert.equal(rockRoute.lessonId, '4b-u3-l3');
+  const rockPlan = await planLessonWithAgent(rockGoal, {}, { route: rockRoute });
+  assert.equal(rockPlan.direction.engineType, 'ai_sandbox');
+  assert.equal(rockPlan.lesson.id, '4b-u3-l3');
+  assert.equal((await decideHomeRoute(wireQuestion)).tool, 'student_inquiry');
+  const remote = (reply) => async (request) => {
+    assert.equal(request.maxTokens, 180);
+    assert.equal(request.responseFormat, 'json');
+    assert.ok(request.signal instanceof AbortSignal);
+    return { content: JSON.stringify(reply) };
+  };
+  const seedRoute = await decideHomeRoute('种子在不同环境里的变化', { callChatApi: remote({
+    tool: 'generate_3d', topic: '种子发芽对照', reason: '适合建模观察发芽变化'
+  }) });
+  assert.equal(seedRoute.tool, 'generate_3d');
+  assert.equal((await planLessonWithAgent('种子在不同环境里的变化', {}, { route: seedRoute })).lesson.title, '种子发芽对照');
+  assert.deepEqual(await decideHomeRoute(rockGoal, { callChatApi: remote({
+    tool: 'student_inquiry', reason: '错误地识别为提问'
+  }) }), rockRoute);
+  assert.deepEqual(await decideHomeRoute(rockGoal, { callChatApi: remote({
+    tool: 'generate_3d', lessonId: 'unknown', reason: '无效课 ID'
+  }) }), rockRoute);
+  assert.deepEqual(await decideHomeRoute(rockGoal, { callChatApi: async () => {
+    throw new DOMException('route timeout', 'TimeoutError');
+  } }), rockRoute);
 
   assert.equal(AGENT_DEMO_PROMPTS.length, 4);
   assert.deepEqual(AGENT_DEMO_PROMPTS.map((item) => item.id), ['pendulum', 'circuit', 'optics', 'mechanics']);
@@ -1023,12 +1060,6 @@ async function testPagesDeepSeek() {
     assert.deepEqual(routes.include, ['/api/chat']);
     const staticStatus = JSON.parse(await fs.readFile(path.join(__dirname, 'public/api/chat'), 'utf8'));
     assert.equal(staticStatus.available, false);
-    for (const question of ['为什么冰块会融化', '直接告诉我电路怎么连', '《光的反射》为什么发生？', '讲讲光的反射']) {
-      assert.equal(classifyHomeIntent(question), 'question', question);
-    }
-    for (const prep of ['备一节五上《摆的快慢》，重点是半摆当一摆', '光是怎样传播的', '三年级《水沸腾了》', '探究降落伞下降快慢']) {
-      assert.equal(classifyHomeIntent(prep), 'prep', prep);
-    }
   } finally {
     globalThis.fetch = origFetch;
     AbortSignal.timeout = origTimeout;
