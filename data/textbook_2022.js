@@ -1,3 +1,5 @@
+import { STUDIO_LESSONS } from './studio_lessons.js';
+
 export const CORE_CONCEPTS = [
   { id: 1, name: '物质的结构与性质', domain: '物质科学', focus: '识别物体的材料、特征、状态变化与基本属性' },
   { id: 2, name: '物质的变化与化学反应', domain: '物质科学', focus: '区分物理变化与化学变化，观察产生新物质的现象' },
@@ -62,7 +64,7 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 1,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'mechanics',
             equipmentList: ['托盘天平', '同体积不同材质的积木', '砝码'],
             interactionBlueprint: '拖积木到左盘并逐个向右盘加砝码，观察指针偏向和恢复平衡时的读数。',
             summary: '经历“猜一猜—掂一掂—称一称”的过程，体会简易天平测量的客观性。',
@@ -90,7 +92,7 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 9,
             crossConcept: '稳定与变化',
             lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'optics',
             equipmentList: ['太阳位置灯', '指南针', '立杆', '方位地垫'],
             interactionBlueprint: '拖时间滑块，读指南针并记录太阳方位与立杆影子方位，比较上午、中午和下午。',
             summary: '关联清晨、中午、傍晚太阳在天空中的方位变化与东升西落规律。',
@@ -290,7 +292,7 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '系统与模型',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'mechanics',
             equipmentList: ['方格场地', '坐标标尺', '参照标志', '小车'],
             interactionBlueprint: '拖小车并切换参照标志，读小车相对两处参照物的方向和距离。',
             summary: '用方向和距离两个要素准确描述物体相对于参照物的位置变化。',
@@ -303,7 +305,7 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'mechanics',
             equipmentList: ['直轨', '弧形轨道', '滚珠', '轨迹显示板'],
             interactionBlueprint: '依次释放同一颗滚珠并打开轨迹记录，转动视角比较直线与曲线轨迹。',
             summary: '用直线轨道与弯曲轨道对比小球滚动轨迹，并观察小球冲出桌面后的曲线轨迹。',
@@ -479,7 +481,7 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 13,
             crossConcept: '工程设计与物化',
             lessonType: '工程设计类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'mechanics',
             equipmentList: ['车架', '轮轴', '车轮', '气球动力件', '试车轨道'],
             interactionBlueprint: '拖装零件并试跑，更换一种轮径或动力件后比较行驶距离和方向稳定性。',
             summary: '经历明确任务、画设计图、选动力方案、测试与改进动力小车的工程实践。',
@@ -638,12 +640,12 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 10,
             crossConcept: '物质与能量',
             lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['分层火山模型', '岩浆通道', '模拟热源', '压力表'],
-            interactionBlueprint: '逐步增加模拟热源并查看压力和岩浆路径，记录岩浆从通道溢出后的地表变化。',
-            summary: '理解地壳运动与地幔岩浆沿薄弱处喷出地表的过程及其对地表形态的塑造。',
+            presetEngine: 'earth',
+            equipmentList: ['分层火山模型', '岩浆通道', '气泡示意', '通道对照'],
+            interactionBlueprint: '改变气体积聚程度和通道状态，观察岩浆上升与地表熔岩。',
+            summary: '观察气体积聚如何推动岩浆沿薄弱处上升并喷出，认识熔岩对地形的影响。',
             pedagogyTip: '结合土豆泥番茄酱模拟实验，利用 3D 火山断面演示岩浆房受压上升喷发过程。',
-            keyVariables: ['地壳压力值', '火山剖面视角']
+            keyVariables: ['气体积聚程度', '通道状态']
           }
         ]
       },
@@ -842,7 +844,7 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 5,
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'optics',
             equipmentList: ['凸透镜', '样品', '刻度尺', '成像观察窗'],
             interactionBlueprint: '前后拖动凸透镜改变镜物距离，读刻度并观察可见图像的大小和清晰度。',
             summary: '观察凸透镜中间厚边缘薄的结构特点，比较不同凸度放大镜的放大倍数。',
@@ -887,7 +889,7 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 9,
             crossConcept: '稳定与变化',
             lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'earth',
             equipmentList: ['带城市标记的地球仪', '固定灯', '转轴'],
             interactionBlueprint: '转动地球仪，观察同一城市进入照亮和背光区的先后顺序。',
             summary: '提出昼夜交替的不同假说（日心说/地心说对比）并用地球自转模型检验排除。',
@@ -900,7 +902,7 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 9,
             crossConcept: '稳定与变化',
             lessonType: '3D模型类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'earth',
             equipmentList: ['倾斜地轴地球仪', '太阳灯', '公转轨道', '光照刻度'],
             interactionBlueprint: '保持地轴朝向不变，拖地球到四个轨道位置，比较同一纬度的昼长与受光角度。',
             summary: '探究地球地轴倾斜 23.5° 且方向不变绕太阳公转如何造成太阳直射点与四季更替。',
@@ -951,12 +953,12 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 4,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
+            presetEngine: 'circuit',
             equipmentList: ['电池', '通电导线', '开关', '指南针'],
             interactionBlueprint: '把导线拖到指南针上方，开合开关并调换电源极性，观察指针偏转方向。',
             summary: '重现奥斯特实验：通电直导线靠近指南针使磁针偏转，增大电流或绕成线圈效应增强。',
-            pedagogyTip: '串联电池与短接测试仅可瞬间闭合观察，3D 模拟可以安全稳定展示通电瞬间磁偏转与磁感线。',
-            keyVariables: ['开关通断', '线圈匝数/电流方向']
+            pedagogyTip: '先对准导线与静止磁针，再比较通断与换接。短路只在 3D 中观察；实物课堂应使用限流教具。',
+            keyVariables: ['开关通断', '导线方向与电流方向']
           },
           {
             id: '6a-u4-l2',
@@ -964,9 +966,9 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 4,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['铁芯', '可调匝数线圈', '低压电源', '开关', '回形针'],
-            interactionBlueprint: '改变线圈匝数并保持电源不变，闭合开关后记录吸起的回形针数。',
+            presetEngine: 'circuit',
+            equipmentList: ['铁芯', '可调匝数线圈', '低压电源', '开关', '大头针'],
+            interactionBlueprint: '改变线圈匝数并保持电源不变，闭合开关后记录吸起的大头针数。',
             summary: '制作铁钉电磁铁，用控制变量法探究电磁铁磁力大小与线圈匝数、电池节数的关系。',
             pedagogyTip: '保持单一变量：先固定电池节数改匝数(20/40/60圈)，再固定匝数改节数测吸起大头针数量。',
             keyVariables: ['线圈匝数', '电池节数', '电流方向']
@@ -1192,6 +1194,16 @@ export function getFallbackDirections(lesson, coreConcept, gradeBand) {
     recommended: index === 0
   }));
   const mystery = { inquiryMode: 'mystery' };
+
+  const studio = STUDIO_LESSONS[lesson.id];
+  if (studio) {
+    const preset = { mode: studio.mode, ...studio.baseline };
+    return build([
+      [title + ' · 标准实测', studio.question, preset],
+      [title + ' · 结构与读数', '从标注特写观察关键器材或原理，再改变一个条件核对。', { ...preset, ...studio.anatomy }],
+      [title + ' · 现场找错', '进入异常现场，从光影、器材或读数中寻找证据。', { ...preset, ...mystery }]
+    ]);
+  }
 
   if (engine === 'circuit') {
     const sample = mode === 'test' ? { material: 'copper' } : {};

@@ -523,22 +523,16 @@
 
     const DECISION_STORAGE_KEY = 'zhihui_ketan_review_decisions_v1';
 
-    const sandboxLessons = [];
-    for (const volume of TEXTBOOK_VOLUMES) {
-      for (const unit of volume.units) {
-        for (const lesson of unit.lessons) {
-          if (lesson.presetEngine === 'ai_sandbox') {
-            sandboxLessons.push({
-              id: lesson.id,
-              volumeLabel: volume.label,
-              unitTitle: unit.title,
-              lesson,
-              coreConcept: getCoreConceptById(lesson.coreConceptId)
-            });
-          }
-        }
-      }
-    }
+    const curriculum = TEXTBOOK_VOLUMES.flatMap((volume) => volume.units.flatMap((unit) =>
+      unit.lessons.map((lesson) => ({
+        id: lesson.id,
+        volumeLabel: volume.label,
+        unitTitle: unit.title,
+        lesson,
+        coreConcept: getCoreConceptById(lesson.coreConceptId)
+      }))
+    ));
+    const sandboxLessons = curriculum.filter(({ lesson }) => lesson.presetEngine === 'ai_sandbox');
 
     const state = {
       lessons: sandboxLessons,
@@ -653,7 +647,7 @@
         if (dec === 'rejected') rejected++;
       }
       els.statsStrip.innerHTML = [
-        `<span class="stat-pill">共 ${state.lessons.length} 节 ai_sandbox 课</span>`,
+        `<span class="stat-pill">共 ${state.lessons.length} 节课待管理</span>`,
         `<span class="stat-pill gen">已生成 ${generated}</span>`,
         `<span class="stat-pill">已生成待审 ${pendingGen}</span>`,
         `<span class="stat-pill ok">已通过 ${approved}</span>`,
@@ -697,7 +691,7 @@
             <span class="lesson-item-id">${escapeHtml(item.id)}</span>
           </div>
           <div class="lesson-item-meta">${escapeHtml(item.volumeLabel)} · ${escapeHtml(item.unitTitle)}</div>
-          <div class="lesson-item-badges">${genBadge}${decBadge}${pubBadge}${errBadge}</div>
+          <div class="lesson-item-badges">${genBadge}${decBadge}${pubBadge}${errBadge}${item.lesson.presetEngine !== 'ai_sandbox' ? '<span class="lesson-id">已升级为原生</span>' : ''}</div>
         </button>`;
       }).join('');
     }
@@ -805,6 +799,7 @@
       state.serverOnline = serverOk;
       state.stagingIds = new Set(stagingIds);
       state.publishedIds = new Set(publishedIds);
+      state.lessons = curriculum.filter(({ id, lesson }) => lesson.presetEngine === 'ai_sandbox' || isGenerated(id));
 
       for (const id of state.publishedIds) {
         if (!state.decisions[id]) {

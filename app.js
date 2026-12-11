@@ -18,7 +18,8 @@ import {
   buildSandboxUserPrompt,
   buildRepairPrompt
 } from './data/sandbox_presets.js';
-import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
+import { findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
+import { STUDIO_MODES } from './data/studio_lessons.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS, decideHomeRoute, isScienceQuestion } from './data/agent_planner.js';
 import { bindBoardAnnotation } from './board_annotation.js?v=17';
@@ -41,7 +42,7 @@ const prepExamples = {
   worksheet: '备一节六上《斜面》，重点检查测力计未归零，准备可打印的 A4 教案和学生实验单。'
 };
 
-const ENGINE_OVERVIEW = '6 大通用 3D 物理引擎 · 驱动 21 节高频实验课';
+const ENGINE_OVERVIEW = '6 大通用 3D 物理引擎 · 驱动 32 节高频实验课';
 const SOCRATIC_PROMPT = '你是面向小学生的科学探究助教。用简短中文进行苏格拉底式引导，每次聚焦一个可观察的线索，问一两个具体问题。学生直接索要答案或接线步骤时也先引导预测、观察或只改变一个条件做对照，不直接给出最终结论、现成答案或中学公式。优先使用安全的 3D 模拟或日常可观察现象。无关请求请带回小学科学。';
 let freeChatProbe;
 
@@ -875,8 +876,8 @@ function renderCurriculumInspector() {
   els.inspectorPedagogyTip.textContent = lesson.pedagogyTip;
   const engine = lesson.presetEngine;
   const mode = getFallbackDirections(lesson, coreConcept)[0].initialPreset?.mode;
-  const cases = engine === 'optics' && mode === 'reflect' ? REFLECTION_CASES : FAULT_CASES[engine];
-  const pitfall = supportsFaultInquiry(engine, mode) ? FAULTS[engine][cases[0].fault] : null;
+  const firstCase = lessonCases(engine, mode)[0];
+  const pitfall = firstCase && lessonFaults(engine, mode)[firstCase.fault];
   els.inspectorPitfall.textContent = pitfall ? `易错提醒：${pitfall.correction}` : '';
   els.inspectorPedagogyBox.classList.toggle('observation-warn', lesson.lessonType === '观察记录类');
   syncWhiteboardEntries();
@@ -1353,7 +1354,7 @@ async function mountSculptedScene(engine, dir, ctx, run, opts, initialView) {
   if (!opts?.preservePlaybook && dir.templateType === 'standard') {
     const reqText = appState.customRequirement;
     if (engine === 'pendulum' && /月球/.test(reqText)) preset.gravity = 'moon';
-    if (engine === 'circuit' && preset.mode !== 'test' && /短路/.test(reqText)) preset.mode = 'short';
+    if (engine === 'circuit' && preset.mode !== 'test' && !STUDIO_MODES[preset.mode] && /短路/.test(reqText)) preset.mode = 'short';
     if (engine === 'circuit' && /2节|两节/.test(reqText)) preset.batteries = 2;
     if (engine === 'earth' && /地幔/.test(reqText)) preset.highlightLayer = 'mantle';
   }
@@ -1362,8 +1363,10 @@ async function mountSculptedScene(engine, dir, ctx, run, opts, initialView) {
 
   appState.sceneModule = sceneModule;
   let displayedFault;
+  const studio = STUDIO_MODES[preset.mode];
   appState.activeScene = sceneModule.createScene(els.threeContainer, {
     initialView,
+    mode: preset.mode,
     anatomy: appState.anatomyEnabled,
     mysteryLayout: inquiryMode === 'mystery',
     canManipulate: () => !isMysteryInspection(),
@@ -1389,7 +1392,8 @@ async function mountSculptedScene(engine, dir, ctx, run, opts, initialView) {
         displayedFault = state.faultType;
         syncFaultCameraButton(state);
       }
-      if (engine === 'circuit') {
+      if (studio) syncStudioDeck(studio, state);
+      else if (engine === 'circuit') {
         renderCircuitHud(state);
         syncCircuitDeckButtons(state);
         promptDuringExperiment(state);
@@ -1401,7 +1405,8 @@ async function mountSculptedScene(engine, dir, ctx, run, opts, initialView) {
       }
     }
   });
-  if (engine === 'pendulum') renderPendulumDeck();
+  if (studio) renderStudioDeck(studio);
+  else if (engine === 'pendulum') renderPendulumDeck();
   else if (engine === 'circuit') renderCircuitDeck();
   else if (engine === 'earth') renderEarthDeck();
   else renderNewSceneDeck(engine);
@@ -1429,9 +1434,7 @@ const inquiryUi = {
 };
 
 function supportsFaultInquiry(engine, mode) {
-  if (engine === 'mechanics') return mode === 'inclined_plane';
-  if (engine === 'optics') return mode === 'straight' || mode === 'reflect';
-  return engine === 'circuit' || engine === 'pendulum';
+  return Object.keys(lessonFaults(engine, mode)).length > 0;
 }
 
 function syncInquiryAvailability(state) {
@@ -1462,7 +1465,7 @@ function currentFaults() {
 }
 
 function currentCases() {
-  return lessonCases(appState.activeEngine, appState.inquiry?.opticsMode);
+  return lessonCases(appState.activeEngine, appState.activeScene?.getState?.()?.mode);
 }
 
 function activeMystery() {
@@ -1542,7 +1545,7 @@ function renderInquiry() {
   }
 
   const mystery = activeMystery();
-  const fault = FAULTS[engine][mystery.fault];
+  const fault = currentFaults()[mystery.fault];
   const count = currentCases().length;
   inquiryUi.notice.classList.remove('hidden');
   inquiryUi.notice.innerHTML = `<strong>${inquiry.fixed ? '已修正 · 正常实验现场' : '课堂翻车现场 · 第 ' + (inquiry.caseIndex + 1) + ' 案 / 共 ' + count + ' 案'}</strong>
@@ -1573,7 +1576,7 @@ function syncTrialNotice(state, force = false) {
   if (inquiry?.mode !== 'trial' || (!force && inquiry.displayedFault === state.faultType)) return;
   inquiry.displayedFault = state.faultType;
   syncFaultCameraButton(state);
-  const fault = FAULTS[appState.activeEngine]?.[state.faultType];
+  const fault = currentFaults()[state.faultType];
   inquiryUi.notice.classList.remove('hidden');
   inquiryUi.notice.classList.toggle('trial-empty', !fault);
   inquiryUi.notice.textContent = fault ? [fault.label, fault.effect, fault.principle].join(' → ') : '选一个错误操作，看看 3D 实验会发生什么。';
@@ -1656,8 +1659,8 @@ async function submitMysteryGuess(guess) {
   if (!isMysteryInspection() || inquiry.solved) return;
   const mystery = activeMystery();
   const engine = appState.activeEngine;
-  const fault = FAULTS[engine][mystery.fault];
-  const { correct, studentGuess, hint } = judgeFaultGuess(engine, mystery, guess);
+  const fault = currentFaults()[mystery.fault];
+  const { correct, studentGuess, hint } = judgeFaultGuess(engine, mystery, guess, appState.activeScene.getState().mode);
   appendChatMessage('user', studentGuess);
   const attempt = ++inquiry.attempts;
   const visit = inquiry.visit;
@@ -2052,6 +2055,50 @@ const MECHANICS_CONTROLS = {
     ['leftWeights', '左钩码', 0, 5, 1, ' 个'], ['rightSlot', '右挂点', 1, 4, 1, ' 格'], ['rightWeights', '右钩码', 0, 5, 1, ' 个']],
   cart: [['pullForce', '牵引力', 0.2, 3, 0.1, ' N']]
 };
+
+function renderStudioDeck(studio) {
+  els.controlDeck.innerHTML = `<div class="deck-group studio-controls">
+    ${studio.controls.map(([key, name, min, max, step, unit = '']) => typeof min === 'object'
+      ? `<label>${name} <select data-studio-field="${key}">
+          ${Object.entries(min).map(([value, text]) => `<option value="${value}">${text}</option>`).join('')}
+        </select></label>`
+      : `<label class="scene-range">${name} <input type="range" class="deck-slider" data-studio-field="${key}"
+          min="${min}" max="${max}" step="${step}"><output data-unit="${unit}"></output></label>`).join('')}
+    ${studio.run ? `<button type="button" class="btn small primary" data-studio-start>▶ ${studio.run}</button>` : ''}
+    <button type="button" class="btn small secondary" data-studio-record>📝 记入实验表</button>
+    </div>`;
+  els.controlDeck.querySelectorAll('[data-studio-field]').forEach((input) => {
+    input.addEventListener(input.type === 'range' ? 'input' : 'change', () =>
+      applyInquiryControl({ [input.dataset.studioField]: input.type === 'range' ? Number(input.value) : input.value }));
+  });
+  els.controlDeck.querySelector('[data-studio-start]')?.addEventListener('click', () => applyInquiryControl({ start: true }));
+  els.controlDeck.querySelector('[data-studio-record]').addEventListener('click', () => appState.activeScene.recordCurrent());
+  els.stageHud.innerHTML = `<div class="hud-box studio-hud">
+    <div class="hud-metric"></div><div class="studio-condition"></div>
+    ${studio.scaleNotice ? '<div class="hud-metric studio-scale-notice"></div>' : ''}
+    </div>`;
+}
+
+function syncStudioDeck(studio, state) {
+  syncInquiryAvailability(state);
+  const hud = els.stageHud.querySelector('.studio-hud');
+  if (!hud) return;
+  const texts = [
+    ['.hud-metric', state.metric],
+    ['.studio-condition', isMysteryInspection() ? '' : state.condition],
+    ['.studio-scale-notice', state.scaleNotice]
+  ];
+  for (const [selector, text] of texts) {
+    const node = hud.querySelector(selector);
+    if (node && node.textContent !== text) node.textContent = text;
+  }
+  els.controlDeck.querySelectorAll('[data-studio-field]').forEach((input) => {
+    const value = String(state[input.dataset.studioField]);
+    if (input.value !== value) input.value = value;
+    const readout = input.nextElementSibling;
+    if (readout) readout.textContent = value + readout.dataset.unit;
+  });
+}
 
 function renderNewSceneDeck(engine) {
   const optics = engine === 'optics';
@@ -2524,7 +2571,10 @@ function initCopilotGreeting(ctx, dir, engine) {
     quickByEngine.solar_sandbox = ['把月球转到 0 度', '把月球转到 90 度并记表', '把月球转到 180 度'];
   }
   if (ctx.lesson.id === '4b-u2-l4') quickByEngine.circuit = ['放入铜钥匙', '放入橡皮并记表', '换成铅笔芯'];
-  const prompts = quickByEngine[engine] || quickByEngine.ai_sandbox;
+  const studio = STUDIO_MODES[dir.initialPreset?.mode];
+  const prompts = studio
+    ? [studio.question, '记录当前现象', ...Object.values(lessonFaults(engine, studio.mode)).map(({ label }) => '模拟' + label)]
+    : quickByEngine[engine] || quickByEngine.ai_sandbox;
   els.quickPromptsBar.innerHTML = prompts
     .map((p) => `<button type="button" class="prompt-pill">${escapeHtml(p)}</button>`)
     .join('');
@@ -2592,7 +2642,7 @@ function executeControl3dScene(control) {
   if (isMysteryInspection()) return '';
   if (appState.activeScene) {
     if (!appState.inquiry?.available && ('faultType' in control || control.resetFault)) return '';
-    if (Object.hasOwn(FAULTS[appState.activeEngine] || {}, control.faultType)) {
+    if (Object.hasOwn(currentFaults(), control.faultType)) {
       if (!runFaultTrial(control.faultType)) return '';
     } else if (control.resetFault && appState.inquiry?.mode === 'trial') handleInquiryAction('clear');
     else applyInquiryControl(control);
@@ -2608,6 +2658,13 @@ function parseDemoCopilotCommand(text) {
   const t = String(text || '').trim();
   const engine = appState.activeEngine;
   if (SCENE_LOADERS[engine] && !appState.activeScene) return { reply: '实验台正在加载，请稍后再试。', control: null };
+
+  const studio = STUDIO_MODES[appState.activeScene?.getState?.()?.mode];
+  if (studio) {
+    if (/记表|记录/.test(t)) return { reply: '已记录当前实验现象。', control: { record: true } };
+    if (studio.run && /释放|开始|试车|积聚/.test(t)) return { reply: '已启动这一轮演示。', control: { start: true } };
+    return { reply: studio.question, control: null };
+  }
 
   if (engine === 'pendulum') {
     const { computePendulumPeriod } = appState.sceneModule;
@@ -2766,7 +2823,7 @@ async function handleCopilotSend(userText) {
   appendChatMessage('user', text);
   const wantsDemo = /^(?:(?:请|帮我|给我|能不能|可以)\s*)*(?:演示|模拟|试试|试错|带我看看)/.test(text);
   const question = !wantsDemo && isScienceQuestion(text);
-  const faultCommand = question ? null : findFaultCommand(appState.activeEngine, text);
+  const faultCommand = question ? null : findFaultCommand(appState.activeEngine, text, appState.activeScene?.getState?.()?.mode);
   if (faultCommand?.faultType && !appState.inquiry?.available) {
     appendChatMessage('assistant', '当前实验未启用双向错因探究，可以继续使用下方控件开展标准实验。');
     return;
@@ -2777,7 +2834,7 @@ async function handleCopilotSend(userText) {
   }
   if (faultCommand && appState.inquiry?.available && (!faultCommand.resetFault || appState.inquiry.mode === 'trial')) {
     const badge = executeControl3dScene(faultCommand);
-    const fault = FAULTS[appState.activeEngine]?.[faultCommand.faultType];
+    const fault = currentFaults()[faultCommand.faultType];
     appendChatMessage('assistant', fault ? `观察 3D 场景：${fault.effect}。` : '已撤销错误，观察修正后的实验。', badge);
     return;
   }
@@ -2820,6 +2877,8 @@ ${classroomContext()}
   "reply": "给师生的口语化回复（不超过120字）",
   "control": null 或 参数对象
 }
+${STUDIO_MODES[appState.activeScene?.getState?.()?.mode] ? '当前子实验只用下列参数定义（数值为范围，选项使用键名）：' +
+  JSON.stringify(STUDIO_MODES[appState.activeScene.getState().mode].controls) + '。通用操作可用 {start:true}、{record:true} 和 {reset:true}。' : ''}
 其中不同引擎可用的 control 参数 schema：
 - pendulum: { lengthCm?: 15..60, mass?: "light"|"medium"|"heavy", gravity?: "earth"|"moon", speed?: 1|2, startTimer?: boolean, record?: boolean, reset?: boolean }
 - circuit: { mode?: "closed"|"open"|"short"|"fault"|"test", material?: "copper"|"iron"|"eraser"|"plastic"|"graphite", switchClosed?: boolean, batteries?: 1|2, showFlow?: boolean, record?: boolean, reset?: boolean }
@@ -2895,9 +2954,21 @@ const editableActFields = ['title', 'goal', 'teacherSay'];
 
 function getLessonPlaybook(lesson, direction, generated = null) {
   const saved = readLessonDraft(lesson.id, 'playbook');
-  if (saved?.lessonId === lesson.id && Array.isArray(saved.acts) && saved.acts.length &&
-    saved.acts.every((act) => editableActFields.every((key) => typeof act?.[key] === 'string'))) return saved;
-  return generated || getDefaultPlaybookForLesson(lesson, direction);
+  const hasDraft = saved?.lessonId === lesson.id && Array.isArray(saved.acts) && saved.acts.length &&
+    saved.acts.every((act) => editableActFields.every((key) => typeof act?.[key] === 'string'));
+  const mode = direction?.initialPreset?.mode;
+  if (hasDraft && (!STUDIO_MODES[mode] || saved.studioMode === mode)) return saved;
+  if (!hasDraft && generated && (!STUDIO_MODES[mode] || generated.studioMode === mode)) return generated;
+  const playbook = getDefaultPlaybookForLesson(lesson, direction);
+  if (hasDraft) {
+    // Carry over the teacher's wording while upgrading the legacy sandbox controls.
+    playbook.acts = Array.from({ length: Math.max(playbook.acts.length, saved.acts.length) }, (_, index) => {
+      const act = playbook.acts[index] || { ...playbook.acts[0], id: 'act-' + (index + 1) };
+      const old = saved.acts[index];
+      return old ? { ...act, title: old.title, goal: old.goal, teacherSay: old.teacherSay } : act;
+    });
+  }
+  return playbook;
 }
 
 function actName(act) {
@@ -2921,7 +2992,7 @@ function appendExperimentRecord(row) {
   }
   const mode = state?.mode;
   const series = ['optics', 'mechanics'].includes(appState.activeEngine) ? mode : mode === 'test' ? 'test' : appState.activeEngine;
-  const fault = appState.inquiry?.mode === 'trial' ? FAULTS[appState.activeEngine][state?.faultType] : null;
+  const fault = appState.inquiry?.mode === 'trial' ? currentFaults()[state?.faultType] : null;
   const condition = row.condition || '-';
   appState.records.push({
     series,
@@ -3542,7 +3613,11 @@ function handleBoardShortcut(code) {
     const { activeEngine: engine, activeScene: scene } = appState;
     if (!scene || appState.inquiry?.repairing) return true;
     const state = scene.getState?.();
-    if (engine === 'pendulum') scene.applyControl({ paused: !state.paused });
+    const studio = STUDIO_MODES[state?.mode];
+    if (studio) {
+      if (studio.run) scene.applyControl(state.running ? { paused: !state.paused } : { start: true });
+      else if (typeof state.autoRotate === 'boolean') scene.applyControl({ autoRotate: !state.autoRotate });
+    } else if (engine === 'pendulum') scene.applyControl({ paused: !state.paused });
     else if (engine === 'mechanics' && state.mode !== 'lever') {
       scene.applyControl(state.running ? { paused: !state.paused } : { start: true });
     } else if (engine === 'earth') scene.applyControl({ autoRotate: !state.autoRotate });
@@ -3738,7 +3813,7 @@ async function captureActImages({ lesson, direction, playbook }) {
     }
 
     const { createScene } = await SCENE_LOADERS[engine]();
-    scene = createScene(host, { anatomy: direction.templateType === 'anatomy' });
+    scene = createScene(host, { mode: preset.mode, preview: true, anatomy: direction.templateType === 'anatomy' });
     const images = [];
     for (const act of playbook.acts) {
       scene.applyControl({ ...preset, resetFault: true, revealVisuals: false, restart: true });
@@ -4468,7 +4543,10 @@ async function openGalleryLesson(location, action, history) {
       const ctx = getCurrentContext();
       const saved = history.generated ? readLessonDraft(lesson.id, 'generated') : null;
       const directions = getFallbackDirections(lesson, ctx.coreConcept, ctx.gradeBand);
-      if (saved?.playbook?.lessonId === lesson.id && saved.direction?.id === history.direction) {
+      const sameEngine = saved?.direction?.engineType === lesson.presetEngine;
+      const studioMode = directions[0].initialPreset?.mode;
+      const compatible = sameEngine && (!STUDIO_MODES[studioMode] || saved.direction.initialPreset?.mode === studioMode);
+      if (compatible && saved?.playbook?.lessonId === lesson.id && saved.direction?.id === history.direction) {
         const index = directions.findIndex(({ id }) => id === history.direction);
         if (index >= 0) directions[index] = saved.direction;
       }

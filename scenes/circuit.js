@@ -1,4 +1,6 @@
+import { createCircuitLesson } from './circuit_lessons.js';
 import * as THREE from 'three';
+import { STUDIO_MODES } from '../data/studio_lessons.js';
 import { FAULTS } from '../data/fault_inquiry.js';
 import { circuitSupply } from './fault_physics.js';
 import {
@@ -31,6 +33,7 @@ export const TEST_MATERIALS = {
 };
 
 export function createScene(container, callbacks = {}) {
+  if (STUDIO_MODES[callbacks.mode]?.engine === 'circuit') return createCircuitLesson(container, callbacks);
   const rig = createExperimentStudio(
     container,
     {
