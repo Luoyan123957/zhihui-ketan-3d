@@ -1,6 +1,7 @@
 import { buildLessonNotes, CLASSROOM_FLOW } from './lesson_plan.js';
 import { getDefaultPlaybookForLesson } from './agent_planner.js';
 import { STUDIO_MODES } from './studio_lessons.js';
+import { ENGINE_OVERVIEW } from './textbook_2022.js';
 
 function text(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -55,7 +56,7 @@ export function buildLessonHtml({
 
   return printablePage(`${lesson.title} · 备课教案`, `
   <header><p>小科智教 · 小学科学备课教案</p><h1>${text(lesson.title)}</h1>
-  <p>依据《义务教育科学课程标准（2022 年版）》</p></header>
+  <p>依据《义务教育科学课程标准（2022 年版）》<br>${ENGINE_OVERVIEW}</p></header>
   <section><h2>一、课标与教材锚点</h2><table class="anchors"><tbody>
   ${anchors.map(([key, value]) => `<tr><th scope="row">${key}</th><td>${text(value)}</td></tr>`).join('')}
   </tbody></table></section>

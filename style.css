@@ -3288,3 +3288,4 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 }
 .studio-controls > label { max-width: 100%; }
 .studio-controls select { max-width: min(260px, 68vw); }
+.studio-waveform { display: block; width: 144px; height: 32px; margin-top: 4px; }

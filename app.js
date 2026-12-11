@@ -1,5 +1,6 @@
 import {
   CORE_CONCEPTS,
+  ENGINE_OVERVIEW,
   GRADE_BANDS,
   TEXTBOOK_EDITION,
   TEXTBOOK_VOLUMES,
@@ -24,7 +25,7 @@ import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './d
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS, decideHomeRoute, isScienceQuestion } from './data/agent_planner.js';
 import { bindBoardAnnotation } from './board_annotation.js?v=17';
 import { drawClassroomQr } from './data/classroom_qr.js';
-import { FEATURED_TEMPLATES } from './data/template_covers.js?v=studio-batch2';
+import { FEATURED_TEMPLATES } from './data/template_covers.js?v=studio-batch3';
 
 let soundFx;
 
@@ -34,7 +35,8 @@ const SCENE_LOADERS = {
   earth: () => import('./scenes/earth.js'),
   optics: () => import('./scenes/optics.js'),
   mechanics: () => import('./scenes/mechanics.js'),
-  thermal_lab: () => import('./scenes/thermal_lab.js')
+  thermal_lab: () => import('./scenes/thermal_lab.js'),
+  magnet_sound: () => import('./scenes/magnet_sound.js')
 };
 
 const prepExamples = {
@@ -43,7 +45,6 @@ const prepExamples = {
   worksheet: '备一节六上《斜面》，重点检查测力计未归零，准备可打印的 A4 教案和学生实验单。'
 };
 
-const ENGINE_OVERVIEW = '7 大通用 3D 实验引擎 · 驱动 44 节高频实验课';
 const SOCRATIC_PROMPT = '你是面向小学生的科学探究助教。用简短中文进行苏格拉底式引导，每次聚焦一个可观察的线索，问一两个具体问题。学生直接索要答案或接线步骤时也先引导预测、观察或只改变一个条件做对照，不直接给出最终结论、现成答案或中学公式。优先使用安全的 3D 模拟或日常可观察现象。无关请求请带回小学科学。';
 let freeChatProbe;
 
@@ -2076,6 +2077,7 @@ function renderStudioDeck(studio) {
   els.controlDeck.querySelector('[data-studio-record]').addEventListener('click', () => appState.activeScene.recordCurrent());
   els.stageHud.innerHTML = `<div class="hud-box studio-hud">
     <div class="hud-metric"></div><div class="studio-condition"></div>
+    ${studio.mode === 'sound_loudness' ? '<canvas class="studio-waveform" width="288" height="64" role="img" aria-label="振幅波形，灰线为轻拨参考，蓝线为本轮"></canvas>' : ''}
     ${studio.scaleNotice ? '<div class="hud-metric studio-scale-notice"></div>' : ''}
     </div>`;
 }
@@ -2092,6 +2094,21 @@ function syncStudioDeck(studio, state) {
   for (const [selector, text] of texts) {
     const node = hud.querySelector(selector);
     if (node && node.textContent !== text) node.textContent = text;
+  }
+  const waveform = hud.querySelector('.studio-waveform');
+  if (waveform && state.waveform) {
+    const ctx = waveform.getContext('2d');
+    ctx.clearRect(0, 0, 288, 64);
+    const { amplitude, cycles, reference } = state.waveform;
+    for (const [height, count, color] of [[reference.amplitude, reference.cycles, '#97a9bd'], [amplitude, cycles, '#0284c7']]) {
+      ctx.beginPath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      for (let x = 0; x <= 288; x += 2) {
+        ctx.lineTo(x, 32 - height * 29 * Math.sin(x * Math.PI * 2 * count / 288));
+      }
+      ctx.stroke();
+    }
   }
   els.controlDeck.querySelectorAll('[data-studio-field]').forEach((input) => {
     const value = String(state[input.dataset.studioField]);
@@ -2254,7 +2271,7 @@ function showSandboxBlueprint(lesson, message = '') {
     ${message ? '<p role="status">' + escapeHtml(message) + '</p>' : ''}
     <div class="blueprint-actions">
       <button type="button" class="btn primary" id="blueprintApiBtn">⚙️ 配置 API 实时生成该 3D 实验</button>
-      <button type="button" class="btn secondary" id="blueprintBuiltInBtn">⚡ 一键跳转体验 7 大内置精雕 3D 实景</button>
+      <button type="button" class="btn secondary" id="blueprintBuiltInBtn">⚡ 一键跳转体验 8 大内置精雕 3D 实景</button>
     </div></div>`;
   els.controlDeck.replaceChildren();
   document.getElementById('blueprintApiBtn').addEventListener('click', openApiModal);
@@ -2663,7 +2680,9 @@ function parseDemoCopilotCommand(text) {
   const studio = STUDIO_MODES[appState.activeScene?.getState?.()?.mode];
   if (studio) {
     if (/记表|记录/.test(t)) return { reply: '已记录当前实验现象。', control: { record: true } };
-    if (studio.run && /释放|开始|试车|积聚/.test(t)) return { reply: '已启动这一轮演示。', control: { start: true } };
+    if (studio.run && /释放|开始|试车|积聚|敲击音叉|拨动钢尺|松开小车|测试五|提起磁铁/.test(t)) {
+      return { reply: '已启动这一轮演示。', control: { start: true } };
+    }
     return { reply: studio.question, control: null };
   }
 
@@ -2992,7 +3011,7 @@ function appendExperimentRecord(row) {
     promptDuringExperiment(state);
   }
   const mode = state?.mode;
-  const series = ['optics', 'mechanics', 'thermal_lab'].includes(appState.activeEngine) ? mode : mode === 'test' ? 'test' : appState.activeEngine;
+  const series = ['optics', 'mechanics', 'thermal_lab', 'magnet_sound'].includes(appState.activeEngine) ? mode : mode === 'test' ? 'test' : appState.activeEngine;
   const fault = appState.inquiry?.mode === 'trial' ? currentFaults()[state?.faultType] : null;
   const condition = row.condition || '-';
   appState.records.push({
@@ -3115,7 +3134,7 @@ async function downloadLessonPlan(ctx = getCurrentContext(), worksheet = false) 
     })
   };
   try {
-    const { buildLessonHtml, buildStudentWorksheetHtml } = await import('./data/export_lesson_html.js?v=studio-batch2');
+    const { buildLessonHtml, buildStudentWorksheetHtml } = await import('./data/export_lesson_html.js?v=studio-batch3');
     const html = worksheet ? buildStudentWorksheetHtml(payload) : buildLessonHtml(payload);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     downloadFile(blob, `小科智教_${safeLessonTitle(lesson.title)}_${worksheet ? '学生实验单' : '备课教案'}.html`);
@@ -3855,7 +3874,7 @@ async function downloadPptDeck(context, embedUrl = getWhiteboardUrl(context.less
   const [images, { buildLessonDeckPptxBlob }, { studentQuestion }] = await Promise.all([
     captureActImages(context),
     import('./data/export_pptx.js?v=17'),
-    import('./data/export_lesson_html.js?v=studio-batch2')
+    import('./data/export_lesson_html.js?v=studio-batch3')
   ]);
   const acts = playbook.acts.map((act, index) => ({
     ...act,

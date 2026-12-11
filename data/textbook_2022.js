@@ -1,5 +1,7 @@
 import { STUDIO_LESSONS } from './studio_lessons.js';
 
+export const ENGINE_OVERVIEW = '8 大通用 3D 实验引擎 · 驱动 50 节高频实验课';
+
 export const CORE_CONCEPTS = [
   { id: 1, name: '物质的结构与性质', domain: '物质科学', focus: '识别物体的材料、特征、状态变化与基本属性' },
   { id: 2, name: '物质的变化与化学反应', domain: '物质科学', focus: '区分物理变化与化学变化，观察产生新物质的现象' },
@@ -120,9 +122,9 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['条形磁铁', '铁钉', '铜片', '铝片', '塑料片'],
-            interactionBlueprint: '将各样品拖到磁铁同一距离并松手，记录样品是否被吸附。',
+            presetEngine: 'magnet_sound',
+            equipmentList: ['条形磁铁', '钢回形针', '铁钉', '镍片', '铜片', '铝片', '木块', '塑料尺', '橡皮'],
+            interactionBlueprint: '将磁铁移到所选样品上方，从同一近距离试吸并提起，记录样品是否离开托盘。',
             summary: '测试磁铁对铁、钴、镍类物体与木头、塑料、铜、铝等物体的吸引情况。',
             pedagogyTip: '先让学生预测再手持磁铁逐个检验，3D 可辅助模拟隔空吸引与非铁磁性对照。',
             keyVariables: ['测试物体切换', '磁铁距离']
@@ -133,11 +135,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['条形磁铁', '回形针', '毫米刻度尺'],
-            interactionBlueprint: '把回形针拖到磁铁中央、两端对应刻度，记录各位置能吸附的数量。',
+            presetEngine: 'magnet_sound',
+            equipmentList: ['红 N 蓝 S 条形磁铁', '悬吊夹架', 'A–E 回形针测试托盘'],
+            interactionBlueprint: '同步测试 A–E 五点，记录各位置吸附的数量，并和铁粉/磁感线模型对照。',
             summary: '发现条形磁铁两端磁性最强、中间最弱，识别 N 极与 S 极。',
-            pedagogyTip: '结合回形针排队实验，用 3D 磁感线与吸力柱状图把看不见的磁力强弱可视化。',
+            pedagogyTip: '用五组回形针比较磁铁各处的磁性，引导学生核对测试距离是否一致。',
             keyVariables: ['磁铁位置', '回形针吸附量']
           },
           {
@@ -146,11 +148,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['两块标注 N/S 的磁铁', '低摩擦导轨', '间距尺'],
-            interactionBlueprint: '翻转一块磁铁改变相向磁极，再释放导轨滑块，观察靠拢或分离。',
+            presetEngine: 'magnet_sound',
+            equipmentList: ['两块红 N 蓝 S 的条形磁铁', '两辆低摩擦小车', '测距刻度'],
+            interactionBlueprint: '切换两块磁铁相向的磁极，同时松开两车，比较间距。',
             summary: '探究同极相斥、异极相吸的规律并应用到磁悬浮小车概念中。',
-            pedagogyTip: '用两根真实磁铁体验“推开”和“吸住”的手感，再用 3D 演示悬停力场方向。',
+            pedagogyTip: '用两根磁铁体验“推开”和“吸住”。每次只改相向磁极，观察两车间距怎么变。',
             keyVariables: ['左磁极朝向', '右磁极朝向']
           }
         ]
@@ -378,12 +380,12 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '物质与能量',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['鼓面', '鼓槌', '纸屑', '振动放大示波窗'],
-            interactionBlueprint: '点击敲鼓并拖动阻尼片压住鼓面，比较纸屑跳动、振动和声音的变化。',
+            presetEngine: 'magnet_sound',
+            equipmentList: ['音叉', '橡胶锤', '悬吊乒乓球', '浅水槽'],
+            interactionBlueprint: '敲击音叉，观察小球被弹开或水面起涟漪；再按住叉股比较声音和振动变化。',
             summary: '通过拨动钢尺、橡皮筋和敲击音叉碰乒乓球，实证声音是由物体振动产生的。',
             pedagogyTip: '亲手触摸喉咙与音叉振动后，用 3D 慢动作放大微小振动与空气声波疏密传递。',
-            keyVariables: ['物体类型(音叉/钢尺)', '振动频率放慢倍数']
+            keyVariables: ['接触小球或水面', '叉股是否被按住']
           },
           {
             id: '4a-u1-l2',
@@ -391,11 +393,11 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '稳定与变化',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['固定橡皮筋', '刻度板', '振幅显示窗'],
-            interactionBlueprint: '改变拨动幅度并释放同一根橡皮筋，比较声强和振幅。',
-            summary: '改变拨动钢尺或敲击鼓面的力度，探究音量大小与振动幅度的正比关系。',
-            pedagogyTip: '控制拨动伸出长度不变，仅改变用力大小，3D 同步显示振幅高度与分贝波形。',
+            presetEngine: 'magnet_sound',
+            equipmentList: ['钢尺', '桌沿夹具', '振幅显示窗'],
+            interactionBlueprint: '保持钢尺伸出长度不变，分别轻拨和重拨，比较声音强弱和波形高度。',
+            summary: '用同一把钢尺对比不同拨动力度，观察振动幅度越大时声音是否更强。',
+            pedagogyTip: '始终让夹口对齐同一刻度，从相同距离听，再对比波形的高低。',
             keyVariables: ['拨动力度(轻/中/重)', '振幅可视化']
           },
           {
@@ -404,8 +406,8 @@ export const TEXTBOOK_VOLUMES = [
             coreConceptId: 3,
             crossConcept: '结构与功能',
             lessonType: '器材实验类',
-            presetEngine: 'ai_sandbox',
-            equipmentList: ['钢尺', '桌边夹具', '长度刻度', '频率计'],
+            presetEngine: 'magnet_sound',
+            equipmentList: ['厘米刻度钢尺', '桌边夹具', '三音铝片琴', '频率波形显示窗'],
             interactionBlueprint: '移动夹具改变钢尺伸出长度，拨动同一钢尺并比较振动频率和音高。',
             summary: '改变钢尺伸出桌面的长度或铝片琴长短，探究音高与物体振动快慢的关系。',
             pedagogyTip: '重点区分“声音强弱(振幅)”与“声音高低(频率)”两个极易混淆的概念。',
