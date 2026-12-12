@@ -27,7 +27,7 @@
       "./scenes/fault_physics.js": "./scenes/fault_physics.js?v=classroom-v20",
       "./scenes/earth.js": "./scenes/earth.js?v=studio-batch1",
       "./scenes/mechanics.js": "./scenes/mechanics.js?v=studio-batch1",
-      "./scenes/optics.js": "./scenes/optics.js?v=studio-batch1",
+      "./scenes/optics.js": "./scenes/optics.js?v=studio-clean-v2",
       "./scenes/pendulum.js": "./scenes/pendulum.js?v=science-v21",
       "./scenes/scene_utils.js": "./scenes/scene_utils.js?v=studio-batch4",
       "./scenes/studio_scene.js": "./scenes/studio_scene.js?v=studio-batch4",
@@ -42,7 +42,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=ui-clean-v1" />
+  <link rel="stylesheet" href="./style.css?v=studio-clean-v2" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -106,6 +106,8 @@
       <section id="quizPage" class="hidden" aria-labelledby="quizTitle">
         <header class="family-hero card">
           <div class="family-kicker">小科智教　/　课后 5 题巩固</div>
+          <p id="previewReceipt" role="status"></p>
+          <button class="btn secondary hidden" id="copyPreview">📋 复制打卡文字</button>
           <h1 id="quizTitle"></h1>
           <p id="quizStatus" role="status">观察现象，找出证据。答完 5 题，还能回到 3D 实验台验证你的想法。</p>
           <div class="family-actions">
@@ -306,6 +308,20 @@
           <div id="reviewTip" role="status"></div>
           <a class="btn secondary hidden" id="backToScore">← 返回成绩单</a>
         </header>
+        <div class="stage-topbar">
+          <div class="stage-title-wrap">
+            <button class="btn small secondary prep-only" id="changeLesson">← 换课</button>
+            <h2 id="stageLessonTitle">摆的快慢</h2>
+          </div>
+          <div class="stage-top-btns">
+            <button type="button" class="btn small secondary board-only" data-sound-toggle aria-pressed="false">🔊</button>
+            <button type="button" id="boardResetBtn" class="btn small secondary board-only">🎯 重置</button>
+            <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
+            <button type="button" class="btn small secondary" data-open-qr aria-haspopup="dialog">👨‍👩‍👧 家校共育</button>
+            <button type="button" id="stageEmbedBtn" class="btn small secondary" aria-haspopup="dialog">📦 导出课件</button>
+            <button type="button" id="stageWhiteboardBtn" class="btn small primary">📺 进课中白板</button>
+          </div>
+        </div>
         <section id="agentTrace" class="agent-trace" aria-label="智能体执行轨迹">
           <div class="trace-compact-bar">
             <div class="trace-summary-line">
@@ -323,27 +339,12 @@
           </div>
         </section>
         <div class="lab-workspace">
-          <!-- 左侧主舞台（66% 宽度） -->
+          <!-- 左侧主舞台（70% 宽度） -->
           <div class="lab-stage-col card">
-            <div class="stage-topbar">
-              <div class="stage-title-wrap">
-                <h2 id="stageLessonTitle">摆的快慢</h2>
-              </div>
-              <div class="stage-top-btns">
-                <button type="button" class="btn small secondary board-only" data-sound-toggle aria-pressed="false">🔊</button>
-                <button type="button" id="boardResetBtn" class="btn small secondary board-only">🎯 重置</button>
-                <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
-                <button type="button" class="btn small secondary" data-open-qr aria-haspopup="dialog">📱 扫码同步 / 家校共育</button>
-                <button type="button" id="stageEmbedBtn" class="btn small secondary" aria-haspopup="dialog">📤 导出课件 / 教案</button>
-                <button type="button" id="stageWhiteboardBtn" class="btn small primary">🖥️ 进课中白板</button>
-              </div>
-            </div>
-
-            <div id="stageDirections" class="stage-directions" role="group" aria-label="教学视角"></div>
             <div id="inquiryModes" class="inquiry-modes hidden" role="group" aria-label="实验探究模式">
-              <button type="button" data-inquiry-mode="standard" data-whiteboard-label="✅ 动手做" class="seg-btn active" aria-pressed="true">✅ 标准探究</button>
-              <button type="button" data-inquiry-mode="trial" data-whiteboard-label="⚠️ 模拟做错" class="seg-btn" aria-pressed="false">⚠️ 正向试错（做错会怎样）</button>
-              <button type="button" data-inquiry-mode="mystery" data-whiteboard-label="🔍 大家来找错" class="seg-btn" aria-pressed="false">🔍 逆向溯源（翻车找真凶）</button>
+              <button type="button" data-inquiry-mode="standard" data-whiteboard-label="✅ 动手做" class="seg-btn active" aria-pressed="true">✅ 正常演示</button>
+              <button type="button" data-inquiry-mode="trial" data-whiteboard-label="⚠️ 模拟做错" class="seg-btn" aria-pressed="false">⚠️ 模拟做错</button>
+              <button type="button" data-inquiry-mode="mystery" data-whiteboard-label="🔍 大家来找错" class="seg-btn" aria-pressed="false">🔍 大家来找错</button>
             </div>
             <div id="inquiryNotice" class="inquiry-notice hidden" role="status"></div>
 
@@ -360,15 +361,13 @@
               <section id="blueprintCard" class="blueprint-card hidden"></section>
               <canvas id="boardInk" class="board-only hidden" aria-hidden="true"></canvas>
               <div class="stage-camera-tools" role="group" aria-label="3D 视角工具">
-                <button type="button" id="anatomyToggleBtn" class="btn small secondary hidden" title="原理标注" aria-label="原理标注" aria-pressed="false">🧩</button>
-                <button type="button" id="faultCameraBtn" class="btn small secondary hidden" title="聚焦错误特写" aria-label="聚焦错误特写" aria-pressed="false">🎥</button>
-                <button type="button" id="resetCameraBtn" class="btn small secondary" title="重置视角" aria-label="重置视角">🎯</button>
                 <button type="button" class="btn small secondary prep-only" data-sound-toggle aria-pressed="false">🔊</button>
-                <button type="button" id="captureSceneBtn" class="btn small secondary hidden">📷 拍 3D 图</button>
                 <div id="stageHelpWrap" class="stage-help-wrap">
                   <button type="button" id="stageHelpBtn" class="btn small secondary stage-help-btn" title="3D 交互提示" aria-label="3D 交互提示" aria-expanded="false" aria-controls="stageHelpPopover">?</button>
-                  <div id="stageHelpPopover" class="stage-help-popover" role="tooltip">
+                  <div id="stageHelpPopover" class="stage-help-popover" role="group">
                     <strong>3D 交互提示</strong>
+                    <button type="button" id="resetCameraBtn" class="btn small secondary" title="重置视角" aria-label="重置视角">🎯</button>
+                    <button type="button" class="seg-btn hidden" id="periscopeBtn">🔭 潜望镜</button>
                     <p id="stageHelpText">拖拽旋转视角，滚轮缩放，点击高亮器材可直接互动。</p>
                   </div>
                 </div>
@@ -391,6 +390,10 @@
             <div id="stageControls" class="stage-controls">
               <div id="controlDeck" class="control-deck"></div>
               <div class="stage-quick-actions">
+                <div id="viewTools">
+                  <button type="button" id="anatomyToggleBtn" class="btn small secondary hidden" title="原理标注" aria-label="原理标注" aria-pressed="false">🧩</button>
+                  <button type="button" id="faultCameraBtn" class="btn small secondary hidden" title="聚焦错误特写" aria-label="聚焦错误特写" aria-pressed="false">🎥</button>
+                </div>
                 <button type="button" id="resetExperimentBtn" class="btn small secondary">↺ 重置实验</button>
                 <button type="button" id="repairExperimentBtn" class="btn small secondary" disabled>✨ 一键修复对比</button>
               </div>
@@ -477,11 +480,6 @@
             </div>
             <section id="lessonPlanPanel" class="lesson-plan-card card" role="tabpanel" aria-labelledby="lessonPlanTab">
               <div id="lessonPlanContent" class="lesson-plan-content" tabindex="0" aria-label="本课备课教案"></div>
-              <div class="lesson-plan-actions">
-                <a id="openFamilyPreview" class="btn secondary small hidden" target="_blank" rel="noopener">🌱 课前预习</a>
-                <a id="openFamilyQuiz" class="btn secondary small hidden" target="_blank" rel="noopener">📝 课后 5 题巩固</a>
-                <button type="button" id="prepExportBtn" class="btn secondary small">🖨️ 打印 A4 教案</button>
-              </div>
             </section>
             <div id="copilotPanel" class="copilot-card card hidden" role="tabpanel" aria-labelledby="copilotTab">
               <div class="copilot-head">
@@ -545,11 +543,9 @@
           <label for="discovery">说说你的小发现（选填，不用写姓名）</label>
           <input id="discovery" maxlength="100" placeholder="我发现了一个小秘密……">
           <div class="family-actions">
-            <button class="btn primary" id="finishPreview">✅ 完成预习打卡</button>
-            <button class="btn secondary hidden" id="copyPreview">📋 复制打卡文字</button>
-            <a class="btn secondary" id="challengeQuiz">📝 挑战课后 5 道巩固题</a>
+            <a class="btn primary" id="finishPreview">✅ 完成打卡并挑战 5 题</a>
           </div>
-          <p id="previewReceipt" role="status"></p>
+
         </section>
       </section>
     </main>
@@ -680,7 +676,8 @@
       <section class="ppt-option">
         <h4>A4 打印资料</h4>
         <div class="ppt-guides">
-          <button type="button" id="exportMdBtn" class="btn secondary">📄 下载教师教案</button>
+          <button type="button" id="exportMdBtn" class="btn secondary">🖨️ 打印 A4 教案</button>
+          <button type="button" id="captureSceneBtn" class="btn secondary hidden">📷 保存 3D 高清图</button>
           <button type="button" id="downloadWorksheetBtn" class="btn secondary">📝 下载学生实验单</button>
         </div>
       </section>
@@ -713,6 +710,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=ui-clean-v1"></script>
+  <script type="module" src="./app.js?v=studio-clean-v2"></script>
 </body>
 </html>

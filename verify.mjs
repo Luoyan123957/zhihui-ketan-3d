@@ -225,11 +225,11 @@ async function testThreeScenesContract() {
   assert.match(html, /<details class="anchor-details">/);
   assert.match(html, /id="directWhiteboardBtn"/);
   for (const id of ['lessonEmbedBtn', 'stageEmbedBtn', 'whiteboardFullscreenBtn', 'toggleDockBtn', 'pptExportModal', 'downloadPptxBtn', 'pptEmbedUrl',
-    'toggleTraceBtn', 'traceExpandable', 'traceSummaryText', 'traceVerifiedBadge', 'stageHelpBtn', 'stageHelpPopover', 'openFamilyPreview', 'qrDirectOpen']) {
+    'toggleTraceBtn', 'traceExpandable', 'traceSummaryText', 'traceVerifiedBadge', 'stageHelpBtn', 'stageHelpPopover', 'changeLesson', 'captureSceneBtn', 'qrDirectOpen']) {
     assert.ok(html.includes(`id="${id}"`), `页面缺少 ${id}`);
   }
-  assert.match(html, /style\.css\?v=ui-clean-v1/);
-  assert.match(html, /app\.js\?v=ui-clean-v1/);
+  assert.match(html, /style\.css\?v=studio-clean-v2/);
+  assert.match(html, /app\.js\?v=studio-clean-v2/);
   assert.doesNotMatch(app, /3D 直接交互提示/);
   assert.match(app, /new URLSearchParams\(location\.search\)/);
   assert.match(app, /navigator\.clipboard\.writeText/);

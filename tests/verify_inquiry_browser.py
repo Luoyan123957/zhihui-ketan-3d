@@ -792,7 +792,9 @@ with sync_playwright() as pw:
     expect(page.locator('#lessonPlanPanel [data-prep-rehearse]')).to_have_count(5)
     expect(page.locator('#copilotPanel')).to_be_hidden()
     with page.expect_download() as early_plan:
-        page.locator('#prepExportBtn').click()
+        page.click('#stageEmbedBtn')
+        page.click('#exportMdBtn')
+        page.keyboard.press('Escape')
     early_html=Path(early_plan.value.path()).read_text(encoding='utf-8')
     assert early_plan.value.suggested_filename.startswith('小科智教_') and early_plan.value.suggested_filename.endswith('_备课教案.html')
     assert '🎬 智能体课堂 3D 演练剧本' in early_html and '<table class="playbook-table">' in early_html and '本轮尚无试错或破案记录' in early_html and early_html.count('<article class="note">')==5
@@ -806,12 +808,7 @@ with sync_playwright() as pw:
     mode('standard')
     page.locator('#circuitRecordBtn').click()
     expect(page.locator('#recordsTabCount')).to_have_text('(1)')
-    page.locator('[data-stage-direction="B"]').click()
-    page.wait_for_function("qa.labDirection.id === 'B' && qa.activeScene")
-    expect(page.locator('[data-stage-direction="B"]')).to_have_attribute('aria-pressed','true')
-    expect(page.locator('#recordsTabCount')).to_have_text('(1)')
-    page.locator('[data-stage-direction="A"]').click()
-    page.wait_for_function("qa.labDirection.id === 'A' && qa.activeScene")
+    expect(page.locator('#stageDirections, [data-stage-direction]')).to_have_count(0)
     stage_run=page.evaluate('qa.labRun')
     page.locator('#stageWhiteboardBtn').click()
     whiteboard()
@@ -1148,7 +1145,8 @@ with sync_playwright() as pw:
     waitstate('s.canRecord && s.peakReading===s.inclinedForce')
     mode('standard')
     mode('trial')
-    page.locator('[data-scene-mode="lever"]').click()
+    expect(page.locator('[data-scene-mode]')).to_have_count(0)
+    page.evaluate("qa.activeScene.applyControl({mode:'lever'})")
     expect(page.locator('#inquiryModes')).to_be_hidden()
     expect(page.locator('#inquiryPanel')).to_be_hidden()
     chat('模拟测力计没归零')
@@ -1159,7 +1157,8 @@ with sync_playwright() as pw:
     expect(page.locator('#stageHud')).to_contain_text('杠杆平衡')
     page.locator('#newSceneRecord').click()
     expect(page.locator(rows).last).to_contain_text('左：2 格 × 2 个 = 4 · 右：4 格 × 1 个 = 4')
-    page.locator('[data-scene-mode="inclined_plane"]').click()
+    expect(page.locator('[data-scene-mode]')).to_have_count(0)
+    page.evaluate("qa.activeScene.applyControl({mode:'inclined_plane'})")
     expect(page.locator('[data-inquiry-mode="standard"]')).to_have_attribute('aria-pressed','true')
     expect(page.locator('#inquiryModes')).to_be_visible()
     page.locator('#recordsTab').click()
@@ -1201,6 +1200,25 @@ with sync_playwright() as pw:
     waitstate('s.mode==="shadow" && s.faultType==="none"')
     choose('5a-u1-l3','optics')
     waitstate('s.mode==="reflect"')
+    assert page.locator('#appSidebar').evaluate('e=>e.offsetWidth')==56
+    page.locator('[data-scene-field="mirrorAngle"]').fill('45')
+    waitstate('s.hit')
+    page.click('#laserSwitch')
+    waitstate('!s.laserOn && !s.hit')
+    assert page.evaluate('''() => {
+        const scene=labScenes.at(-1);
+        return !scene.getObjectByName('laser-ray-0').visible && !scene.getObjectByName('laser-ray-1').visible &&
+            scene.getObjectByName('reflection-target-lamp').material.color.getHex()===0x475569;
+    }''')
+    x,y=page.evaluate('''() => {
+        const laser=labScenes.at(-1).getObjectByName('laser-source');
+        const p=laser.position.clone().project(labCamera), r=document.querySelector('#threeContainer canvas').getBoundingClientRect();
+        return [r.left+(1+p.x)*r.width/2,r.top+(1-p.y)*r.height/2];
+    }''')
+    page.mouse.click(x,y)
+    waitstate('s.laserOn && s.hit')
+    expect(page.locator('#laserSwitch')).to_have_text('🔦 关闭激光')
+    assert page.evaluate("labScenes.at(-1).getObjectByName('reflection-target-lamp').material.color.getHex()===0x45ff9a")
     mode('trial')
     expect(page.locator('[data-inquiry-fault="misaligned_card"]')).to_have_count(0)
     fault('wrong_mirror_angle')
@@ -1255,7 +1273,8 @@ with sync_playwright() as pw:
     correct(0)
     waitstate('s.hit')
     mode('standard')
-    page.locator('#sceneExtensionBtn').click()
+    page.click('#stageHelpBtn')
+    page.click('#periscopeBtn')
     waitstate('s.mode==="periscope" && s.mirrorBounces===2 && s.hit')
     assert page.evaluate("labScenes.at(-1).getObjectByName('periscope-obstruction').visible")
     page.locator('[data-scene-field="secondMirrorAngle"]').fill('55')
@@ -1285,7 +1304,8 @@ with sync_playwright() as pw:
     correct(0)
     waitstate('s.hit && s.offset===0')
     mode('standard')
-    page.locator('[data-scene-mode="shadow"]').click()
+    expect(page.locator('[data-scene-mode]')).to_have_count(0)
+    page.evaluate("qa.activeScene.applyControl({mode:'shadow'})")
     expect(page.locator('#inquiryModes')).to_be_hidden()
     for sun, shadow in ((135,315), (180,0), (225,45)):
         page.evaluate('(sunAzimuth) => qa.activeScene.applyControl({sunAzimuth})', sun)
@@ -1337,7 +1357,8 @@ with sync_playwright() as pw:
     print('断网冷启动、错因案件及内置 WebGL 引擎通过' if OFFLINE else '错因案件、课例隔离及十个引擎交互，AI 请求的模拟防泄题和记录导出通过',flush=True)
 
     def change_direction(letter):
-        page.locator('[data-step-btn="2"]').click()
+        page.click('#changeLesson')
+        page.click('#generateDirectionsBtn')
         cards=page.locator('.dir-card')
         expect(cards).to_have_count(3)
         assert len(set(cards.locator('.dir-template-preview').all_text_contents()))==3
@@ -1370,7 +1391,7 @@ with sync_playwright() as pw:
         choose(lesson_id, engine)
         if engine not in checked_studios:
             checked_studios.add(engine)
-            expect(page.locator('#captureSceneBtn')).to_be_visible()
+            expect(page.locator('#pptExportModal #captureSceneBtn')).to_have_count(1)
             checks=page.evaluate("""async () => {
                 const canvas = document.querySelector('#threeContainer canvas');
                 const size = () => [canvas.width, canvas.height, labCamera.aspect].join();
@@ -1431,7 +1452,9 @@ with sync_playwright() as pw:
     expect(frame.locator('#cardName')).to_contain_text('太阳')
     expect(frame.locator('#speedVal')).to_have_text('1.0x')
     with page.expect_download() as solar_image:
-        page.locator('#captureSceneBtn').click()
+        page.click('#stageEmbedBtn')
+        page.click('#captureSceneBtn')
+        page.keyboard.press('Escape')
     assert Path(solar_image.value.path()).read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
     for letter, name, speed in [('B','土星','1.5x'),('C','地球','0.5x'),('A','太阳','1.0x')]:
         change_direction(letter)
@@ -1576,7 +1599,7 @@ with sync_playwright() as pw:
     expect(page.locator('#stageLessonTitle')).to_have_text('水沸腾了')
     expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(4)
 
-    page.locator('[data-step-btn="1"]').click()
+    page.click('#changeLesson')
     page.locator('#agentGoalInput').fill('四下《比较不同的土壤》')
     page.locator('#runAgentPrepBtn').click()
     expect(page.locator('#agentRunPanel .agent-run-step.done')).to_have_count(4,timeout=10000)
@@ -1585,7 +1608,7 @@ with sync_playwright() as pw:
     expect(page.locator('#stageLessonTitle')).to_have_text('比较不同的土壤')
     expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(4)
 
-    page.locator('[data-step-btn="1"]').click()
+    page.click('#changeLesson')
     page.locator('#agentGoalInput').fill('探究降落伞下降快慢')
     page.locator('#agentGoalInput').press('Enter')
     expect(page.locator('#agentRunPanel .agent-run-step.done')).to_have_count(4,timeout=10000)
@@ -1620,12 +1643,16 @@ with sync_playwright() as pw:
     expect(draft.locator('#voicePrepBtn')).to_have_attribute('aria-pressed','false')
     draft.locator('#agentGoalInput').fill('简易电路')
     draft.locator('#lessonSuggestions [data-suggested-lesson="4b-u2-l2"]').click()
+    draft.click('#stageHelpBtn')
     expect(draft.locator('.stage-viewport #resetCameraBtn')).to_be_visible()
+    draft.keyboard.press('Escape')
     expect(draft.locator('.stage-guide')).to_be_visible()
     draft.locator('#dismissStageGuideBtn').click()
     expect(draft.locator('.stage-guide')).to_be_hidden()
     with draft.expect_download() as snapshot:
-        draft.locator('#captureSceneBtn').click()
+        draft.click('#stageEmbedBtn')
+        draft.click('#captureSceneBtn')
+        draft.keyboard.press('Escape')
     assert snapshot.value.suggested_filename=='小科智教_简易电路_3D实验.png'
     png=Path(snapshot.value.path()).read_bytes()
     assert png.startswith(b'\x89PNG\r\n\x1a\n') and len(png)>15000
@@ -1651,7 +1678,9 @@ with sync_playwright() as pw:
     expect(added.locator('h4')).to_have_text('第 5 幕 · 小组交换证据')
     expect(draft.locator('#recordsTabCount')).to_have_text('(1)')
     with draft.expect_download() as saved_plan:
-        draft.locator('#prepExportBtn').click()
+        draft.click('#stageEmbedBtn')
+        draft.click('#exportMdBtn')
+        draft.keyboard.press('Escape')
     report_text=Path(saved_plan.value.path()).read_text(encoding='utf-8')
     assert all(value in report_text for value in ('小组交换证据','比较两组测量条件','哪一组证据能解释灯泡不亮？','class="records"'))
     draft.locator('#stageEmbedBtn').click()
@@ -1935,7 +1964,7 @@ with sync_playwright() as pw:
         waitstate(f's.mode==="{scene_mode}"')
         assert page.evaluate("qa.playbook.acts.length===4 && qa.playbook.acts[1].faultType!==qa.playbook.acts[2].faultType")
         expect(page.locator('#inquiryModes')).to_be_visible()
-        expect(page.locator('#captureSceneBtn')).to_be_visible()
+        expect(page.locator('#pptExportModal #captureSceneBtn')).to_have_count(1)
         is_deep_studio = lesson_id in deep_studio
         if is_deep_studio:
             expect(page.locator('#stepView3 .teacher-background summary')).to_have_text('💡 教师锦囊（备课拓展）')
@@ -2213,6 +2242,7 @@ with sync_playwright() as pw:
         else:
             expect(page.locator('#threeContainer canvas')).to_be_visible()
     assert not errors,errors
+    page.close()
     print('61 课目录均启动原生离线实验入口，10 引擎 WebGL 挂载通过',flush=True)
 
     # Classroom tools use the real scenes. Only the speech device and cloud replies are simulated.
@@ -2298,10 +2328,12 @@ with sync_playwright() as pw:
     demo.context.set_offline(False)
     demo.click('#whiteboardBtn')
     expect(demo.locator('#traceVerifiedBadge')).to_be_visible()
-    expect(demo.locator('#traceVerifiedBadge')).to_contain_text('已人工校验')
+    expect(demo.locator('#traceVerifiedBadge')).to_contain_text('✓')
     expect(demo.locator('#traceSteps .checked')).to_contain_text('已人工校验 · 已保存')
     with demo.expect_download() as report:
-        demo.click('#prepExportBtn')
+        demo.click('#stageEmbedBtn')
+        demo.click('#exportMdBtn')
+        demo.keyboard.press('Escape')
     content=report.value.path().read_text(encoding='utf8')
     assert '科学思维误差诊断' in content and '-20%' in content and '课堂示范' in content
     demo.goto(link)
@@ -2315,14 +2347,14 @@ with sync_playwright() as pw:
     expect(demo.locator('#stepView2 #traceSteps li')).to_have_count(5)
     demo.click('#toggleTraceBtn')
     demo.click('#buildLabBtn')
-    assert demo.locator('#agentTrace').bounding_box()['height']<=40
+    expect(demo.locator('#agentTrace')).to_be_hidden()
     expect(demo.locator('#traceExpandable')).to_be_hidden()
     expect(demo.locator('#toggleTraceBtn')).to_have_attribute('aria-expanded','false')
     expect(demo.locator('#traceVerifiedBadge')).to_be_hidden()
     demo.locator('[data-playbook-card] details summary').first.click()
     demo.locator('[data-act-field=teacherSay]').first.fill('沸腾时温度还会继续升高吗？')
     expect(demo.locator('#traceVerifiedBadge')).to_be_visible()
-    expect(demo.locator('#traceVerifiedBadge')).to_contain_text('已人工校验')
+    expect(demo.locator('#traceVerifiedBadge')).to_contain_text('✓')
     demo.click('#toggleTraceBtn')
     expect(demo.locator('#toggleTraceBtn')).to_have_attribute('aria-expanded','true')
     expect(demo.locator('#stepView3 #traceSteps .checked')).to_be_visible()
@@ -2398,7 +2430,7 @@ with sync_playwright() as pw:
             family.click('#finishPreview')
             family.click('#copyPreview')
             assert family.evaluate("copied.includes('2/2') && copied.includes('气泡小秘密')")
-            family.click('#challengeQuiz')
+
             expect(family.locator('#quizTitle')).to_be_visible()
             assert 'role=quiz' in family.url and family.evaluate("localStorage.getItem('xiaoke-prep:recent')==='[]'")
             if lesson=='5a-u3-l3':
@@ -2428,6 +2460,28 @@ with sync_playwright() as pw:
             assert first!=cards.all_inner_texts() and cards.count()==5
             family.context.set_offline(False)
     assert len(calls)==(0 if OFFLINE else 4) and '气泡小秘密' not in str(calls)
+    def preview_chat(route):
+        if route.request.method=='GET':
+            return route.fulfill(json={'provider':'deepseek','available':True,'dailyLimit':30})
+        route.fulfill(json={'choices':[{'message':{'content':'小灯泡亮了吗？试着断开开关。'}}]})
+    family.route('**/api/chat',preview_chat)
+    family.goto(BASE+'?lesson=4b-u2-l2&role=preview',wait_until='networkidle')
+    family.wait_for_function('qa.activeScene && qa.freeChat')
+    family.context.set_offline(OFFLINE)
+    expect(family.locator('#controlDeck button:visible')).to_have_count(1)
+    family.click('#circuitSwitchBtn')
+    family.wait_for_function('!qa.activeScene.getState().switchClosed')
+    replies=[]
+    for text in ('我该观察哪里？','嗯嗯','经过','怎样公平比较？'):
+        family.fill('#chatInput',text)
+        family.click('#sendChatBtn')
+        bubbles=family.locator('#chatHistory .assistant')
+        expect(bubbles).to_have_count(len(replies)+2)
+        replies.append(bubbles.last.inner_text())
+    assert len(set(replies))==4 and '小灯泡' in replies[0] and '试试错法' in replies[1] and '导线' in replies[2] and '只改变' in replies[3],replies
+    if not OFFLINE: assert replies[0]=='小灯泡亮了吗？试着断开开关。'
+    family.context.set_offline(False)
+    family.unroute('**/api/chat',preview_chat)
     family.close()
     assert not errors,errors
     print('家校三档二维码、双尺寸预习打卡、五题计分、错因复盘与重抽通过',flush=True)
@@ -2450,9 +2504,11 @@ with sync_playwright() as pw:
     ui.route('**/icon.svg*',lambda r:r.fulfill(path='public/icon.svg'))
     ui.goto(BASE+'?lesson=4b-u2-l2',wait_until='networkidle')
     ui.click('#generateDirectionsBtn')
-    ui.click('#buildLabBtn')
+    expect(ui.locator('#stepView2 .dir-card')).to_have_count(3)
+    ui.locator('#buildLabBtn').click()
+    ui.wait_for_function("qa.activeScene?.getState().engine === 'circuit'",timeout=20000)
     expect(ui.locator('#threeContainer canvas')).to_be_visible()
-    assert ui.locator('#agentTrace').bounding_box()['height']<=40
+    expect(ui.locator('#agentTrace')).to_be_hidden()
     expect(ui.locator('#traceExpandable')).to_be_hidden()
     expect(ui.locator('#stageHud')).not_to_contain_text('3D 直接交互提示')
     expect(ui.locator('#stageHelpBtn')).to_be_visible()
@@ -2469,9 +2525,7 @@ with sync_playwright() as pw:
     expect(first_act.locator('.playbook-act-goal')).to_be_hidden()
     first_act.locator('.playbook-edit summary').click()
     expect(first_act.locator('.playbook-act-goal')).to_be_visible()
-    preview_link=ui.locator('.lesson-plan-actions #openFamilyPreview')
-    expect(preview_link).to_be_visible()
-    assert preview_link.get_attribute('href')==BASE+'?lesson=4b-u2-l2&role=preview'
+    expect(ui.locator('.lesson-plan-actions, #openFamilyPreview, #openFamilyQuiz, #prepExportBtn, [data-cmode=test]')).to_have_count(0)
     ui.click('.stage-top-btns [data-open-qr]')
     direct_open=ui.locator('#classQr #qrDirectOpen')
     expect(direct_open).to_be_visible()
@@ -2480,9 +2534,9 @@ with sync_playwright() as pw:
         assert direct_open.get_attribute('href')==ui.input_value('#classQr [readonly]')
     ui.click('.qr-modes label:has([value=preview])')
     preview_href=direct_open.get_attribute('href')
-    ui.click('#classQr .icon-close')
     with ui.expect_popup() as popup_info:
-        ui.click('#openFamilyPreview')
+        direct_open.click()
+    ui.click('#classQr .icon-close')
     preview_tab=popup_info.value
     preview_tab.wait_for_load_state('networkidle')
     expect(preview_tab.locator('#previewCard')).to_be_visible()
