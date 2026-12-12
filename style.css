@@ -292,6 +292,7 @@ button, input, select, textarea {
   padding: 8px 16px;
   font-size: 13px;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -347,6 +348,10 @@ button, input, select, textarea {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+#stepView3.active {
+  gap: 10px;
 }
 
 /* 实验广场 */
@@ -1227,8 +1232,8 @@ button, input, select, textarea {
   flex-direction: column;
   overflow: hidden;
   min-width: 0;
-  padding: 16px;
-  gap: 8px;
+  padding: 12px 14px;
+  gap: 6px;
 }
 
 .app-shell:not(.whiteboard-mode) .lab-stage-col {
@@ -1237,7 +1242,7 @@ button, input, select, textarea {
 }
 
 .app-shell:not(.whiteboard-mode) .lab-stage-col > .stage-viewport {
-  min-height: clamp(220px, 36vh, 360px);
+  min-height: clamp(220px, 32vh, 480px);
 }
 
 .stage-topbar {
@@ -1284,9 +1289,10 @@ button, input, select, textarea {
   border-radius: 12px;
   background: var(--surface-soft);
 }
-.stage-controls .control-deck { flex: 1 1 280px; border: 0; padding: 4px; }
+.stage-controls .control-deck { flex: 1 1 280px; border: 0; padding: 2px 4px; gap: 6px; }
 .stage-quick-actions { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 6px; }
-.app-shell:not(.whiteboard-mode) .stage-controls { order: 1; flex: none; position: sticky; bottom: 0; z-index: 2; }
+.app-shell:not(.whiteboard-mode) .stage-controls { order: 1; flex: none; position: sticky; bottom: 0; z-index: 2; padding: 6px 8px; gap: 6px; }
+.app-shell:not(.whiteboard-mode) .stage-controls :is(.seg-btn, .btn) { min-height: 34px; padding: 4px 8px; }
 .whiteboard-mode .stage-controls { background: transparent; justify-content: center; }
 .whiteboard-mode .stage-quick-actions { margin-inline-start: 0; }
 .ppt-qr { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--text-muted); }
@@ -1302,7 +1308,7 @@ button, input, select, textarea {
 }
 .inquiry-modes {
   flex: none;
-  padding: 8px;
+  padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-soft);
@@ -1466,41 +1472,118 @@ button, input, select, textarea {
 .stage-viewport:has(#captureSceneBtn:not(.hidden)) { --capture-clearance: 94px; }
 .stage-viewport:has(#anatomyToggleBtn:not(.hidden)) { --anatomy-clearance: 46px; }
 .stage-viewport:has(#faultCameraBtn:not(.hidden)) { --fault-clearance: 46px; }
+.stage-viewport:has(#stageHelpWrap:not(.hidden)) { --help-clearance: 46px; }
 #captureSceneBtn { padding-inline: 8px; font-size: 13px; white-space: nowrap; }
+
+.stage-help-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.stage-camera-tools .stage-help-btn {
+  font-weight: 800;
+  font-size: 15px;
+  color: #334155;
+}
+
+.stage-help-wrap.open .stage-help-btn {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: #93c5fd;
+}
+
+.stage-help-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(260px, 72vw);
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  z-index: 12;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity 180ms ease, transform 180ms ease, visibility 0s linear 180ms;
+}
+
+.stage-help-popover strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12.5px;
+  color: #0f172a;
+}
+
+.stage-help-popover p {
+  margin: 0;
+}
+
+.stage-help-wrap:not(.help-dismissed):hover .stage-help-popover,
+.stage-help-wrap.open .stage-help-popover {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+  transition-delay: 0s;
+}
 
 .stage-guide {
   position: absolute;
-  bottom: 12px;
-  left: 12px;
+  bottom: 10px;
+  left: 10px;
   display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: calc(100% - 24px);
-  padding: 2px 4px 2px 10px;
-  border: 1px solid var(--glass-edge);
+  gap: 3px;
+  max-width: calc(100% - 20px);
+  padding: 1px 4px 1px 9px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
   border-radius: 999px;
-  background: var(--glass);
-  color: #334155;
-  backdrop-filter: blur(8px);
-  font-size: 12px;
+  background: rgba(255, 255, 255, 0.62);
+  color: rgba(51, 65, 85, 0.82);
+  backdrop-filter: blur(6px);
+  font-size: 11px;
+  opacity: 0.86;
+  transition: opacity 260ms ease, visibility 0s linear 0s;
+}
+
+.stage-guide.guide-faded {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 260ms ease, visibility 0s linear 260ms;
 }
 
 .stage-guide button {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: none;
   color: inherit;
-  font-size: 18px;
+  font-size: 14px;
   cursor: pointer;
 }
 
 .stage-guide button:hover, .stage-guide button:focus-visible { background: #e2e8f0; }
 .stage-viewport.fault-closeup .stage-guide,
 .stage-viewport:not(:has(.three-container:not(.hidden) canvas)) .stage-guide { display: none; }
+
+.app-shell:not(.whiteboard-mode) .stage-hud {
+  top: 10px;
+  left: 10px;
+  gap: 6px;
+}
 
 .hud-box {
   transition: opacity 280ms var(--ease-apple), transform 280ms var(--ease-apple), background-color 280ms var(--ease-apple);
@@ -1515,13 +1598,24 @@ button, input, select, textarea {
   max-width: 320px;
 }
 
-.hud-box.dark {
+.app-shell:not(.whiteboard-mode) .hud-box {
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.38;
+  max-width: 240px;
+  background: rgba(255, 255, 255, 0.86);
+}
+
+.hud-box.dark,
+.app-shell:not(.whiteboard-mode) .hud-box.dark {
   background: rgba(15, 23, 42, 0.84);
   color: #f8fafc;
   border-color: rgba(56, 189, 248, 0.45);
 }
 
-.hud-box.danger {
+.hud-box.danger,
+.app-shell:not(.whiteboard-mode) .hud-box.danger {
   background: rgba(220, 38, 38, 0.94);
   color: #fff;
   border-color: #fecaca;
@@ -1533,6 +1627,11 @@ button, input, select, textarea {
   font-weight: 800;
   color: var(--primary);
   margin: 2px 0;
+}
+
+.app-shell:not(.whiteboard-mode) .hud-metric {
+  font-size: 15px;
+  margin: 1px 0;
 }
 
 .hud-box.dark .hud-metric {
@@ -1660,14 +1759,14 @@ button, input, select, textarea {
 .lesson-plan-content h3 { margin: 0 0 8px; color: var(--text); font-size: 18px; }
 .lesson-plan-content p { margin: 0; }
 .playbook-section {
-  margin-bottom: 24px;
-  padding: 16px;
+  margin-bottom: 16px;
+  padding: 12px;
   border-radius: var(--radius);
   background: #f8fafc;
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .playbook-section h3 {
   margin: 0 0 2px;
@@ -1675,14 +1774,25 @@ button, input, select, textarea {
   font-weight: 700;
   color: var(--text);
 }
+.playbook-goal-summary {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-subtle);
+  line-height: 1.4;
+}
+.playbook-acts {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
 .playbook-act {
-  padding: 16px;
-  border-radius: var(--radius);
+  padding: 10px 12px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 .playbook-act.active {
   border-color: var(--primary);
@@ -1703,23 +1813,24 @@ button, input, select, textarea {
   color: var(--text);
 }
 .playbook-act-goal {
-  font-size: 14px;
-  color: var(--text-muted);
-  line-height: 1.45;
+  font-size: 12px;
+  color: var(--text-subtle);
+  line-height: 1.4;
+  margin: 4px 0 6px;
 }
 .playbook-act-say {
-  font-size: 14px;
-  color: var(--text-muted);
+  font-size: 13px;
+  color: #334155;
   background: #f8fafc;
   border-left: 3px solid var(--primary);
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-radius: 4px;
-  line-height: 1.45;
+  line-height: 1.42;
 }
 .playbook-act.active .playbook-act-say {
   background: rgba(255, 255, 255, 0.85);
 }
-.playbook-act [data-playbook-act] { flex-shrink: 0; white-space: nowrap; }
+.playbook-act [data-playbook-act] { flex-shrink: 0; white-space: nowrap; min-height: 30px; padding: 3px 9px; font-size: 12px; }
 .playbook-act [data-playbook-act][aria-pressed="true"] {
   background: var(--primary);
   border-color: var(--primary);
@@ -1727,7 +1838,7 @@ button, input, select, textarea {
 }
 .playbook-act :is(h4, p) { overflow-wrap: anywhere; }
 .playbook-act-say span, .board-cue-say { white-space: pre-wrap; }
-.playbook-edit summary { cursor: pointer; color: var(--primary-hover); padding: 4px 0; }
+.playbook-edit summary { cursor: pointer; font-size: 12px; color: var(--text-subtle); padding: 2px 0; }
 .playbook-edit label { display: grid; gap: 4px; margin-block: 8px; font-weight: 600; }
 .playbook-edit :is(input, textarea) {
   width: 100%;
@@ -1751,7 +1862,8 @@ button, input, select, textarea {
 .lesson-plan-note dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; margin: 6px 0 0; }
 .lesson-plan-note dt { color: var(--text-muted); font-weight: 700; }
 .lesson-plan-note dd { margin: 0; }
-.lesson-plan-actions { display: flex; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--border); padding: 10px; }
+.lesson-plan-actions { display: flex; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--border); padding: 8px 10px; }
+.lesson-plan-actions .btn.small { min-height: 32px; padding: 4px 8px; font-size: 11.5px; }
 
 @media (max-width: 1120px) {
   .lab-copilot-col [role="tabpanel"] { max-height: 520px; }
@@ -1799,7 +1911,35 @@ button, input, select, textarea {
 .whiteboard-mode :is(#agentTrace, .stage-top-btns [data-open-qr]) { display: none; }
 #agentTrace {
   min-width: 0; border: 1px solid #dce7f4; background: linear-gradient(110deg,#f3f8ff,#fff);
-  padding: 9px 14px 5px; border-radius: 17px;
+  padding: 3px 12px; border-radius: 12px;
+}
+#agentTrace.trace-expanded {
+  padding: 6px 14px 8px; border-radius: 16px;
+}
+.trace-compact-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px;
+}
+.trace-summary-line {
+  display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden;
+}
+.trace-summary-text {
+  font-size: 13px; font-weight: 600; color: #1e3a5f;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.trace-verified-badge {
+  flex: none; white-space: nowrap; padding: 2px 8px; border-radius: 999px;
+  background: #def8ec; color: #036449; font-size: 12px; font-weight: 700; line-height: 1.3;
+}
+.trace-toggle-btn {
+  flex: none; white-space: nowrap; height: 28px; min-height: 28px; padding: 0 10px;
+  border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #1d4ed8;
+  font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.trace-toggle-btn:hover, .trace-toggle-btn:focus-visible {
+  background: #eff6ff; border-color: #93c5fd;
+}
+.trace-expandable {
+  margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2ecf7;
 }
 #traceSteps {
   display: grid; grid-template-columns: repeat(5, minmax(162px, 1fr));
@@ -1824,7 +1964,8 @@ button, input, select, textarea {
 .trace-bar summary { cursor: pointer; padding: 4px 10px; color: #465e80; }
 .trace-bar[open] .trace-list { padding: 10px; border-radius: 10px; background: #0f172a; }
 @media (min-width:1121px) {
-  .app-shell:not(.whiteboard-mode) .lab-workspace { height: calc(100vh - 212px); min-height: 510px; }
+  .app-shell:not(.whiteboard-mode) .lab-workspace { height: calc(100vh - 140px); min-height: 540px; }
+  .app-shell:not(.whiteboard-mode) #stepView3:has(#agentTrace.trace-expanded) .lab-workspace { height: calc(100vh - 224px); min-height: 480px; }
 }
 
 .trace-latest {
@@ -1991,7 +2132,7 @@ button, input, select, textarea {
 .embed-mode :is(.app-sidebar, #agentFloatingBar),
 .whiteboard-mode.embed-mode #whiteboardBtn,
 .whiteboard-mode :is(.app-sidebar, #agentFloatingBar, .topbar, .lab-copilot-col, #stageEmbedBtn,
-  #stageWhiteboardBtn, #stageDirections, #resetCameraBtn, #captureSceneBtn, #trialRecordStatus, .stage-guide, .prep-hud) {
+  #stageWhiteboardBtn, #stageDirections, #resetCameraBtn, #captureSceneBtn, #stageHelpWrap, #trialRecordStatus, .stage-guide, .prep-hud) {
   display: none;
 }
 
@@ -3067,6 +3208,9 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 }
 
 @media (max-width: 640px) {
+  .trace-compact-bar { gap: 6px; }
+  .trace-summary-text { font-size: 12px; }
+  .trace-toggle-btn { font-size: 11.5px; padding: 0 8px; }
   .agent-hero { padding-top: max(32px, calc(24px + env(safe-area-inset-top, 0px))); }
   #agentHeroTitle { margin: 0; font-size: clamp(24px, 7.5vw, 32px); line-height: 1.25; }
   #agentHeroTitle img { flex: none; }
@@ -3239,7 +3383,7 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 
 .whiteboard-mode .stage-camera-tools [data-sound-toggle] { display: none; }
 .stage-viewport:not(.fault-closeup) > .stage-hud {
-  right: calc(108px + var(--capture-clearance, 0px) + var(--anatomy-clearance, 0px) + var(--fault-clearance, 0px));
+  right: calc(108px + var(--capture-clearance, 0px) + var(--anatomy-clearance, 0px) + var(--fault-clearance, 0px) + var(--help-clearance, 0px));
 }
 .hud-metric { opacity: var(--unstable-reading, 1); }
 .whiteboard-mode .hud-metric.slope-hud { font-size: clamp(16px, 2vw, 28px); }
@@ -3397,7 +3541,8 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 .qr-modes small { font-weight: 500; margin-top: 2px; }
 #copyNotice { margin-top: 10px; }
 #classQr canvas:not([hidden]) { width: clamp(240px, min(72vw, 34vh), 400px); }
-#classQr .qr-link input { min-width: 0; }
+#classQr .qr-link input { flex: 1 1 180px; min-width: 0; }
+#qrDirectOpen { white-space: nowrap; }
 #classQr header { padding-block: 10px; }
 #classQr p { margin-block: 6px; }
 
