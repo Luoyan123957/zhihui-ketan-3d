@@ -21,6 +21,7 @@ import {
 } from './data/sandbox_presets.js';
 import { findFaultCommand, judgeFaultGuess, faultRepairCommand } from './data/fault_inquiry.js';
 import { STUDIO_MODES } from './data/studio_lessons.js';
+import { makeQuiz, quizNotes } from './data/family_quiz.js';
 import { withTimeout } from './data/request_timeout.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS, decideHomeRoute, isScienceQuestion } from './data/agent_planner.js';
@@ -51,6 +52,8 @@ const prepExamples = {
 
 const SOCRATIC_PROMPT = '你是面向小学生的科学探究助教。用简短中文进行苏格拉底式引导，每次聚焦一个可观察的线索，问一两个具体问题。学生直接索要答案或接线步骤时也先引导预测、观察或只改变一个条件做对照，不直接给出最终结论、现成答案或中学公式。优先使用安全的 3D 模拟或日常可观察现象。无关请求请带回小学科学。';
 let freeChatProbe;
+const entryParams = new URLSearchParams(location.search);
+const familyRole = ['preview', 'quiz'].includes(entryParams.get('role')) ? entryParams.get('role') : null;
 
 const STORAGE_KEY = 'xiaoke_zhijiao_api_v1';
 const LEGACY_STORAGE_KEY = 'zhihui_ketan_3d_api_v1';
@@ -72,7 +75,7 @@ const appState = {
   copilotCue: '',
   pendulumReference: null,
   solarState: null,
-  apiConfig: loadApiConfig(),
+  apiConfig: familyRole ? { apiKey: '' } : loadApiConfig(),
   builtInOnly: false,
   directionLesson: null,
   labLesson: null,
@@ -344,6 +347,7 @@ function readRecentPrep() {
 }
 
 function rememberPrep(id, progress = {}) {
+  if (familyRole) return;
   const location = appState.customLessonEntry;
   const custom = location?.lesson.id === id
     ? { title: location.lesson.title, concept: location.lesson.coreConceptId, band: location.volume.gradeBand } : undefined;
@@ -1340,7 +1344,7 @@ async function buildAndEnterLab(opts = {}) {
   }
   renderPipeline();
   renderLessonPlan(ctx, dir);
-  selectPrepTab(prepTabs[0]);
+  selectPrepTab(prepTabs[familyRole ? 1 : 0]);
   setBoardComparison(false);
   setBoardPlaybookCue(false);
   syncPlaybookUi();
@@ -2594,6 +2598,12 @@ function initCopilotGreeting(ctx, dir, engine) {
   appState.chatMessages = [];
   els.chatHistory.innerHTML = '';
 
+  if (familyRole) {
+    const cue = buildLessonNotes(ctx.lesson, dir)[0].question;
+    els.quickPromptsBar.innerHTML = '<button type="button" class="prompt-pill">我该观察哪里？</button><button type="button" class="prompt-pill">怎样公平比较？</button>';
+    appendChatMessage('assistant', '我是小科，陪你一起找线索。' + cue);
+    return;
+  }
   const quickByEngine = {
     pendulum: [
       '把摆长调到 20cm 并开始 15 秒实验',
@@ -2899,7 +2909,7 @@ async function handleCopilotSend(userText, voiceSignal) {
   }
   appendChatMessage('user', text);
   const wantsDemo = /^(?:(?:请|帮我|给我|能不能|可以)\s*)*(?:演示|模拟|试试|试错|带我看看)/.test(text);
-  const question = !wantsDemo && isScienceQuestion(text);
+  const question = !wantsDemo && (Boolean(familyRole) || isScienceQuestion(text));
   const mode = appState.activeScene?.getState?.()?.mode;
   const faultCommand = question ? null : findFaultCommand(appState.activeEngine, text, mode);
   if (faultCommand?.faultType && !appState.inquiry?.available) {
@@ -2942,6 +2952,9 @@ async function handleCopilotSend(userText, voiceSignal) {
   if (!appState.liveMode || !navigator.onLine) {
     try {
       if (question) {
+        if (familyRole) return respond({ reply: /比较|条件/.test(text)
+          ? '把其他条件保持一样，只改变「' + appState.labLesson.keyVariables[0] + '」，两次有什么不同？'
+          : buildLessonNotes(appState.labLesson, appState.labDirection)[0].question });
         return respond({ reply: '你在实验台上观察到了什么？试着只改一个条件，再说说前后有什么不同。' });
       }
       return respond(parseDemoCopilotCommand(text, faultCommand), '工具操控');
@@ -2998,6 +3011,7 @@ ${appState.inquiry?.available ? '- 当前实验可用 faultType 进入正向试�
   } catch (err) {
     if (voiceSignal?.aborted || labRun !== appState.labRun || isMysteryInspection()) return;
     addAgentTrace('助教降级', `实时助教报错(${err.message})，改用本地规则引擎`, 'error');
+    if (familyRole) return respond({ reply: buildLessonNotes(appState.labLesson, appState.labDirection)[0].question });
     if (question) return respond({ reply: err instanceof TypeError ? '暂时无法连接实时 AI，请稍后再试。'
       : err instanceof SyntaxError ? 'AI 暂未给出有效的实验引导，请再试一次。' : err.message });
     return respond(parseDemoCopilotCommand(text, faultCommand), '工具操控');
@@ -3008,6 +3022,7 @@ ${appState.inquiry?.available ? '- 当前实验可用 faultType 进入正向试�
 
 // ==================== 实验记录表与规律归纳 ====================
 function readLessonDraft(lessonId, field) {
+  if (familyRole) return null;
   try {
     return JSON.parse(localStorage.getItem(`xiaoke-prep:${lessonId}:${field}`));
   } catch {
@@ -3016,7 +3031,7 @@ function readLessonDraft(lessonId, field) {
 }
 
 function writeLessonDraft(lessonId, field, value) {
-  if (!lessonId) return;
+  if (familyRole || !lessonId) return;
   const key = `xiaoke-prep:${lessonId}:${field}`;
   try {
     if (value === null) localStorage.removeItem(key);
@@ -3574,6 +3589,9 @@ function syncWhiteboardEntries() {
   els.stageWhiteboardBtn.disabled = !canOpenWhiteboard(appState.labLesson);
   els.whiteboardBtn.title = els.whiteboardBtn.disabled ? sandboxWhiteboardTip : '';
   els.stageWhiteboardBtn.title = els.stageWhiteboardBtn.disabled ? sandboxWhiteboardTip : '';
+  const quiz = document.getElementById('openFamilyQuiz');
+  quiz.classList.toggle('hidden', !getPptLessonLocation(appState.labLesson));
+  if (appState.labLesson) quiz.href = familyUrl(appState.labLesson, 'quiz');
   document.querySelectorAll('[data-open-qr]').forEach(button => {
     button.classList.toggle('hidden', !getPptLessonLocation(appState.labLesson));
   });
@@ -3763,7 +3781,7 @@ async function copyEmbedLink(field) {
     } finally {
       previousFocus?.focus({ preventScroll: true });
     }
-    window.prompt('请手动复制 PPT 嵌入链接', url);
+    window.prompt('请手动复制以下内容', url);
     return false;
   }
 }
@@ -4187,7 +4205,7 @@ function openMeasurements() {
   if (isMysteryInspection()) return showPageFeedback('请先完成找错，再对比实测数据。');
   const dialog = document.getElementById('measureDialog');
   const { labLesson: lesson, labDirection, activeScene, sceneModule } = appState;
-  const state = activeScene?.getState() || appState.solarState;
+  const state = activeScene?.getState?.() || appState.solarState;
   const reference = measurementReference(state, sceneModule, els.stageHud.querySelector('.hud-metric')?.textContent || '');
   const [metric, ideal, unit, ...groups] = dialog.querySelectorAll('input');
   const chart = dialog.querySelector('svg');
@@ -4297,27 +4315,61 @@ function openMeasurements() {
   dialog.scrollTop = 0;
 }
 
+function familyUrl(lesson, role, fault) {
+  const params = new URLSearchParams({ lesson: lesson.id, role });
+  if (fault) params.set('fault', fault);
+  return location.origin + location.pathname + '?' + params;
+}
+
+async function copyMessage(button, message) {
+  const field = document.createElement('textarea');
+  field.value = message;
+  field.style.position = 'fixed';
+  field.style.opacity = '0';
+  button.after(field);
+  const copied = await copyEmbedLink(field);
+  field.remove();
+  if (copied) showPageFeedback('已复制，可以粘贴到家长群');
+  return copied;
+}
+
 function openClassQr() {
   const dialog = document.getElementById('classQr');
   const field = dialog.querySelector('[readonly]');
   const copy = dialog.querySelector('.qr-link button');
   const sync = dialog.querySelector('[name="shareFault"]');
   const { labLesson, activeActIndex, activeScene, labDirection } = appState;
-  const state = activeScene?.getState();
+  const state = activeScene?.getState?.();
   const fault = state?.faultType && state.faultType !== 'none' ? state.faultType
     : state?.engine === 'circuit' && state.mode === 'short' ? 'short' : null;
   const act = activeActIndex + 1;
   sync.checked = true;
+  dialog.querySelector('[value="board"]').checked = true;
+  const notice = dialog.querySelector('#copyNotice');
   function update() {
+    const mode = dialog.querySelector('[name=shareMode]:checked').value;
+    const board = mode === 'board';
+    dialog.querySelector('.qr-switch').classList.toggle('hidden', !board);
+    notice.textContent = '📋 复制家长群通知文案';
+    dialog.querySelector('p').textContent = board ? '手机扫码即开同款 3D 实验台与 AI 苏格拉底助教（免安装）'
+      : mode === 'preview' ? '扫码预习，动手试两次，再说说自己的发现。' : '扫码挑战 5 道题，答完回到 3D 实验找证据。';
     const withFault = sync.checked && fault;
-    field.value = getWhiteboardUrl(labLesson, withFault ? (isMysteryInspection() ? 'mystery' : 'trial') : 'standard', false, {
+    field.value = board ? getWhiteboardUrl(labLesson, withFault ? (isMysteryInspection() ? 'mystery' : 'trial') : 'standard', false, {
       act, fault: withFault ? fault : 'none', direction: labDirection.id
-    });
-    dialog.querySelector('#qrLesson').textContent = '《' + labLesson.title + '》 · 第 ' + act + ' 幕';
+    }) : familyUrl(labLesson, mode);
+    dialog.querySelector('#qrLesson').textContent = '《' + labLesson.title + '》' + (board ? ' · 第 ' + act + ' 幕' : '');
     const canvas = dialog.querySelector('canvas');
     canvas.hidden = !classroomQr(canvas, field.value);
     copy.textContent = '复制直达链接';
   }
+  notice.onclick = async () => {
+    const mode = dialog.querySelector('[name=shareMode]:checked').value;
+    const lines = ['【小科智教】《' + labLesson.title + '》'];
+    if (mode !== 'quiz') lines.push('🌱 课前预习 ' + familyUrl(labLesson, 'preview'));
+    if (mode !== 'preview') lines.push('📝 课后巩固 ' + familyUrl(labLesson, 'quiz'));
+    lines.push('请陪孩子先猜一猜，再到屏幕上的 3D 实验里找证据，不用急着告诉答案哦！');
+    if (await copyMessage(notice, lines.join('\n'))) notice.textContent = '✓ 已复制家长群通知';
+  };
   dialog.onchange = update;
   copy.onclick = async () => {
     const url = field.value;
@@ -4957,11 +5009,193 @@ async function openBoardLink(params) {
   }
 }
 
+function initFamily(ctx) {
+  const { lesson, coreConcept, gradeBand } = ctx;
+  const get = id => document.getElementById(id);
+  const title = '《' + lesson.title + '》';
+  const directions = getFallbackDirections(lesson, coreConcept, gradeBand);
+  const direction = directions[0];
+  Object.assign(appState, { directionLesson: lesson, directions, selectedDirectionId: direction.id });
+  const notes = quizNotes(lesson, direction);
+  const tasks = get('previewTasks');
+  const quiz = get('quizPage');
+  const form = get('quizForm');
+  const draw = get('drawQuiz');
+  const submit = get('gradeQuiz');
+  const status = get('quizStatus');
+  const questions = get('quizQuestions');
+  let batch = [], score = null, reviewed = false;
+
+  get('previewTitle').textContent = get('quizTitle').textContent = title;
+  get('previewCard').classList.remove('hidden');
+  get('checkIn').classList.remove('hidden');
+  get('stepView1').classList.remove('active');
+  const studio = STUDIO_MODES[direction.initialPreset?.mode];
+  const knob = studio?.controls.find(c => typeof c[2] === 'number') || studio?.controls[0];
+  const prompts = [
+    '调一调「' + (knob?.[1] || lesson.keyVariables[0]) + '」，' +
+      (studio?.question || '对照' + lesson.equipmentList.slice(0, 2).join('和') + '，说说你看到了什么。'),
+    (notes[0].id ? '点“试试错法”，看看' : '找找这个想法哪里不对') + '「' + notes[0].label + '」。'
+  ];
+  tasks.innerHTML = prompts.map(p => '<label><input type="checkbox">' + escapeHtml(p) + '</label>').join('');
+  inquiryModeButtons[0].textContent = '✅ 正常实验';
+  inquiryModeButtons[1].textContent = '🔍 试试错法';
+  inquiryUi.standardChatPlaceholder = '问问小科，我该观察哪里？';
+  els.chatInput.maxLength = 160;
+  get('copilotPanel').querySelector('h3').textContent = '💬 问问 AI 小科';
+  get('copilotPanel').querySelector('p').textContent = '联网时问题会发给 AI，请别写姓名或联系方式。';
+
+  const receipt = get('previewReceipt');
+  function clearReceipt() {
+    receipt.textContent = '';
+    get('copyPreview').classList.add('hidden');
+  }
+  get('discovery').oninput = tasks.onchange = clearReceipt;
+  get('finishPreview').onclick = () => {
+    const discovery = get('discovery').value.trim();
+    receipt.textContent = '【小科智教 · 预习完成卡片】' + title + '已打卡，完成 ' +
+      tasks.querySelectorAll(':checked').length + '/2 个小任务。' + (discovery ? '我的发现：' + discovery : '');
+    get('copyPreview').classList.remove('hidden');
+  };
+  get('copyPreview').onclick = e => copyMessage(e.currentTarget, receipt.textContent);
+  get('copyScore').onclick = e => copyMessage(e.currentTarget, '【小科智教 · 课后巩固】' + title +
+    '得分 ' + score + '/5' + (reviewed ? '，已回到 3D 实验台复盘。' : '。'));
+
+  async function showView(params, tip = '') {
+    const testing = params.get('role') === 'quiz';
+    document.title = title + (testing ? '课后巩固' : '动手预习') + ' · 小科智教';
+    quiz.classList.toggle('hidden', !testing);
+    get('stepView3').classList.toggle('active', !testing);
+    window.scrollTo(0, 0);
+    if (testing) {
+      if (appState.labLesson) {
+        ++appState.labRun;
+        disposeActiveScene();
+        els.sandboxFrame.removeAttribute('srcdoc');
+        appState.labLesson = null;
+        els.sendChatBtn.disabled = false;
+      }
+      return;
+    }
+    get('backToScore').classList.toggle('hidden', score === null);
+    get('reviewTip').textContent = tip;
+    try {
+      await buildAndEnterLab();
+      if (!appState.labLesson) return;
+      const fault = params.get('fault');
+      if (fault && notes.some(n => n.id === fault)) runFaultTrial(fault);
+      if (score !== null && tip) reviewed = true;
+    } catch {
+      get('reviewTip').textContent = '3D 实验还没加载好，请检查网络或用支持 WebGL 的浏览器打开。';
+    }
+  }
+
+  function bindLink(link, role, note, tip) {
+    link.href = familyUrl(lesson, role, note?.id);
+    link.onclick = event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      history.pushState({ tip }, '', link.href);
+      showView(new URL(link.href).searchParams, tip);
+    };
+  }
+  bindLink(get('challengeQuiz'), 'quiz');
+  bindLink(get('backToScore'), 'quiz');
+  bindLink(get('quizPreview'), 'preview');
+  window.addEventListener('popstate', e => showView(new URLSearchParams(location.search), e.state?.tip));
+  showView(entryParams);
+  // 直达答题页时先缓存本课模块，断网后仍能回到同一实验。
+  if (familyRole === 'quiz') {
+    import('./scenes/sound_fx.js').catch(() => {});
+    const load = SCENE_LOADERS[direction.engineType];
+    (load ? load() : getLocalSolarSandboxHtml(lesson.id, direction.initialPreset)).catch(() => {});
+  }
+
+  draw.onclick = async () => {
+    draw.disabled = true;
+    score = null;
+    reviewed = false;
+    form.classList.add('hidden');
+    get('copyScore').classList.add('hidden');
+    get('quizPreview').classList.add('hidden');
+    status.textContent = '正在为你挑选 5 道题……';
+    if (navigator.onLine) await freeChatProbe;
+    const request = navigator.onLine && appState.freeChat && appState.freeChat.remaining !== 0
+      ? async options => {
+        const result = await withTimeout(18000, signal => callChatApi({ ...options, signal }));
+        return JSON.parse(extractJsonBlock(result.content));
+      } : null;
+    const result = await makeQuiz(ctx, notes, batch, request);
+    batch = result.batch;
+    status.textContent = result.source + ' · 每题选一个答案，答完再提交。';
+    questions.innerHTML = batch.map((q, i) => `
+      <fieldset class="card"><legend><span>${i + 1} / 5　${q.kind}</span>${escapeHtml(q.question)}</legend>
+        ${q.options.map((choice, j) => `<label>
+          <input required type="radio" name="q${i}" value="${j}">
+          <b>${'ABCD'[j]}</b> ${escapeHtml(choice)}
+        </label>`).join('')}
+      </fieldset>`).join('');
+    draw.disabled = false;
+    draw.textContent = '🔄 换一组新题';
+    submit.classList.remove('hidden');
+    form.classList.remove('hidden');
+    form.onchange();
+  };
+
+  form.onchange = () => {
+    submit.textContent = '提交答案 · ' + form.querySelectorAll(':checked').length + ' / 5';
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (score !== null || draw.disabled) return;
+    const answers = new FormData(form);
+    score = 0;
+    questions.querySelectorAll('fieldset').forEach((card, i) => {
+      const q = batch[i];
+      const chosen = Number(answers.get('q' + i));
+      const correct = chosen === q.answer;
+      if (correct) score++;
+      card.disabled = true;
+      const labels = card.querySelectorAll('label');
+      labels[q.answer].classList.add('right');
+      if (!correct) labels[chosen].classList.add('wrong');
+      const explanation = document.createElement('p');
+      explanation.textContent = (correct ? '✓ 答对了' : '再想一想，答案是 ' + 'ABCD'[q.answer]) + ' · ' + q.explanation;
+      card.append(explanation);
+      if (!correct || q.kind === '错因辨析') {
+        const review = document.createElement('a');
+        review.className = 'btn secondary';
+        review.textContent = '🔬 回到 3D 实验台亲自验证';
+        const note = notes[q.note - 1];
+        bindLink(review, 'preview', note, '第 ' + (i + 1) + ' 题 · ' + (note?.question || q.question));
+        card.append(review);
+      }
+    });
+    submit.classList.add('hidden');
+    get('copyScore').classList.remove('hidden');
+    status.textContent = '⭐'.repeat(score) + '☆'.repeat(5 - score) + ' ' + score + '/5 ' +
+      (score === 5 ? '科学小达人' : '再找找证据吧！');
+    draw.textContent = '🔄 再抽 5 道新题';
+    window.scrollTo(0, 0);
+  };
+}
+
 function init() {
-  const params = new URLSearchParams(location.search);
+  const params = entryParams;
   els.appShell.classList.toggle('embed-mode', params.get('embed') === '1');
   const selection = params.has('lesson') ? getLessonLocationById(params.get('lesson')) : null;
   if (selection) Object.assign(appState, { volumeId: selection.volume.id, unitId: selection.unit.id, lessonId: selection.lesson.id });
+  if (familyRole) {
+    if (!selection) {
+      els.appShell.textContent = '没有找到这节课，请核对老师分享的链接。';
+      return;
+    }
+    els.appShell.className = 'app-shell family-mode';
+    bindEvents();
+    freeChatProbe = probeFreeChat();
+    initFamily(getCurrentContext());
+    return;
+  }
   initStep1Selectors();
   renderVolumePills();
   renderUnitsAndLessons();

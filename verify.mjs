@@ -28,6 +28,7 @@ import {
 import { buildLessonMarkdown } from './public/data/export_md.js';
 import { buildLessonHtml, buildStudentWorksheetHtml } from './public/data/export_lesson_html.js';
 import { encodeClassroomQr } from './public/data/classroom_qr.js';
+import { makeQuiz, quizNotes } from './public/data/family_quiz.js';
 import { buildLessonNotes } from './public/data/lesson_plan.js';
 import { AGENT_DEMO_PROMPTS, getDefaultPlaybookForLesson, planLessonWithAgent, classifyHomeIntent, decideHomeRoute } from './public/data/agent_planner.js';
 import { STUDIO_LESSONS } from './public/data/studio_lessons.js';
@@ -116,6 +117,21 @@ async function testCurriculumData() {
     if (INQUIRY_PRESETS[lesson.id]) {
       assert.ok(directions.every((dir) => dir.initialPreset.mode === INQUIRY_PRESETS[lesson.id]), lesson.id);
     }
+    const notes = quizNotes(lesson, directions[0]);
+    assert.equal(notes.length, 2, lesson.id);
+    const quiz = await makeQuiz({ lesson, coreConcept }, notes, []);
+    const retry = await makeQuiz({ lesson, coreConcept }, notes, quiz.batch, async () => ({ questions: [] }));
+    assert.notDeepEqual(quiz.batch.map(q => q.kind), retry.batch.map(q => q.kind));
+    for (const { batch, source } of [quiz, retry]) {
+      assert.equal(source, '教材题库');
+      assert.equal(new Set(batch.map(q => q.kind)).size, 5);
+      assert.equal(batch.length, 5);
+      for (const q of batch) {
+        assert.ok(q.question && q.explanation && q.options[q.answer] && q.note <= notes.length, lesson.id);
+        assert.equal(q.options.length, 4, lesson.id);
+        assert.equal(new Set(q.options).size, 4, lesson.id);
+      }
+    }
     const prompt = buildSandboxUserPrompt({ lesson, coreConcept, gradeBand, direction: directions[0] });
     assert.ok(prompt.includes(lesson.interactionBlueprint));
     assert.ok(prompt.includes(lesson.equipmentList.join('、')));
@@ -184,7 +200,7 @@ async function testTemplateGallery() {
 async function testThreeScenesContract() {
   const read = (file) => fs.readFile(path.join(__dirname, 'public', file), 'utf8');
   const app = await read('app.js');
-  assert.doesNotMatch(app + await read('data/agent_planner.js'), /AbortSignal\.(timeout|any)\s*\(/);
+  assert.doesNotMatch(app + await read('data/agent_planner.js') + await read('data/family_quiz.js'), /AbortSignal\.(timeout|any)\s*\(/);
   const html = await read('index.html');
   assert.ok(!html.includes('editionSelect') && html.includes('builtInOnly') && html.includes('blueprintCard'));
   assert.deepEqual(Array.from(html.matchAll(/data-inquiry-mode="(.*?)"/g), ([, mode]) => mode), ['standard', 'trial', 'mystery']);

@@ -2324,6 +2324,99 @@ with sync_playwright() as pw:
     assert not errors,errors
     print('白板语音及兜底、三组误差与诊断、A4 同步、扫码复现、五节点留痕通过',flush=True)
 
+    family=browser.new_page(reduced_motion='reduce')
+    family.set_default_timeout(10000)
+    family.on('pageerror',lambda e: errors.append(str(e)))
+    family.on('console',lambda m: errors.append(m.text) if m.type=='error' else None)
+    family.route('**/app.js*',instrument_app)
+    family.route('**/icon.svg*',lambda r:r.fulfill(path='public/icon.svg'))
+    family.add_init_script("""AbortSignal.timeout=AbortSignal.any=undefined;
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>window.copied=t}});
+      if (window===top) localStorage.setItem('xiaoke-prep:recent','[]');""")
+    calls=[]
+    def quiz_reply(route):
+        if route.request.method=='GET':
+            return route.fulfill(json={'provider':'deepseek','available':True,'dailyLimit':30})
+        calls.append(route.request.post_data_json)
+        data={'questions':[dict(kind=k,question=k+' · 沸腾时，气泡会怎样？',options=['上升','消失','下沉','结冰'],
+            answer=0,explanation='气泡在水中上升。',note=1 if k=='错因辨析' else 0)
+            for k in ['现象观察','控制变量','错因辨析','生活应用','证据推理']]}
+        route.fulfill(json={'choices':[{'message':{'content':json.dumps(data) if len(calls)%2 else 'invalid'}}]})
+    family.route('**/api/chat',quiz_reply)
+    family.goto(BASE+'?lesson=3a-u1-l2&mode=whiteboard',wait_until='networkidle')
+    family.click('#whiteboardControls [data-open-qr]')
+    qr_images=set()
+    for role in ['board','preview','quiz']:
+        family.click('.qr-modes label:has([value='+role+'])')
+        qr_images.add(family.locator('#classQr canvas').evaluate('e=>e.toDataURL()'))
+        share=family.input_value('#classQr [readonly]')
+        if role=='board':
+            assert 'act=1' in share and 'fault=none' in share
+        else:
+            assert share==BASE+'?lesson=3a-u1-l2&role='+role,share
+            family.click('#copyNotice')
+            assert family.evaluate('url=>copied.includes(url)&&copied.includes("水沸腾了")',share)
+    assert len(qr_images)==3
+    family.goto(BASE+'?lesson=6b-u3-l3&mode=whiteboard',wait_until='networkidle')
+    family.click('#whiteboardControls [data-open-qr]')
+    family.click('.qr-modes label:has([value=quiz])')
+    assert family.input_value('#classQr [readonly]')==BASE+'?lesson=6b-u3-l3&role=quiz'
+    for width,height in [(390,844),(1280,720)]:
+        family.set_viewport_size({'width':width,'height':height})
+        for lesson in ['5a-u3-l3','3a-u1-l2']:
+            family.goto(BASE+'?lesson='+lesson+'&role=preview',wait_until='networkidle')
+            family.wait_for_function('qa.activeScene?.getState && qa.freeChat')
+            if OFFLINE: family.context.set_offline(True)
+            assert not family.locator('#stageEmbedBtn:visible,#prepExportBtn:visible,#agentTrace:visible,#boardInkBtn:visible,#lessonPlanPanel:visible').count()
+            expect(family.locator('#threeContainer canvas')).to_be_visible()
+            slider=family.locator('#controlDeck input[type=range]').first
+            before=slider.input_value()
+            slider.press('ArrowRight')
+            assert slider.input_value()!=before
+            family.click('[data-inquiry-mode=trial]')
+            family.locator('[data-inquiry-fault]').first.click()
+            family.wait_for_function('qa.activeScene.getState().faultType!=="none"')
+            assert family.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            family.click('[data-inquiry-mode=standard]')
+            for box in family.locator('#previewTasks input').all(): box.check()
+            family.fill('#discovery','气泡小秘密')
+            family.click('#finishPreview')
+            family.click('#copyPreview')
+            assert family.evaluate("copied.includes('2/2') && copied.includes('气泡小秘密')")
+            family.click('#challengeQuiz')
+            expect(family.locator('#quizTitle')).to_be_visible()
+            assert 'role=quiz' in family.url and family.evaluate("localStorage.getItem('xiaoke-prep:recent')==='[]'")
+            if lesson=='5a-u3-l3':
+                family.context.set_offline(False)
+                continue
+            family.click('#drawQuiz')
+            expect(family.locator('#quizStatus')).to_contain_text('教材题库' if OFFLINE else 'AI 新题')
+            cards=family.locator('#quizQuestions fieldset')
+            assert cards.count()==5 and family.locator('#quizQuestions input').count()==20
+            first=cards.all_inner_texts()
+            for i,card in enumerate(cards.all()):
+                choice=card.locator('label').first if OFFLINE else card.locator('label',has_text='下沉' if i==0 else '上升')
+                choice.click()
+            family.click('#gradeQuiz')
+            assert family.locator('#quizQuestions p').count()==5
+            if not OFFLINE: expect(family.locator('#quizStatus')).to_contain_text('4/5')
+            assert family.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            review=cards.filter(has_text='错因辨析').locator('a')
+            fault=parse_qs(urlparse(review.get_attribute('href')).query)['fault'][0]
+            review.click()
+            family.wait_for_function('f=>qa.activeScene?.getState().faultType===f',arg=fault)
+            family.click('#backToScore')
+            family.click('#copyScore')
+            assert family.evaluate("copied.includes('3D') && copied.includes('/5')")
+            family.click('#drawQuiz')
+            expect(family.locator('#quizStatus')).to_contain_text('教材题库')
+            assert first!=cards.all_inner_texts() and cards.count()==5
+            family.context.set_offline(False)
+    assert len(calls)==(0 if OFFLINE else 4) and '气泡小秘密' not in str(calls)
+    family.close()
+    assert not errors,errors
+    print('家校三档二维码、双尺寸预习打卡、五题计分、错因复盘与重抽通过',flush=True)
+
     # Check the rendered review desk without approving or publishing any template.
     review=browser.new_page(ignore_https_errors=True)
     review.on('pageerror',lambda e: errors.append(str(e)))
