@@ -1,3 +1,5 @@
+import { FINAL_STUDIO_LESSONS } from './studio_final_lessons.js';
+
 export const SCALE_NOTICE = '※ 非真实大小与距离比例示意';
 
 // Controls use [property, label, choices] or [property, label, min, max, step, unit].
@@ -423,7 +425,8 @@ export const STUDIO_LESSONS = {
       ['sound_loose_clamp', '钢尺夹口松动，没有压紧尺身', /夹口松|未按紧|杂音|没.*压紧/, { instrument: 'ruler', length: 18, force: 'strong', loose: true, start: true },
         '桌沿处的尺身拍打着夹口，听到一阵断续杂音，波峰间距也不再稳定。', '注意桌沿处，固定端也在上下拍动吗？', '夹紧桌沿上的尺身，再用相同力度拨动自由端。', '用了太短的铝片', '音量按钮被调低了']
     ]
-  }
+  },
+  ...FINAL_STUDIO_LESSONS
 };
 
 export const STUDIO_MODES = Object.fromEntries(Object.values(STUDIO_LESSONS).map((lesson) => [lesson.mode, lesson]));

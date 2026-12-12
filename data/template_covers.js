@@ -19,5 +19,8 @@ export const FEATURED_TEMPLATES = [
   { id: '6b-u4-l2', category: 'thermal', badge: '🔥 双向错因', flagship: true, detail: '小苏打白醋产气鼓球与吸热对照' },
   { id: '2b-u1-l2', category: 'magnet-sound', badge: '🔥 双向错因', flagship: true, detail: '五点回形针对照与磁感线' },
   { id: '4a-u1-l1', category: 'magnet-sound', badge: '🔥 双向错因', flagship: true, detail: '音叉振动、乒乓球与水面涟漪' },
-  { id: '4a-u1-l3', category: 'magnet-sound', badge: '🔥 双向错因', flagship: true, detail: '钢尺长短、铝片琴与听音对照' }
+  { id: '4a-u1-l3', category: 'magnet-sound', badge: '🔥 双向错因', flagship: true, detail: '钢尺长短、铝片琴与听音对照' },
+  { id: '5b-u2-l2', category: 'engineering-life', badge: '🔥 双向错因', flagship: true, detail: '同质量实心团沉底、空心船浮起' },
+  { id: '6b-u1-l3', category: 'engineering-life', badge: '🔥 双向错因', flagship: true, detail: '塔台承重、抗风、抗震量化评估' },
+  { id: '6a-u1-l2', category: 'engineering-life', badge: '🔥 双向错因', flagship: true, detail: '调准焦距、辨认洋葱表皮细胞结构' }
 ];
