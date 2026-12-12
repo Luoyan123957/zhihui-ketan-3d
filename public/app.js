@@ -212,6 +212,10 @@ const els = {
   controlDeck: document.getElementById('controlDeck'),
   copilotModeBadge: document.getElementById('copilotModeBadge'),
   traceLatestTag: document.getElementById('traceLatestTag'),
+  traceSummaryText: document.getElementById('traceSummaryText'),
+  traceVerifiedBadge: document.getElementById('traceVerifiedBadge'),
+  toggleTraceBtn: document.getElementById('toggleTraceBtn'),
+  traceExpandable: document.getElementById('traceExpandable'),
   agentTraceList: document.getElementById('agentTraceList'),
   chatHistory: document.getElementById('chatHistory'),
   quickPromptsBar: document.getElementById('quickPromptsBar'),
@@ -261,6 +265,49 @@ function renderAgentTraces() {
   }
 }
 
+const DEFAULT_STAGE_HELP = '拖拽旋转视角，滚轮缩放，点击高亮器材可直接互动。';
+const stageHelpWrap = document.getElementById('stageHelpWrap');
+const stageHelpBtn = document.getElementById('stageHelpBtn');
+const stageHelpText = document.getElementById('stageHelpText');
+let stageGuideFadeTimer = null;
+
+function setStageHelpTip(text = DEFAULT_STAGE_HELP) {
+  if (stageHelpText) stageHelpText.textContent = text || DEFAULT_STAGE_HELP;
+}
+
+function setStageHelpOpen(open, dismissed = false) {
+  if (!stageHelpWrap || !stageHelpBtn) return;
+  const active = Boolean(open);
+  stageHelpWrap.classList.toggle('open', active);
+  stageHelpWrap.classList.toggle('help-dismissed', !active && Boolean(dismissed));
+  stageHelpBtn.setAttribute('aria-expanded', String(active));
+}
+
+function fadeStageGuide() {
+  const guide = document.querySelector('.stage-guide');
+  if (!guide || guide.classList.contains('hidden') || guide.classList.contains('guide-faded')) return;
+  clearTimeout(stageGuideFadeTimer);
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    guide.classList.add('guide-faded', 'hidden');
+    return;
+  }
+  guide.classList.add('guide-faded');
+  stageGuideFadeTimer = setTimeout(() => {
+    guide.classList.add('hidden');
+  }, 280);
+}
+
+function setTraceExpanded(expanded) {
+  const trace = document.getElementById('agentTrace');
+  if (!trace || !els.traceExpandable || !els.toggleTraceBtn) return;
+  const open = Boolean(expanded);
+  trace.classList.toggle('trace-expanded', open);
+  els.traceExpandable.classList.toggle('hidden', !open);
+  els.toggleTraceBtn.setAttribute('aria-expanded', String(open));
+  els.toggleTraceBtn.textContent = open ? '收起 AI 执行链路 ▴' : '查看 AI 执行链路 ▾';
+  window.dispatchEvent(new Event('resize'));
+}
+
 function renderPipeline() {
   const { lesson, volume, coreConcept } = getCurrentContext();
   const lab = appState.step === 3;
@@ -281,6 +328,18 @@ function renderPipeline() {
   const trace = document.getElementById('agentTrace');
   const view = document.getElementById('stepView' + appState.step);
   if (trace.parentElement !== view) view.prepend(trace);
+  if (els.traceSummaryText) {
+    const channelLabel = appState.apiConfig.apiKey
+      ? (appState.apiConfig.provider === 'openai_compat' ? (appState.apiConfig.model || '实时 AI') : 'Gemini')
+      : appState.freeChat ? 'DeepSeek'
+      : appState.hasEnvGeminiKey ? 'Gemini' : '本地';
+    const routeLabel = appState.liveMode ? `${channelLabel} 路由就绪` : '本地路由就绪';
+    const engineSummary = engine === 'ai_sandbox' ? 'AI 3D 沙箱' : '10 引擎原生 3D';
+    els.traceSummaryText.textContent = `🧠 ${routeLabel} · ${engineSummary}`;
+  }
+  if (els.traceVerifiedBadge) {
+    els.traceVerifiedBadge.classList.toggle('hidden', !checked);
+  }
   const steps = [
     ['① 🧠 意图路由', route ? route.tool + ' · ' + route.reason : '教师选课 · ' + (lesson.presetEngine === 'ai_sandbox' ? '自定义实验' : '内置实验')],
     ['② 📚 课标匹配', volume.label + '《' + lesson.title + '》 · ' + coreConcept.name],
@@ -543,6 +602,7 @@ function updateModeUI() {
   els.modeToggleBtn.setAttribute('aria-label', `当前为${label}，点击切换`);
   els.modeToggleBtn.title = ENGINE_OVERVIEW + ' · ' + els.modeToggleText.textContent;
   els.copilotModeBadge.textContent = free ? freeChatStatus() : appState.liveMode ? '实时大模型联动' : '本地演示引擎联动';
+  if (appState.step === 2 || appState.step === 3) renderPipeline();
 }
 
 async function fetchConfigStatus() {
@@ -1332,6 +1392,8 @@ async function buildAndEnterLab(opts = {}) {
   els.stepViews.forEach((view, idx) => view.classList.toggle('active', idx === 2));
 
   els.stageHud.innerHTML = '';
+  setStageHelpOpen(false);
+  setStageHelpTip(DEFAULT_STAGE_HELP);
   els.sandboxStatusOverlay.classList.add('hidden');
   els.stageLessonTitle.textContent = ctx.lesson.title;
   document.getElementById('stageDirections').innerHTML = '<span>教学视角</span>' + appState.directions.map((direction) => {
@@ -1835,13 +1897,13 @@ function renderPendulumHud(s) {
     </div>`}
     <div class="hud-box">
       <div><strong>15 秒计时器</strong>（${s.speed}x 速度）</div>
-      <div class="hud-instruction">${wrongCount ? '去程 0.5，回到出发端才满 1 次' : '点击 3D 摆锤开始或重计'}</div>
       <div class="hud-metric prep-hud">${time}s / 15.0s · ${counts}</div>
       <div class="hud-metric board-only">⏱️ ${time}s · ${counts}</div>
       <div style="height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:4px;">
         <div class="pendulum-progress-fill" style="transform:scaleX(${pct / 100});"></div>
       </div>
     </div>`;
+  setStageHelpTip(wrongCount ? '去程 0.5，回到出发端才满 1 次；点击 3D 摆锤开始或重计。' : '点击 3D 摆锤开始或重计，拖拽旋转观察，滚轮缩放视角。');
 }
 
 function renderPendulumDeck() {
@@ -1935,11 +1997,8 @@ function renderCircuitHud(s) {
       </div>
       <div>${investigating ? `${s.batteries} 节电池 · 开关${s.switchClosed ? '闭合' : '断开'}，可旋转或放大观察` : escapeHtml(s.statusText)}</div>
       ${s.mode === 'test' ? '<div>测试样品：' + (appState.sceneModule.TEST_MATERIALS[s.material]?.name || '未放入') + ' · 开关' + (s.switchClosed ? '闭合' : '断开') + '</div>' : ''}
-    </div>
-    <div class="hud-box hud-instruction">
-      <div><strong>3D 直接交互提示</strong></div>
-      <div>${investigating ? '拖动旋转，滚轮缩放，沿两根导线观察接点。' : '点击开关切换通断，点击电池盒切换节数，点击灯座切换接点故障。'}</div>
     </div>`;
+  setStageHelpTip(investigating ? '拖动旋转，滚轮缩放，沿两根导线观察接点。' : '点击开关切换通断，点击电池盒切换节数，点击灯座切换接点故障。');
 }
 
 function renderCircuitDeck() {
@@ -2032,6 +2091,7 @@ function renderEarthHud(s) {
         <div><b>状态：</b>${escapeHtml(info.stateDesc)}</div>
       `}
     </div>`;
+  setStageHelpTip('拖拽 360° 旋转地球，滚轮缩放，调节下方剖切滑块与圈层高亮观察内部结构。');
 }
 
 function renderEarthDeck() {
@@ -2126,6 +2186,7 @@ function renderStudioDeck(studio) {
     ${studio.mode === 'sound_loudness' ? '<canvas class="studio-waveform" width="288" height="64" role="img" aria-label="振幅波形，灰线为轻拨参考，蓝线为本轮"></canvas>' : ''}
     ${studio.scaleNotice ? '<div class="hud-metric studio-scale-notice"></div>' : ''}
     </div>`;
+  setStageHelpTip('拖拽旋转视角，滚轮缩放，调节下方器材参数观察 3D 现象变化。');
 }
 
 function syncStudioDeck(studio, state) {
@@ -2300,7 +2361,9 @@ function syncNewSceneControls(s) {
     <div class="hud-metric ${boardMetric ? 'prep-hud' : ''}">${metric}</div>
     ${boardMetric ? `<div class="hud-metric board-only ${optics ? '' : 'slope-hud'}">${boardMetric}</div>` : ''}
     ${weightMetric ? `<div class="prep-hud">${weightMetric}</div>` : ''}
-    <div class="hud-instruction">${hint}</div></div>`;
+    ${outOfRange ? '<div class="hud-instruction">5 N 测力计已到量程上限，超出部分为模型计算值。</div>' : ''}
+    ${!optics && s.faultType === 'jerky_pull' && s.canRecord ? `<div class="hud-instruction">本次峰值 ${s.peakReading.toFixed(2)} N</div>` : ''}</div>`;
+  setStageHelpTip(hint);
 }
 
 function showSandboxBlueprint(lesson, message = '') {
@@ -3287,10 +3350,10 @@ function renderPlaybookEditor() {
             <h4>第 ${idx + 1} 幕 · <span data-act-value="title">${escapeHtml(actName(act))}</span></h4>
             <button type="button" class="btn small secondary" data-playbook-act="${idx}">▶ 播放此幕</button>
           </div>
-          <p class="playbook-act-goal"><strong>环节目标：</strong><span data-act-value="goal">${escapeHtml(act.goal)}</span></p>
-          <p class="playbook-act-say"><strong>讲授话术：</strong><span data-act-value="teacherSay">${escapeHtml(act.teacherSay)}</span></p>
+          <p class="playbook-act-say"><span data-act-value="teacherSay">${escapeHtml(act.teacherSay)}</span></p>
           <details class="playbook-edit">
-            <summary>编辑此幕</summary>
+            <summary title="${escapeHtml(act.goal)}">查看目标 / 编辑此幕</summary>
+            <p class="playbook-act-goal"><strong>环节目标：</strong><span data-act-value="goal">${escapeHtml(act.goal)}</span></p>
             <label>幕次标题<input data-act-field="title" value="${escapeHtml(actName(act))}" maxlength="70"></label>
             <label>环节目标<textarea data-act-field="goal" rows="2" maxlength="180">${escapeHtml(act.goal)}</textarea></label>
             <label>讲授话术<textarea data-act-field="teacherSay" rows="3" maxlength="500">${escapeHtml(act.teacherSay)}</textarea></label>
@@ -3482,7 +3545,8 @@ function bindLessonPrep() {
     const card = event.target.closest('[data-playbook-card]');
     const act = appState.playbook.acts[Number(card.dataset.playbookCard)];
     act[field] = event.target.value;
-    card.querySelector(`[data-act-value="${field}"]`).textContent = field === 'title' ? actName(act) : act[field];
+    const targetVal = card.querySelector(`[data-act-value="${field}"]`);
+    if (targetVal) targetVal.textContent = field === 'title' ? actName(act) : act[field];
     writeLessonDraft(appState.labLesson.id, 'playbook', appState.playbook);
     syncPlaybookUi();
   });
@@ -3589,11 +3653,19 @@ function syncWhiteboardEntries() {
   els.stageWhiteboardBtn.disabled = !canOpenWhiteboard(appState.labLesson);
   els.whiteboardBtn.title = els.whiteboardBtn.disabled ? sandboxWhiteboardTip : '';
   els.stageWhiteboardBtn.title = els.stageWhiteboardBtn.disabled ? sandboxWhiteboardTip : '';
+  const hasBuiltInShare = Boolean(getPptLessonLocation(appState.labLesson));
+  const preview = document.getElementById('openFamilyPreview');
+  if (preview) {
+    preview.classList.toggle('hidden', !hasBuiltInShare);
+    if (appState.labLesson) preview.href = familyUrl(appState.labLesson, 'preview');
+  }
   const quiz = document.getElementById('openFamilyQuiz');
-  quiz.classList.toggle('hidden', !getPptLessonLocation(appState.labLesson));
-  if (appState.labLesson) quiz.href = familyUrl(appState.labLesson, 'quiz');
+  if (quiz) {
+    quiz.classList.toggle('hidden', !hasBuiltInShare);
+    if (appState.labLesson) quiz.href = familyUrl(appState.labLesson, 'quiz');
+  }
   document.querySelectorAll('[data-open-qr]').forEach(button => {
-    button.classList.toggle('hidden', !getPptLessonLocation(appState.labLesson));
+    button.classList.toggle('hidden', !hasBuiltInShare);
   });
 }
 
@@ -3616,6 +3688,7 @@ function setWhiteboardMode(active, focus = true) {
   const lesson = appState.step === 3 ? appState.labLesson : getCurrentContext().lesson;
   if (active && !canOpenWhiteboard(lesson)) return;
   if (!active) { closeVoice(); setBoardGuess(false); }
+  else setStageHelpOpen(false);
   els.appShell.classList.toggle('whiteboard-mode', active);
   setBoardComparison(false);
   setBoardPlaybookCue(false);
@@ -4337,6 +4410,7 @@ function openClassQr() {
   const dialog = document.getElementById('classQr');
   const field = dialog.querySelector('[readonly]');
   const copy = dialog.querySelector('.qr-link button');
+  const directOpen = dialog.querySelector('#qrDirectOpen');
   const sync = dialog.querySelector('[name="shareFault"]');
   const { labLesson, activeActIndex, activeScene, labDirection } = appState;
   const state = activeScene?.getState?.();
@@ -4357,6 +4431,7 @@ function openClassQr() {
     field.value = board ? getWhiteboardUrl(labLesson, withFault ? (isMysteryInspection() ? 'mystery' : 'trial') : 'standard', false, {
       act, fault: withFault ? fault : 'none', direction: labDirection.id
     }) : familyUrl(labLesson, mode);
+    if (directOpen) directOpen.href = field.value;
     dialog.querySelector('#qrLesson').textContent = '《' + labLesson.title + '》' + (board ? ' · 第 ' + act + ' 幕' : '');
     const canvas = dialog.querySelector('canvas');
     canvas.hidden = !classroomQr(canvas, field.value);
@@ -4630,9 +4705,33 @@ function bindEvents() {
     syncAnatomy();
   });
   els.captureSceneBtn.addEventListener('click', downloadSceneSnapshot);
-  document.getElementById('dismissStageGuideBtn').addEventListener('click', (event) => {
-    event.currentTarget.parentElement.classList.add('hidden');
+  els.toggleTraceBtn?.addEventListener('click', () => {
+    const open = els.toggleTraceBtn.getAttribute('aria-expanded') === 'true';
+    setTraceExpanded(!open);
   });
+  stageHelpBtn?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const open = stageHelpBtn.getAttribute('aria-expanded') === 'true';
+    setStageHelpOpen(!open, open);
+  });
+  stageHelpWrap?.addEventListener('pointerleave', () => {
+    stageHelpWrap.classList.remove('help-dismissed');
+  });
+  document.addEventListener('click', (event) => {
+    if (stageHelpWrap && !stageHelpWrap.contains(event.target)) setStageHelpOpen(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && stageHelpWrap?.classList.contains('open')) {
+      setStageHelpOpen(false, true);
+      stageHelpBtn?.focus({ preventScroll: true });
+    }
+  });
+  document.getElementById('dismissStageGuideBtn').addEventListener('click', (event) => {
+    clearTimeout(stageGuideFadeTimer);
+    event.currentTarget.parentElement.classList.add('guide-faded', 'hidden');
+  });
+  els.threeContainer?.addEventListener('pointerdown', fadeStageGuide, { passive: true });
+  els.threeContainer?.addEventListener('wheel', fadeStageGuide, { passive: true });
   els.resetCameraBtn.addEventListener('click', () => {
     if (appState.activeScene && typeof appState.activeScene.resetCamera === 'function') {
       appState.activeScene.resetCamera();

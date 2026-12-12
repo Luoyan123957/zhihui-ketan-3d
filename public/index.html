@@ -42,7 +42,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=home-school-v1" />
+  <link rel="stylesheet" href="./style.css?v=ui-clean-v1" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -306,12 +306,21 @@
           <div id="reviewTip" role="status"></div>
           <a class="btn secondary hidden" id="backToScore">← 返回成绩单</a>
         </header>
-        <section id="agentTrace" aria-label="智能体执行轨迹">
-          <ol id="traceSteps" tabindex="0" aria-label="备课流程"></ol>
-          <details class="trace-bar">
-            <summary>查看调用明细 <span id="traceLatestTag" class="trace-latest">待命</span></summary>
-            <div id="agentTraceList" class="trace-list"></div>
-          </details>
+        <section id="agentTrace" class="agent-trace" aria-label="智能体执行轨迹">
+          <div class="trace-compact-bar">
+            <div class="trace-summary-line">
+              <span id="traceSummaryText" class="trace-summary-text">🧠 路由就绪 · 10 引擎原生 3D</span>
+              <span id="traceVerifiedBadge" class="trace-verified-badge hidden">✓ 已人工校验</span>
+            </div>
+            <button type="button" id="toggleTraceBtn" class="trace-toggle-btn" aria-expanded="false" aria-controls="traceExpandable">查看 AI 执行链路 ▾</button>
+          </div>
+          <div id="traceExpandable" class="trace-expandable hidden">
+            <ol id="traceSteps" tabindex="0" aria-label="备课流程"></ol>
+            <details class="trace-bar">
+              <summary>查看调用明细 <span id="traceLatestTag" class="trace-latest">待命</span></summary>
+              <div id="agentTraceList" class="trace-list"></div>
+            </details>
+          </div>
         </section>
         <div class="lab-workspace">
           <!-- 左侧主舞台（66% 宽度） -->
@@ -356,6 +365,13 @@
                 <button type="button" id="resetCameraBtn" class="btn small secondary" title="重置视角" aria-label="重置视角">🎯</button>
                 <button type="button" class="btn small secondary prep-only" data-sound-toggle aria-pressed="false">🔊</button>
                 <button type="button" id="captureSceneBtn" class="btn small secondary hidden">📷 拍 3D 图</button>
+                <div id="stageHelpWrap" class="stage-help-wrap">
+                  <button type="button" id="stageHelpBtn" class="btn small secondary stage-help-btn" title="3D 交互提示" aria-label="3D 交互提示" aria-expanded="false" aria-controls="stageHelpPopover">?</button>
+                  <div id="stageHelpPopover" class="stage-help-popover" role="tooltip">
+                    <strong>3D 交互提示</strong>
+                    <p id="stageHelpText">拖拽旋转视角，滚轮缩放，点击高亮器材可直接互动。</p>
+                  </div>
+                </div>
               </div>
               <div class="stage-guide">
                 <span>拖拽旋转 · 滚轮缩放 · 点击器材互动</span>
@@ -462,6 +478,7 @@
             <section id="lessonPlanPanel" class="lesson-plan-card card" role="tabpanel" aria-labelledby="lessonPlanTab">
               <div id="lessonPlanContent" class="lesson-plan-content" tabindex="0" aria-label="本课备课教案"></div>
               <div class="lesson-plan-actions">
+                <a id="openFamilyPreview" class="btn secondary small hidden" target="_blank" rel="noopener">🌱 课前预习</a>
                 <a id="openFamilyQuiz" class="btn secondary small hidden" target="_blank" rel="noopener">📝 课后 5 题巩固</a>
                 <button type="button" id="prepExportBtn" class="btn secondary small">🖨️ 打印 A4 教案</button>
               </div>
@@ -606,7 +623,8 @@
     </div>
     <div class="qr-link">
       <input aria-label="本课直达链接" readonly>
-      <button class="btn primary" aria-live="polite">复制直达链接</button>
+      <button type="button" class="btn primary" aria-live="polite">复制直达链接</button>
+      <a id="qrDirectOpen" class="btn secondary" target="_blank" rel="noopener">↗️ 直接打开预览</a>
     </div>
     <button id="copyNotice" class="btn secondary full-width" aria-live="polite">📋 复制家长群通知文案</button>
   </dialog>
@@ -695,6 +713,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=home-school-v1"></script>
+  <script type="module" src="./app.js?v=ui-clean-v1"></script>
 </body>
 </html>
