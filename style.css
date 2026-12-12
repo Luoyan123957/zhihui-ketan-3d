@@ -1221,7 +1221,7 @@ button, input, select, textarea {
 /* ================= 步骤三：3D 交互实验台 + AI 课堂协同（66% / 34%） ================= */
 .lab-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 66fr) minmax(340px, 34fr);
+  grid-template-columns: minmax(0, 70fr) minmax(330px, 30fr);
   gap: 24px;
   height: calc(100vh - 96px);
   min-height: 600px;
@@ -1245,6 +1245,17 @@ button, input, select, textarea {
   min-height: clamp(220px, 32vh, 480px);
 }
 
+#appShell:has(#stepView3.active) .topbar,
+#stepView3 #agentTrace:not(.trace-expanded) { display: none; }
+#stepView3 > .stage-topbar { min-height: 40px; }
+.stage-top-btns { align-items: center; }
+.stage-top-btns #traceVerifiedBadge { margin-left: 4px; padding: 1px 4px; }
+.stage-camera-tools > .btn, #stageHelpBtn { border-radius: 50%; width: 40px; }
+#viewTools { display: contents; }
+.whiteboard-mode #viewTools { display: flex; pointer-events: auto; }
+@media (min-width: 761px) {
+  .app-shell.rail-collapsed:has(#stepView3.active) { --rail-width: 56px; }
+}
 .stage-topbar {
   display: flex;
   justify-content: space-between;
@@ -1271,15 +1282,6 @@ button, input, select, textarea {
   gap: 8px;
 }
 
-.stage-directions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.stage-directions .seg-btn[aria-pressed="true"] { color: var(--primary-hover); background: var(--primary-soft); }
 .stage-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1469,11 +1471,7 @@ button, input, select, textarea {
 .stage-viewport:not(.fault-closeup) > .stage-hud {
   right: calc(62px + var(--capture-clearance, 0px) + var(--anatomy-clearance, 0px) + var(--fault-clearance, 0px));
 }
-.stage-viewport:has(#captureSceneBtn:not(.hidden)) { --capture-clearance: 94px; }
-.stage-viewport:has(#anatomyToggleBtn:not(.hidden)) { --anatomy-clearance: 46px; }
-.stage-viewport:has(#faultCameraBtn:not(.hidden)) { --fault-clearance: 46px; }
 .stage-viewport:has(#stageHelpWrap:not(.hidden)) { --help-clearance: 46px; }
-#captureSceneBtn { padding-inline: 8px; font-size: 13px; white-space: nowrap; }
 
 .stage-help-wrap {
   position: relative;
@@ -1862,8 +1860,6 @@ button, input, select, textarea {
 .lesson-plan-note dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; margin: 6px 0 0; }
 .lesson-plan-note dt { color: var(--text-muted); font-weight: 700; }
 .lesson-plan-note dd { margin: 0; }
-.lesson-plan-actions { display: flex; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--border); padding: 8px 10px; }
-.lesson-plan-actions .btn.small { min-height: 32px; padding: 4px 8px; font-size: 11.5px; }
 
 @media (max-width: 1120px) {
   .lab-copilot-col [role="tabpanel"] { max-height: 520px; }
@@ -1908,7 +1904,7 @@ button, input, select, textarea {
 }
 
 /* Agent 执行轨迹条 */
-.whiteboard-mode :is(#agentTrace, .stage-top-btns [data-open-qr]) { display: none; }
+.whiteboard-mode :is(#changeLesson, #toggleTraceBtn, #agentTrace, .stage-top-btns [data-open-qr]) { display: none; }
 #agentTrace {
   min-width: 0; border: 1px solid #dce7f4; background: linear-gradient(110deg,#f3f8ff,#fff);
   padding: 3px 12px; border-radius: 12px;
@@ -1964,8 +1960,8 @@ button, input, select, textarea {
 .trace-bar summary { cursor: pointer; padding: 4px 10px; color: #465e80; }
 .trace-bar[open] .trace-list { padding: 10px; border-radius: 10px; background: #0f172a; }
 @media (min-width:1121px) {
-  .app-shell:not(.whiteboard-mode) .lab-workspace { height: calc(100vh - 140px); min-height: 540px; }
-  .app-shell:not(.whiteboard-mode) #stepView3:has(#agentTrace.trace-expanded) .lab-workspace { height: calc(100vh - 224px); min-height: 480px; }
+  .app-shell:not(.whiteboard-mode) .lab-workspace { height: calc(100vh - 84px); min-height: 540px; }
+  .app-shell:not(.whiteboard-mode) #stepView3:has(#agentTrace.trace-expanded) .lab-workspace { height: calc(100vh - 206px); min-height: 480px; }
 }
 
 .trace-latest {
@@ -2132,7 +2128,7 @@ button, input, select, textarea {
 .embed-mode :is(.app-sidebar, #agentFloatingBar),
 .whiteboard-mode.embed-mode #whiteboardBtn,
 .whiteboard-mode :is(.app-sidebar, #agentFloatingBar, .topbar, .lab-copilot-col, #stageEmbedBtn,
-  #stageWhiteboardBtn, #stageDirections, #resetCameraBtn, #captureSceneBtn, #stageHelpWrap, #trialRecordStatus, .stage-guide, .prep-hud) {
+  #stageWhiteboardBtn, #resetCameraBtn, #captureSceneBtn, #stageHelpWrap, #trialRecordStatus, .stage-guide, .prep-hud) {
   display: none;
 }
 
@@ -3184,6 +3180,14 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
   .wizard-nav .step-pill { min-width: 0; padding-inline: 4px; white-space: normal; }
   .wizard-nav .step-pill span:not(.step-num) { overflow-wrap: anywhere; }
   .cascade-panel, .curriculum-inspector, .dir-card, .step2-header { padding: 16px; }
+  .app-shell:not(.whiteboard-mode) .three-container { position: absolute; inset: 0; }
+  /* 让激光笔和标靶同时落在窄屏内，读数留在上方。 */
+  .app-shell:not(.whiteboard-mode) #stepView3 .lab-stage-col:has(#laserSwitch) .stage-viewport {
+    min-height: 390px; flex: none;
+  }
+  .app-shell:not(.whiteboard-mode) .lab-stage-col:has(#laserSwitch) .three-container {
+    top: auto; height: 280px;
+  }
   /* 渲染器最小宽度为 320px，窄屏居中裁切以保留比例和拾取坐标。 */
   .app-shell:not(.whiteboard-mode) .stage-viewport .three-container canvas {
     position: relative;
@@ -3547,9 +3551,12 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
 #classQr p { margin-block: 6px; }
 
 .family-mode.app-shell { display: block; background: #f1f6fc; }
-.family-mode :is(.app-sidebar, .topbar, #agentTrace, .stage-topbar, #stageDirections, #captureSceneBtn,
+.family-mode :is(.app-sidebar, .topbar, #agentTrace, .stage-topbar, #captureSceneBtn,
   .prep-tabs, #copilotModeBadge, [data-inquiry-mode=mystery], [data-inquiry-action=record],
   [data-studio-record], #newSceneRecord, #pendRecordBtn, #earthRecordBtn, #circuitRecordBtn) { display: none !important; }
+.family-mode :is(.stage-quick-actions, #trialRecordControls, #pendSpeedBtn, #sceneExtensionBtn, #periscopeBtn,
+  #circuitSampleGroup span, #mechanicsRun label, [data-scene-group] label:nth-child(n+2),
+  .deck-group:has([data-cmode], [data-cbat], #circuitFlowBtn, #pendCompareBtn, [data-pmass], [data-pgrav], [data-elayer], #newSceneRecord)) { display: none !important; }
 .family-mode .workbench { max-width: 1300px; margin: auto; }
 .family-mode .main-stage { padding: clamp(10px, 2vw, 24px); }
 .family-mode .btn { min-height: 44px; text-decoration: none; font-size: 16px; white-space: normal; }
