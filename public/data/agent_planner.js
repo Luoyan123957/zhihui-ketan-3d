@@ -11,6 +11,7 @@ import {
 } from './textbook_2022.js';
 import { STUDIO_LESSONS, STUDIO_MODES } from './studio_lessons.js';
 import { lessonFaults, lessonCases } from './lesson_plan.js';
+import { withTimeout } from './request_timeout.js';
 
 export const AGENT_DEMO_PROMPTS = [
   {
@@ -76,6 +77,8 @@ const KEYWORD_LESSON_RULES = [
   { lessonId: '6a-u2-l2', pattern: /昼夜交替|晨昏线/ },
   { lessonId: '6a-u2-l3', pattern: /四季|春分|秋分|夏至|冬至/ },
   { lessonId: '5a-u2-l3', pattern: /火山|岩浆/ },
+  { lessonId: '4b-u3-l3', pattern: /土壤/ },
+  { lessonId: '6b-u1-l2', pattern: /塔台/ },
   { lessonId: '2a-u1-l3', pattern: /太阳.*位置.*方向/ },
   { lessonId: '1b-u1-l2', pattern: /谁轻谁重|托盘天平/ },
   { lessonId: '3b-u1-l2', pattern: /曲线运动|弯道.*轨|直线.*曲线/ },
@@ -758,19 +761,18 @@ export async function decideHomeRoute(goal, { callChatApi, previousQuestion, for
   if (forceBuild || !callChatApi) return local;
 
   const catalog = getAllLessonEntries().map(({ lesson, unit }) =>
-    `${lesson.id} ${lesson.title} [${unit.title}，${lesson.presetEngine === 'ai_sandbox' ? '沙箱' : '内置'}]`).join('\n');
+    `${lesson.id} ${lesson.title} [${unit.title}]`).join('\n');
   try {
-    const deadline = AbortSignal.timeout(3500);
-    const { content } = await callChatApi({
+    const { content } = await withTimeout(3500, requestSignal => callChatApi({
       systemPrompt: `你是小科智教首页意图路由器。只选工具，不回答用户的问题，不生成 HTML 或剧本。\n` +
-        `prep_builtin：备课、教案、剧本、PPT，或调用内置 3D 课；命中非内置课并要构建实验时用 generate_3d。\n` +
-        `generate_3d：为非内置课或自定义主题生成、制作、演示 3D。优先选教材中最相关的沙箱课 ID，否则返回简短主题名。\n` +
+        `prep_builtin：教材目录的 61 节课均为内置精修 3D 实验。备课、教案、剧本、PPT 或生成 3D 模型，只要命中教材课就选此工具并返回对应 lessonId。\n` +
+        `generate_3d：仅用于教材目录外全新主题的建模或实验生成，返回简短 topic，lessonId 为 null。\n` +
         `student_inquiry：科学原理、追问或索要答案，且没有备课或生成需求。仅提到电路等学科词也可以是问题。\n` +
         `返回 JSON：{"tool":"工具名","lessonId":null,"topic":null,"reason":"一句中文判断理由"}。课 ID 只能从以下目录选取：\n${catalog}`,
       messages: [{ role: 'user', content: JSON.stringify({ goal, previousQuestion }) }],
       responseFormat: 'json', temperature: 0, maxTokens: 180,
-      signal: signal ? AbortSignal.any([signal, deadline]) : deadline
-    });
+      signal: requestSignal
+    }), signal);
     const route = extractJsonObject(content);
     if (typeof route?.tool !== 'string' || !Object.hasOwn(HOME_TOOLS, route.tool)
       || typeof route.reason !== 'string' || !route.reason.trim()) return local;
@@ -778,7 +780,8 @@ export async function decideHomeRoute(goal, { callChatApi, previousQuestion, for
     const target = route.lessonId ? getLessonLocationById(route.lessonId)?.lesson : null;
     const topic = typeof route.topic === 'string' ? route.topic.trim().slice(0, 80) : '';
     if (route.lessonId && !target) return local;
-    if (route.tool === 'generate_3d' && (target ? target.presetEngine !== 'ai_sandbox' : !topic)) return local;
+    if (route.tool === 'generate_3d' && target && target.presetEngine !== 'ai_sandbox') route.tool = 'prep_builtin';
+    if (route.tool === 'generate_3d' && !target && !topic) return local;
     if (route.tool === 'prep_builtin' && ((target || lesson)?.presetEngine === 'ai_sandbox')) return local;
     return { tool: route.tool, lessonId: target?.id, topic, reason: `🧠 ${route.reason.trim().slice(0, 140)}` };
   } catch {
@@ -836,7 +839,7 @@ function extractJsonObject(raw) {
 
 async function tryRefinePlaybookWithLiveAi(playbook, { goalText, lesson, coreConcept, callChatApi }) {
   try {
-    const res = await callChatApi({
+    const res = await withTimeout(8000, signal => callChatApi({
       systemPrompt: '你是小学科学教研智能体。请基于给定的分幕剧本 JSON，只润色每幕的 title、goal、teacherSay 和总 goalSummary，使其更贴合教师输入的备课需求；严禁修改 id、inquiryMode、faultType、control 或增删幕数。必须返回合法 JSON 对象：{"goalSummary":"...","acts":[{"id":"act-1","title":"...","goal":"...","teacherSay":"..."}]}。',
       messages: [{
         role: 'user',
@@ -851,8 +854,8 @@ async function tryRefinePlaybookWithLiveAi(playbook, { goalText, lesson, coreCon
       }],
       responseFormat: 'json',
       temperature: 0.35,
-      signal: AbortSignal.timeout(8000)
-    });
+      signal
+    }));
 
     const content = typeof res === 'string' ? res : res?.content;
     const parsed = extractJsonObject(content);

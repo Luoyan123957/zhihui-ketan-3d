@@ -36,6 +36,7 @@ with sync_playwright() as pw:
         r.fulfill(response=raw, body=raw.text().replace(
             'camera.position.set(0, 26, 42);', 'camera.position.set(0, 26, 42); window.qaSolar = { scene, camera };'))
     if OFFLINE:
+        page.add_init_script("AbortSignal.timeout = AbortSignal.any = undefined")
         page.route('**/*',lambda route: route.continue_() if route.request.url.startswith(BASE) else route.abort())
     page.route('**/app.js*',instrument)
     page.route('**/data/sandbox_presets.js*',instrument_solar)
@@ -1734,6 +1735,7 @@ with sync_playwright() as pw:
     print('v17 剧本自动暂存、A4 与逐幕 PPT 同步、白板批注、收起读数及切幕横幅通过',flush=True)
 
     agent=browser.new_page(viewport={'width':1280,'height':720},ignore_https_errors=True)
+    agent.add_init_script("AbortSignal.timeout = AbortSignal.any = undefined")
     agent.on('pageerror',lambda e: errors.append(str(e)))
     agent.on('console',lambda m: errors.append(m.text) if m.type=='error' else None)
     agent.on('response',lambda r: errors.append(f'{r.status} {r.url}') if r.status>=400 else None)
@@ -1758,8 +1760,8 @@ with sync_playwright() as pw:
             assert data['max_tokens']==180 and data['response_format']=={'type':'json_object'}
             goal=json.loads(data['messages'][1]['content'])['goal']
             route_calls.append(goal)
-            if '岩石与土壤' in goal:
-                reply=json.dumps({'tool':'prep_builtin','lessonId':'4b-u3-l3','reason':'匹配土壤原生实验'})
+            if '土壤' in goal:
+                reply=json.dumps({'tool':'generate_3d','lessonId':'4b-u3-l3','reason':'匹配土壤原生实验'})
             elif '课堂剧本' in goal:
                 reply=json.dumps({'tool':'prep_builtin','lessonId':'4b-u2-l2','reason':'识别为备课'})
             else:
@@ -1796,13 +1798,13 @@ with sync_playwright() as pw:
     agent.route('https://own-model.test/v1/chat/completions',mock_own)
     agent.goto(BASE,wait_until='networkidle',timeout=60000)
     expect(agent.locator('#modeToggleText')).to_contain_text('今日余 30/30')
-    agent.locator('#agentGoalInput').fill('帮我生成岩石与土壤的模型')
+    agent.locator('#agentGoalInput').fill('帮我生成土壤的模型')
     agent.locator('#agentGoalInput').press('Enter')
-    expect(agent.locator('#agentRunPanel [data-agent-step=search_curriculum]')).to_contain_text('匹配土壤原生实验')
+    expect(agent.locator('#agentRunPanel [data-agent-step=search_curriculum]')).to_contain_text('🧠 匹配土壤原生实验')
     expect(agent.locator('#stageLessonTitle')).to_have_text('比较不同的土壤')
     expect(agent.locator('#threeContainer canvas')).to_be_visible()
     expect(agent.locator('#homeInquiry')).to_be_hidden()
-    assert not build_calls and route_calls==['帮我生成岩石与土壤的模型']
+    assert not build_calls and route_calls==['帮我生成土壤的模型']
     agent.locator('#galleryNavBtn').click()
     agent.locator('#agentGoalInput').fill('直接告诉我电路怎么连才能亮')
     agent.locator('#agentGoalInput').press('Enter')
@@ -2092,6 +2094,18 @@ with sync_playwright() as pw:
             page.locator('[data-studio-field="switchClosed"]').select_option('false')
             waitstate('!s.energized && s.pinCount===0')
         page.locator('#resetExperimentBtn').click()
+        if scene_mode in ('boiling','soil_drainage'):
+            assert not page.evaluate('qa.liveMode')
+            chat('加热' if scene_mode=='boiling' else '渗水')
+            waitstate('s.elapsed>0')
+            for idx, [fault_id,label,*_] in enumerate(spec['faults']):
+                page.get_by_role('button',name='模拟'+label,exact=True).click()
+                waitstate(f's.faultType==="{fault_id}"')
+                waitstate(evidence[scene_mode][idx])
+                expect(last_ai()).to_contain_text('已模拟「'+label+'」')
+                chat('撤销错误' if idx==0 else '复位')
+                waitstate('s.faultType==="none" && !qa.inquiry.repairing')
+            page.locator('#lessonPlanTab').click()
         mode('trial')
         for idx, [fault_id,*_] in enumerate(spec['faults']):
             fault(fault_id)

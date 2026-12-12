@@ -31,6 +31,7 @@ import { encodeClassroomQr } from './public/data/classroom_qr.js';
 import { buildLessonNotes } from './public/data/lesson_plan.js';
 import { AGENT_DEMO_PROMPTS, getDefaultPlaybookForLesson, planLessonWithAgent, classifyHomeIntent, decideHomeRoute } from './public/data/agent_planner.js';
 import { STUDIO_LESSONS } from './public/data/studio_lessons.js';
+import { withTimeout } from './public/data/request_timeout.js';
 import { FEATURED_TEMPLATES } from './public/data/template_covers.js';
 import { FAULTS, FAULT_CASES, REFLECTION_CASES, findFaultCommand, judgeFaultGuess, faultRepairCommand } from './public/data/fault_inquiry.js';
 import {
@@ -183,6 +184,7 @@ async function testTemplateGallery() {
 async function testThreeScenesContract() {
   const read = (file) => fs.readFile(path.join(__dirname, 'public', file), 'utf8');
   const app = await read('app.js');
+  assert.doesNotMatch(app + await read('data/agent_planner.js'), /AbortSignal\.(timeout|any)\s*\(/);
   const html = await read('index.html');
   assert.ok(!html.includes('editionSelect') && html.includes('builtInOnly') && html.includes('blueprintCard'));
   assert.deepEqual(Array.from(html.matchAll(/data-inquiry-mode="(.*?)"/g), ([, mode]) => mode), ['standard', 'trial', 'mystery']);
@@ -402,6 +404,18 @@ function testSandboxAndMarkdown() {
 }
 
 async function testAgentPlanner() {
+  const parent = new AbortController();
+  const completed = await withTimeout(1000, signal => signal, parent.signal);
+  const pending = withTimeout(1000, signal => new Promise(resolve => {
+    signal.addEventListener('abort', () => resolve(signal.aborted));
+  }), parent.signal);
+  parent.abort();
+  assert.equal(await pending, true);
+  assert.equal(completed.aborted, false);
+  assert.equal(await withTimeout(1000, signal => signal.aborted, parent.signal), true);
+  await assert.rejects(withTimeout(5, signal => new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason));
+  })), { name: 'TimeoutError' });
   const plannerCode = await fs.readFile(path.join(__dirname, 'public/data/agent_planner.js'), 'utf8');
   assert.doesNotMatch(plannerCode, /['"]\.\/scenes\/|from\s+['"]three['"]|import\s*\(\s*['"]three['"]\s*\)/, 'agent_planner.js 严禁导入 ./scenes/ 或 three');
 
@@ -427,6 +441,17 @@ async function testAgentPlanner() {
     assert.ok(request.signal instanceof AbortSignal);
     return { content: JSON.stringify(reply) };
   };
+  const soil = '帮我生成土壤的模型';
+  assert.equal((await decideHomeRoute(soil)).lessonId, '4b-u3-l3');
+  assert.equal((await decideHomeRoute('帮我生成塔台模型')).lessonId, '6b-u1-l2');
+  assert.deepEqual(await decideHomeRoute(soil, { callChatApi: remote({
+    tool: 'generate_3d', lessonId: '4b-u3-l3', reason: '对比三种土壤的渗水速度'
+  }) }), { tool: 'prep_builtin', lessonId: '4b-u3-l3', topic: '', reason: '🧠 对比三种土壤的渗水速度' });
+  const volcano = '帮我做火山喷发实验';
+  assert.equal((await decideHomeRoute(volcano)).lessonId, '5a-u2-l3');
+  assert.equal((await decideHomeRoute(volcano, { callChatApi: remote({
+    tool: 'generate_3d', topic: '火山喷发', reason: '自定义喷发模型'
+  }) })).tool, 'generate_3d');
   const seedRoute = await decideHomeRoute('种子在不同环境里的变化', { callChatApi: remote({
     tool: 'generate_3d', topic: '种子发芽对照', reason: '适合建模观察发芽变化'
   }) });
