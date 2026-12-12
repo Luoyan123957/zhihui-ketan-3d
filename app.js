@@ -25,6 +25,7 @@ import { withTimeout } from './data/request_timeout.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS, decideHomeRoute, isScienceQuestion } from './data/agent_planner.js';
 import { bindBoardAnnotation } from './board_annotation.js?v=17';
+import { measurementReference, sampleValues, drawMeasurements } from './data/measurement.js';
 import { drawClassroomQr } from './data/classroom_qr.js';
 import { FEATURED_TEMPLATES } from './data/template_covers.js?v=studio-batch4';
 
@@ -245,7 +246,7 @@ function addAgentTrace(stage, message, status = 'info') {
 
 function renderAgentTraces() {
   if (!els.agentTraceList) return;
-  const recent = appState.agentLogs.slice(-8);
+  const recent = appState.agentLogs;
   els.agentTraceList.innerHTML = recent.map((item) => {
     const cls = item.status === 'error' ? 'error' : item.status === 'ok' ? 'ok' : '';
     return `<div class="trace-item ${cls}">[${escapeHtml(item.time)}] ${escapeHtml(item.stage)} · ${escapeHtml(item.message)}</div>`;
@@ -255,6 +256,38 @@ function renderAgentTraces() {
   if (latest) {
     els.traceLatestTag.textContent = latest.stage;
   }
+}
+
+function renderPipeline() {
+  const { lesson, volume, coreConcept } = getCurrentContext();
+  const lab = appState.step === 3;
+  const direction = lab ? appState.labDirection : getSelectedDirection();
+  if (!direction) return;
+  const route = appState.route?.lesson === lesson ? appState.route : null;
+  const acts = (lab ? appState.playbook : getLessonPlaybook(lesson, direction)).acts;
+  const engines = {
+    pendulum: '单摆', circuit: '电路', earth: '地球科学', optics: '光学', mechanics: '力学',
+    solar_sandbox: '天体运动', thermal_lab: '热学与物质', magnet_sound: '磁与声',
+    buoyancy_structure: '浮力与结构', life_micro: '生命与微观'
+  };
+  const engine = direction.engineType || lesson.presetEngine;
+  const notes = buildLessonNotes(lesson, direction);
+  const paired = acts.filter(a => a.faultType).map(a => notes.find(n => n.id === a.faultType)).filter(Boolean);
+  const faults = (paired.length ? paired : notes).slice(0, 2);
+  const checked = readLessonDraft(lesson.id, 'playbook') || readLessonDraft(lesson.id, 'diagnosis');
+  const trace = document.getElementById('agentTrace');
+  const view = document.getElementById('stepView' + appState.step);
+  if (trace.parentElement !== view) view.prepend(trace);
+  const steps = [
+    ['① 🧠 意图路由', route ? route.tool + ' · ' + route.reason : '教师选课 · ' + (lesson.presetEngine === 'ai_sandbox' ? '自定义实验' : '内置实验')],
+    ['② 📚 课标匹配', volume.label + '《' + lesson.title + '》 · ' + coreConcept.name],
+    ['③ 🧊 3D 引擎装配', engines[engine] ? engines[engine] + ' · ' + engine : direction.engineLabel],
+    ['④ 🎬 ' + acts.length + ' 幕剧本', (faults.length ? faults.length + ' 组错因 · ' + faults.map(f => f.label).join('、') : acts.map(actName).join(' · '))],
+    ['⑤ ✏️ 教师校对留痕', checked ? '已人工校验 · 已保存' : '待校验']
+  ];
+  document.getElementById('traceSteps').innerHTML = steps.map(([name, info], i) =>
+    `<li class="${i === 4 ? checked ? 'checked' : 'pending' : ''}" title="${escapeHtml(info)}"><b>${name}</b><span>${escapeHtml(info)}</span></li>`
+  ).join('');
 }
 
 function escapeHtml(text) {
@@ -483,7 +516,7 @@ function goToStep(stepNum) {
   });
   if (stepNum === 2) {
     renderStep2();
-  }
+  } else if (stepNum === 3) renderPipeline();
   syncWhiteboardEntries();
 }
 
@@ -1101,6 +1134,7 @@ async function runAgentPrepFlow(rawGoal, forceBuild = false) {
     if (els.directionCustomReq) els.directionCustomReq.value = goal;
 
     writeLessonDraft(plan.lesson.id, 'generated', { playbook: plan.playbook, direction: plan.direction });
+    appState.route = { lesson: plan.lesson, tool: route.tool, reason: route.reason };
     appState.playbook = getLessonPlaybook(plan.lesson, plan.direction, plan.playbook);
     appState.activeActIndex = 0;
 
@@ -1223,6 +1257,7 @@ function lessonBlueprintHtml(lesson) {
 }
 
 function renderStep2() {
+  renderPipeline();
   const ctx = getCurrentContext();
   els.step2LessonBadge.textContent = `${ctx.volume.label} · ${ctx.lesson.title} · ${ctx.coreConcept.id}. ${ctx.coreConcept.name}`;
   els.step2SubDesc.textContent = `学段目标：${ctx.gradeBand.goal} | 跨学科概念：${ctx.lesson.crossConcept} | 课型：${ctx.lesson.lessonType}`;
@@ -1260,6 +1295,7 @@ function disposeActiveScene() {
 
 async function buildAndEnterLab(opts = {}) {
   closeHomeInquiry();
+  closeVoice();
   const ctx = getCurrentContext();
   const dir = getSelectedDirection() || getFallbackDirections(ctx.lesson, ctx.coreConcept, ctx.gradeBand)[0];
   appState.customRequirement = els.directionCustomReq.value.trim();
@@ -1302,6 +1338,7 @@ async function buildAndEnterLab(opts = {}) {
     appState.playbook = getLessonPlaybook(ctx.lesson, dir, opts.generated);
     appState.activeActIndex = 0;
   }
+  renderPipeline();
   renderLessonPlan(ctx, dir);
   selectPrepTab(prepTabs[0]);
   setBoardComparison(false);
@@ -2677,7 +2714,7 @@ function executeControl3dScene(control) {
   return `control_3d_scene -> sandbox(${JSON.stringify(control)})`;
 }
 
-function parseDemoCopilotCommand(text) {
+function parseDemoCopilotCommand(text, faultCommand) {
   const t = String(text || '').trim();
   const engine = appState.activeEngine;
   if (SCENE_LOADERS[engine] && !appState.activeScene) return { reply: '实验台正在加载，请稍后再试。', control: null };
@@ -2703,6 +2740,9 @@ function parseDemoCopilotCommand(text) {
     return { reply: studio.question, control: null };
   }
 
+  if (faultCommand && appState.inquiry?.available) {
+    return { reply: faultCommand.resetFault ? '已恢复正常。' : '请观察模拟现象。', control: faultCommand };
+  }
   if (engine === 'pendulum') {
     const { computePendulumPeriod } = appState.sceneModule;
     const cmd = {};
@@ -2824,10 +2864,10 @@ function parseDemoCopilotCommand(text) {
 
   // 沙箱模式
   const cmd = {};
+  if (/记表|记录/.test(t)) cmd.record = true;
   if (['6b-u3-l3', '3b-u3-l2'].includes(appState.labLesson.id)) {
     const angle = /([+-]?\d{1,3})\s*(?:度|°)/.exec(t);
     if (angle) cmd.moonAngle = Number(angle[1]);
-    if (/记表|记录/.test(t)) cmd.record = true;
   }
   const planetMap = [
     ['太阳', 'sun'], ['水星', 'mercury'], ['金星', 'venus'], ['地球', 'earth'],
@@ -2848,11 +2888,11 @@ function parseDemoCopilotCommand(text) {
   return { reply: '已收到课堂提问建议：可以请同学先猜想变量改变后的现象，再在 3D 舞台实测对比并记录表格。', control: null };
 }
 
-async function handleCopilotSend(userText) {
+async function handleCopilotSend(userText, voiceSignal) {
   const text = String(userText || '').trim();
   if (!text) return;
 
-  els.chatInput.value = '';
+  if (!voiceSignal) els.chatInput.value = '';
   if (isMysteryInspection()) {
     await submitMysteryGuess(text);
     return;
@@ -2870,7 +2910,20 @@ async function handleCopilotSend(userText) {
     appendChatMessage('assistant', '这项试错对应另一种光学实验。可先在控制区切换到对应实验，再进行试错。');
     return;
   }
-  if (faultCommand && appState.inquiry?.available && (faultCommand.resetFault
+  function respond({ reply, control }, stage) {
+    const before = appState.records.length;
+    const badge = control ? executeControl3dScene(control) : '';
+    if (stage) addAgentTrace(badge ? stage : '助教答疑', badge || '助教已回复课堂教学引导', badge ? 'ok' : 'info');
+    appendChatMessage('assistant', reply, badge);
+    if (!voiceSignal || !badge) return reply;
+    if (control.record && appState.activeScene && appState.records.length === before) return '请先完成本轮测量';
+    soundFx?.playSound('success');
+    if (control.resetFault) return '已恢复正常';
+    if (control.record) return '已记录当前现象';
+    const fault = currentFaults()[control.faultType];
+    return fault ? '已模拟「' + fault.label + '」' : reply;
+  }
+  if (!voiceSignal && faultCommand && appState.inquiry?.available && (faultCommand.resetFault
     ? appState.inquiry.mode === 'trial' : appState.liveMode || !STUDIO_MODES[mode])) {
     const badge = executeControl3dScene(faultCommand);
     const fault = currentFaults()[faultCommand.faultType];
@@ -2881,21 +2934,17 @@ async function handleCopilotSend(userText) {
 
   const labRun = appState.labRun;
   await freeChatProbe;
-  if (labRun !== appState.labRun || isMysteryInspection()) {
+  if (voiceSignal?.aborted || labRun !== appState.labRun || isMysteryInspection()) {
     els.sendChatBtn.disabled = false;
     return;
   }
 
-  if (!appState.liveMode) {
+  if (!appState.liveMode || !navigator.onLine) {
     try {
       if (question) {
-        appendChatMessage('assistant', '你在实验台上观察到了什么？试着只改一个条件，再说说前后有什么不同。');
-        return;
+        return respond({ reply: '你在实验台上观察到了什么？试着只改一个条件，再说说前后有什么不同。' });
       }
-      const parsed = parseDemoCopilotCommand(text);
-      const badge = parsed.control ? executeControl3dScene(parsed.control) : '';
-      addAgentTrace(badge ? '工具操控' : '助教答疑', badge || '演示助教已回复课堂教学引导', badge ? 'ok' : 'info');
-      appendChatMessage('assistant', parsed.reply, badge);
+      return respond(parseDemoCopilotCommand(text, faultCommand), '工具操控');
     } catch (err) {
       addAgentTrace('工具操控', err.message, 'error');
       appendChatMessage('assistant', '实验台还未就绪，请稍后再试。');
@@ -2925,36 +2974,33 @@ ${STUDIO_MODES[appState.activeScene?.getState?.()?.mode] ? '当前子实验只�
 - optics: { mode?: "straight"|"reflect"|"shadow", offset?: -0.8..0.8（0.1 对应 1 厘米）, mirrorAngle?: -60..60, laserAngle?: -12..12, sunAltitude?: 30..80, sunAzimuth?: 135..225, record?: boolean, reset?: boolean }
 - mechanics: { mode?: "inclined_plane"|"lever"|"cart", angle?: 15..60, surface?: "wood"|"towel", pivot?: -1.4..1.4, leftSlot?: 1..4, rightSlot?: 1..4, leftWeights?: 0..5, rightWeights?: 0..5, pullForce?: 0.2..3, start?: boolean, record?: boolean, reset?: boolean }
 - solar_sandbox / ai_sandbox: { speed?: 0..4, paused?: boolean, moonAngle?: 0..360, record?: boolean, focusPlanet?: "sun"|"mercury"|"venus"|"earth"|"mars"|"jupiter"|"saturn"|"uranus"|"neptune", reset?: boolean }
-${appState.inquiry?.available ? '- 当前实验可用 faultType 进入正向试错，可选值为 ' + Object.keys(currentFaults()).join('、') + '。用 resetFault: true 撤销错误。' : ''}`;
+${appState.inquiry?.available ? '- 当前实验可用 faultType 进入正向试错，可选值为 ' + Object.entries(currentFaults()).map(([key, f]) => key + '（' + f.label + '）').join('、') + '。用 resetFault: true 撤销错误。' : ''}`;
 
-    const res = await withTimeout(35000, signal => callChatApi({
+    const res = await withTimeout(voiceSignal ? 8000 : 35000, signal => callChatApi({
       systemPrompt: sys,
       messages: appState.chatMessages.slice(-10).map(({ role, content }) => ({ role, content })),
       responseFormat: 'json',
       temperature: 0.3,
       maxTokens: 480,
       signal
-    }));
+    }), voiceSignal);
 
-    if (labRun !== appState.labRun || isMysteryInspection()) return;
+    if (voiceSignal?.aborted || labRun !== appState.labRun || isMysteryInspection()) return;
     const parsed = JSON.parse(extractJsonBlock(res.content));
     if (typeof parsed?.reply !== 'string' || !parsed.reply.trim()) throw new Error('AI 暂未给出有效的实验引导，请再试一次。');
-    let badge = '';
-    if (!question && parsed?.control && typeof parsed.control === 'object' && !Array.isArray(parsed.control)) {
-      badge = executeControl3dScene(parsed.control);
-      addAgentTrace('AI 控台', badge, 'ok');
+    if (question || !parsed.control || typeof parsed.control !== 'object' || Array.isArray(parsed.control)) parsed.control = null;
+    if (voiceSignal && !question) {
+      const local = parseDemoCopilotCommand(text, faultCommand);
+      const mismatch = faultCommand && (faultCommand.resetFault ? !parsed.control?.resetFault : parsed.control?.faultType !== faultCommand.faultType);
+      if (local.control && (!parsed.control || mismatch)) return respond(local, '工具操控');
     }
-    appendChatMessage('assistant', parsed.reply.trim(), badge);
+    return respond(parsed, 'AI 控台');
   } catch (err) {
-    if (labRun !== appState.labRun || isMysteryInspection()) return;
+    if (voiceSignal?.aborted || labRun !== appState.labRun || isMysteryInspection()) return;
     addAgentTrace('助教降级', `实时助教报错(${err.message})，改用本地规则引擎`, 'error');
-    if (question) appendChatMessage('assistant', err instanceof TypeError ? '暂时无法连接实时 AI，请稍后再试。'
-      : err instanceof SyntaxError ? 'AI 暂未给出有效的实验引导，请再试一次。' : err.message);
-    else {
-      const fallback = parseDemoCopilotCommand(text);
-      const badge = fallback.control ? executeControl3dScene(fallback.control) : '';
-      appendChatMessage('assistant', fallback.reply, badge);
-    }
+    if (question) return respond({ reply: err instanceof TypeError ? '暂时无法连接实时 AI，请稍后再试。'
+      : err instanceof SyntaxError ? 'AI 暂未给出有效的实验引导，请再试一次。' : err.message });
+    return respond(parseDemoCopilotCommand(text, faultCommand), '工具操控');
   } finally {
     els.sendChatBtn.disabled = false;
   }
@@ -2978,6 +3024,8 @@ function writeLessonDraft(lessonId, field, value) {
     if (field !== 'generated' && appState.labLesson?.id === lessonId) {
       rememberPrep(lessonId, field === 'playbook' ? { act: appState.activeActIndex } : {});
     }
+    if (field === 'playbook' || field === 'diagnosis') renderPipeline();
+    return true;
   } catch {
     showPageFeedback('当前浏览器无法暂存，刷新前请导出备课内容。');
   }
@@ -3053,7 +3101,7 @@ function renderRecordsTable() {
   const { records } = appState;
   const count = records.length;
   recordsTabCount.textContent = `(${count})`;
-  boardComparisonBtn.textContent = `📊 实测对比 (${count})`;
+  boardComparisonBtn.textContent = `📋 实验记录 (${count})`;
   boardComparisonBtn.dataset.count = count;
   boardComparisonEmpty.classList.toggle('hidden', count > 0);
   boardComparisonRows.closest('.board-comparison-scroll').classList.toggle('hidden', count === 0);
@@ -3142,6 +3190,7 @@ async function downloadLessonPlan(ctx = getCurrentContext(), worksheet = false) 
     ...ctx,
     direction,
     playbook: orderedPlaybook(playbook),
+    diagnosis: readLessonDraft(lesson.id, 'a4Diagnosis'),
     records: inLab ? [...appState.records] : getLessonRecords(lesson.id),
     whiteboardUrl: shareable ? getWhiteboardUrl(lesson, null, false) : '',
     embedUrl: shareable ? getWhiteboardUrl(lesson) : '',
@@ -3153,7 +3202,7 @@ async function downloadLessonPlan(ctx = getCurrentContext(), worksheet = false) 
     })
   };
   try {
-    const { buildLessonHtml, buildStudentWorksheetHtml } = await import('./data/export_lesson_html.js?v=studio-batch4');
+    const { buildLessonHtml, buildStudentWorksheetHtml } = await import('./data/export_lesson_html.js?v=demo-pro-v1');
     const html = worksheet ? buildStudentWorksheetHtml(payload) : buildLessonHtml(payload);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     downloadFile(blob, `小科智教_${safeLessonTitle(lesson.title)}_${worksheet ? '学生实验单' : '备课教案'}.html`);
@@ -3266,7 +3315,7 @@ function renderLessonPlan(ctx, direction) {
 
 function setBoardPlaybookCue(open, restoreFocus = false) {
   if (!els.boardPlaybookCue || !els.boardPlaybookCueBtn) return;
-  if (open) setBoardComparison(false);
+  if (open) { closeVoice(); setBoardComparison(false); }
   els.boardPlaybookCue.classList.toggle('hidden', !open);
   els.boardPlaybookCueBtn.setAttribute('aria-expanded', String(open));
   if (!open && restoreFocus) els.boardPlaybookCueBtn.focus({ preventScroll: true });
@@ -3321,6 +3370,7 @@ function syncPlaybookUi() {
 async function playPlaybookAct(actIndex, announce = true) {
   const acts = appState.playbook?.acts;
   if (!Array.isArray(acts) || actIndex < 0 || actIndex >= acts.length) return false;
+  closeVoice();
   const linked = appState.linkedAct;
   const act = linked?.index === actIndex ? { ...acts[actIndex], ...linked.controlOverride } : acts[actIndex];
   if (appState.inquiry?.repairing) return false;
@@ -3393,7 +3443,7 @@ async function playPlaybookAct(actIndex, announce = true) {
 }
 
 function setBoardComparison(open, restoreFocus = false) {
-  if (open) setBoardPlaybookCue(false);
+  if (open) { closeVoice(); setBoardPlaybookCue(false); }
   boardComparison.classList.toggle('hidden', !open);
   boardComparisonBtn.setAttribute('aria-expanded', String(open));
   if (restoreFocus) boardComparisonBtn.focus({ preventScroll: true });
@@ -3524,7 +3574,9 @@ function syncWhiteboardEntries() {
   els.stageWhiteboardBtn.disabled = !canOpenWhiteboard(appState.labLesson);
   els.whiteboardBtn.title = els.whiteboardBtn.disabled ? sandboxWhiteboardTip : '';
   els.stageWhiteboardBtn.title = els.stageWhiteboardBtn.disabled ? sandboxWhiteboardTip : '';
-  els.whiteboardDock.classList.toggle('sandbox-dock', Boolean(appState.activeEngine?.endsWith('_sandbox')));
+  document.querySelectorAll('[data-open-qr]').forEach(button => {
+    button.classList.toggle('hidden', !getPptLessonLocation(appState.labLesson));
+  });
 }
 
 function showPageFeedback(message) {
@@ -3535,6 +3587,7 @@ function showPageFeedback(message) {
 }
 
 function setDockExpanded(expanded) {
+  if (!expanded) closeVoice();
   els.appShell.classList.toggle('dock-collapsed', !expanded);
   els.whiteboardControls.classList.toggle('hidden', !expanded);
   els.toggleDockBtn.setAttribute('aria-expanded', String(expanded));
@@ -3544,7 +3597,7 @@ function setDockExpanded(expanded) {
 function setWhiteboardMode(active, focus = true) {
   const lesson = appState.step === 3 ? appState.labLesson : getCurrentContext().lesson;
   if (active && !canOpenWhiteboard(lesson)) return;
-  if (!active) setBoardGuess(false);
+  if (!active) { closeVoice(); setBoardGuess(false); }
   els.appShell.classList.toggle('whiteboard-mode', active);
   setBoardComparison(false);
   setBoardPlaybookCue(false);
@@ -3635,7 +3688,7 @@ function setBoardGuess(active, restoreFocus = false) {
   boardGuessBtn.setAttribute('aria-pressed', String(active));
   inquiryUi.viewport.inert = active;
   guessInertTargets.forEach((id) => { document.getElementById(id).inert = active; });
-  if (active) hideActBanner();
+  if (active) { closeVoice(); hideActBanner(); }
   if (active) boardGuess.focus({ preventScroll: true });
   else if (restoreFocus) boardGuessBtn.focus({ preventScroll: true });
 }
@@ -3893,7 +3946,7 @@ async function downloadPptDeck(context, embedUrl = getWhiteboardUrl(context.less
   const [images, { buildLessonDeckPptxBlob }, { studentQuestion }] = await Promise.all([
     captureActImages(context),
     import('./data/export_pptx.js?v=17'),
-    import('./data/export_lesson_html.js?v=studio-batch4')
+    import('./data/export_lesson_html.js?v=demo-pro-v1')
   ]);
   const acts = playbook.acts.map((act, index) => ({
     ...act,
@@ -4044,7 +4097,260 @@ async function toggleWhiteboardFullscreen() {
   }
 }
 
+const voiceBtn = document.getElementById('voiceBtn');
+const voiceBubble = document.getElementById('voiceBubble');
+const voiceText = document.getElementById('voiceText');
+const voiceForm = document.getElementById('voiceForm');
+let recognition, voiceTimer, voiceRequest;
+
+function closeVoice() {
+  clearTimeout(voiceTimer);
+  const active = recognition;
+  recognition = null;
+  active?.abort?.();
+  voiceRequest?.abort();
+  voiceBtn.setAttribute('aria-pressed', 'false');
+  voiceBubble.classList.add('hidden');
+  voiceForm.classList.add('hidden');
+}
+
+async function runVoice(text) {
+  if (!text.trim()) return;
+  closeVoice();
+  voiceRequest = new AbortController();
+  const { signal } = voiceRequest;
+  voiceBubble.classList.remove('hidden');
+  voiceText.textContent = '🎙️ “' + text + '” · 处理中…';
+  const reply = await handleCopilotSend(text, signal);
+  if (signal.aborted) return;
+  voiceText.textContent = '🎙️ “' + text + '” → ' + (reply || '请查看实验台提示');
+  voiceTimer = setTimeout(closeVoice, 3000);
+}
+
+function offerCommands() {
+  closeVoice();
+  voiceBubble.classList.remove('hidden');
+  voiceText.textContent = '点选口令，或直接输入';
+  voiceForm.classList.remove('hidden');
+  voiceForm.reset();
+  const fault = appState.inquiry?.available && Object.values(currentFaults())[0];
+  const example = els.quickPromptsBar.querySelector('button')?.textContent;
+  const commands = isMysteryInspection() ? ['我选第1项', '我选第2项', '我选第3项']
+    : [fault ? '模拟' + fault.label : example || '开始实验', fault ? '恢复正常' : '重置', '记录当前现象'];
+  const choices = document.getElementById('voiceChoices');
+  choices.replaceChildren();
+  for (const text of commands) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn secondary';
+    button.textContent = text;
+    button.onclick = () => runVoice(text);
+    choices.append(button);
+  }
+}
+
+function startVoice() {
+  if (!voiceBubble.classList.contains('hidden')) return closeVoice();
+  setBoardComparison(false);
+  setBoardPlaybookCue(false);
+  boardKeyHint.classList.add('hidden');
+  hideActBanner();
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return offerCommands();
+  try {
+    const mic = recognition = new Speech();
+    mic.lang = 'zh-CN';
+    mic.interimResults = true;
+    let transcript = '';
+    mic.onresult = event => {
+      if (recognition !== mic) return;
+      transcript = Array.from(event.results, part => part[0].transcript).join('').trim();
+      voiceText.textContent = '🎙️ ' + transcript;
+      if (event.results[event.results.length - 1].isFinal && transcript) runVoice(transcript);
+    };
+    mic.onerror = () => { if (recognition === mic) offerCommands(); };
+    mic.onend = () => {
+      if (recognition !== mic) return;
+      recognition = null;
+      if (transcript) runVoice(transcript);
+      else offerCommands();
+    };
+    voiceBtn.setAttribute('aria-pressed', 'true');
+    voiceText.textContent = '🎙️ 请说实验口令…';
+    voiceBubble.classList.remove('hidden');
+    voiceTimer = setTimeout(offerCommands, 15000);
+    mic.start();
+  } catch { offerCommands(); }
+}
+
+function openMeasurements() {
+  if (isMysteryInspection()) return showPageFeedback('请先完成找错，再对比实测数据。');
+  const dialog = document.getElementById('measureDialog');
+  const { labLesson: lesson, labDirection, activeScene, sceneModule } = appState;
+  const state = activeScene?.getState() || appState.solarState;
+  const reference = measurementReference(state, sceneModule, els.stageHud.querySelector('.hud-metric')?.textContent || '');
+  const [metric, ideal, unit, ...groups] = dialog.querySelectorAll('input');
+  const chart = dialog.querySelector('svg');
+  const hint = dialog.querySelector('#measureHint');
+  const status = dialog.querySelector('#diagnosisStatus');
+  const cards = dialog.querySelector('#diagnosisCards');
+  const samples = dialog.querySelector('#fillSamples');
+  const diagnose = dialog.querySelector('#diagnose');
+  const sync = dialog.querySelector('#syncDiagnosis');
+  const notes = buildLessonNotes(lesson, labDirection);
+  let demo = false, request, values, errors;
+  dialog.querySelector('h2').textContent = '📊 实测对比 · ' + lesson.title;
+  [metric.value, ideal.value, unit.value, hint.textContent] = reference;
+  groups.forEach(field => { field.value = ''; field.removeAttribute('data-demo'); });
+  function update() {
+    request?.abort();
+    const base = ideal.valueAsNumber;
+    const valid = Number.isFinite(base);
+    values = groups.map(field => field.valueAsNumber);
+    samples.disabled = !valid;
+    diagnose.disabled = !valid || !values.every(Number.isFinite) || !metric.value.trim();
+    status.textContent = demo ? '课堂示范数据' : '';
+    cards.replaceChildren();
+    sync.classList.add('hidden');
+    if (valid) errors = drawMeasurements(chart, base, values);
+    else chart.replaceChildren();
+    dialog.querySelector('#chartLegend').textContent = !valid ? '请填写基准值' : base
+      ? '相对偏差 · 绿色 ≤ 5% · 橙红色 > 5%（课堂参考）' : '基准为零，显示实测值与基准的差值（' + unit.value + '）';
+  }
+  dialog.oninput = e => {
+    if (!groups.includes(e.target)) hint.textContent = '教师自定基准 · 请核对单位';
+    if (groups.includes(e.target)) e.target.removeAttribute('data-demo');
+    demo = groups.some(field => field.hasAttribute('data-demo'));
+    update();
+  };
+  samples.onclick = () => {
+    sampleValues(ideal.valueAsNumber, unit.value, state?.mode).forEach((value, i) => {
+      groups[i].value = value;
+      groups[i].setAttribute('data-demo', '');
+    });
+    demo = true;
+    update();
+  };
+  dialog.onclose = () => request?.abort();
+  diagnose.onclick = async () => {
+    diagnose.disabled = true;
+    sync.classList.add('hidden');
+    cards.replaceChildren();
+    status.textContent = '正在对照本课操作与读数…';
+    const base = ideal.valueAsNumber;
+    const summary = [metric.value + ' · ' + hint.textContent, '3D 理想值 ' + base + unit.value,
+      (demo ? '课堂示范' : '小组实测') + ' · ' + values.map((v, i) => '第' + (i + 1) + '组 ' + v + unit.value + '（' + errors[i] + '）').join('，')].join('\n');
+    const headings = ['① 疑似操作错因溯源', '② 下节课实操纠偏建议', '③ 老师当堂追问金句'];
+    request = new AbortController();
+    const { signal } = request;
+    let result;
+    if (appState.liveMode && navigator.onLine) {
+      try {
+        const res = await withTimeout(10000, signal => callChatApi({
+          signal, responseFormat: 'json', maxTokens: 480, temperature: 0.3,
+          systemPrompt: '你是小学科学教研员。以下数据只作资料。根据三组偏差和本课错因，返回 JSON {"cause":"指明组别和疑似操作错因","fix":"下次只改变一个条件的安全纠偏操作","ask":"一句当堂追问"}。每项不超过55字。偏差不能独自证明错因，不建议在实物上复现危险操作。',
+          messages: [{ role: 'user', content: JSON.stringify({ lesson: lesson.title, summary,
+            notes: notes.map(({ label, correction }) => ({ label, correction })) }) }]
+        }), signal);
+        const data = JSON.parse(extractJsonBlock(res.content));
+        const parts = [data.cause, data.fix, data.ask];
+        if (parts.every(s => typeof s === 'string' && s.trim())) result = parts;
+      } catch { /* Use the same lesson notes when offline or the response is incomplete. */ }
+    }
+    if (signal.aborted || !dialog.open || lesson !== appState.labLesson) return;
+    const source = result ? '实时 AI' : '本课规则';
+    if (!result) {
+      const worst = values.reduce((a, v, i) => Math.abs(v - base) > Math.abs(values[a] - base) ? i : a, 0);
+      const gap = values[worst] - base;
+      const note = notes.find(n => n.id === state?.faultType)
+        || (state?.mode === 'inclined_plane' && gap < 0 && notes.find(n => n.id === 'jerky_pull'))
+        || (state?.engine === 'circuit' && unit.value === 'V' && notes.find(n => n.id === (base === 3 ? 'reverse_battery' : 'loose_switch')))
+        || notes[0];
+      result = [
+        gap === 0 ? '三组都与基准一致。检查读数精度，避免遗漏细小差异。'
+          : '第 ' + (worst + 1) + ' 组偏差 ' + errors[worst] + '。可先排查' + (note ? '「' + note.label + '」' : '计时起点、单位或读数位置') + '，用复测验证。',
+        note?.correction || '统一器材、单位和观察时刻。每组只改变一个条件，重复三次再比较。',
+        note?.question || '如果保持其他条件相同，只换一个人读数，哪一组的结果可能改变？'
+      ];
+    }
+    const report = [summary, source, ...headings.map((title, i) => title + ' · ' + result[i])].join('\n');
+    headings.forEach((title, i) => {
+      const item = document.createElement('article');
+      item.innerHTML = '<b>' + title + '</b><p>' + escapeHtml(result[i]) + '</p>';
+      cards.append(item);
+    });
+    status.textContent = source + (demo ? ' · 课堂示范数据' : '');
+    if (!writeLessonDraft(lesson.id, 'diagnosis', report)) status.textContent += ' · 暂存失败';
+    addAgentTrace('实测对比诊断', source + ' · ' + lesson.title, 'ok');
+    diagnose.disabled = false;
+    sync.classList.remove('hidden');
+    sync.disabled = false;
+    sync.textContent = '同步进 A4 教案单';
+    sync.onclick = () => {
+      sync.disabled = Boolean(writeLessonDraft(lesson.id, 'a4Diagnosis', report));
+      sync.textContent = sync.disabled ? '已同步进 A4 教案单' : '暂存失败，请重试';
+    };
+    cards.scrollIntoView({ block: 'nearest' });
+  };
+  update();
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+function openClassQr() {
+  const dialog = document.getElementById('classQr');
+  const field = dialog.querySelector('[readonly]');
+  const copy = dialog.querySelector('.qr-link button');
+  const sync = dialog.querySelector('[name="shareFault"]');
+  const { labLesson, activeActIndex, activeScene, labDirection } = appState;
+  const state = activeScene?.getState();
+  const fault = state?.faultType && state.faultType !== 'none' ? state.faultType
+    : state?.engine === 'circuit' && state.mode === 'short' ? 'short' : null;
+  const act = activeActIndex + 1;
+  sync.checked = true;
+  function update() {
+    const withFault = sync.checked && fault;
+    field.value = getWhiteboardUrl(labLesson, withFault ? (isMysteryInspection() ? 'mystery' : 'trial') : 'standard', false, {
+      act, fault: withFault ? fault : 'none', direction: labDirection.id
+    });
+    dialog.querySelector('#qrLesson').textContent = '《' + labLesson.title + '》 · 第 ' + act + ' 幕';
+    const canvas = dialog.querySelector('canvas');
+    canvas.hidden = !classroomQr(canvas, field.value);
+    copy.textContent = '复制直达链接';
+  }
+  dialog.onchange = update;
+  copy.onclick = async () => {
+    const url = field.value;
+    if (await copyEmbedLink(field) && field.value === url) copy.textContent = '已复制';
+  };
+  update();
+  dialog.showModal();
+}
+
+function bindClassTools() {
+  voiceBtn.onclick = startVoice;
+  voiceBubble.querySelector('.icon-close').onclick = closeVoice;
+  voiceForm.onsubmit = event => {
+    event.preventDefault();
+    runVoice(voiceForm.querySelector('input').value);
+  };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !voiceBubble.classList.contains('hidden')) closeVoice();
+  });
+  for (const dialog of document.querySelectorAll('.class-dialog')) {
+    dialog.querySelector('.icon-close').onclick = () => dialog.close();
+  }
+  for (const button of document.querySelectorAll('[data-open-qr], [data-open-measure]')) {
+    button.onclick = () => {
+      closeVoice();
+      if (button.hasAttribute('data-open-qr')) openClassQr();
+      else openMeasurements();
+    };
+  }
+}
+
 function bindEvents() {
+  bindClassTools();
   els.stepBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = Number(btn.dataset.stepBtn);
@@ -4630,6 +4936,9 @@ async function openBoardLink(params) {
 
   if (current) {
     const override = { inquiryMode: mode, repairDemo: mode === 'standard' && current.repairDemo };
+    if (requestedFault === 'none' && mode === 'standard' && current.inquiryMode !== 'standard') {
+      override.control = getDefaultPlaybookForLesson(ctx.lesson, appState.labDirection).acts[0].control;
+    }
     if (mode === 'trial' && fault) {
       const matchingAct = getDefaultPlaybookForLesson(ctx.lesson, appState.labDirection, fault).acts
         .find((item) => item.inquiryMode === 'trial' && item.faultType === fault);

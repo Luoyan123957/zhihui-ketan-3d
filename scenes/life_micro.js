@@ -456,6 +456,13 @@ function buildMicroscope({ scene }, anatomy) {
 }
 
 const SOILS = ['沙质土','壤土','黏质土'];
+const rates=[0.94,0.61,0.36];
+const delays=[0.49,0.80,1.18];
+export function soilReading(i,water,t,noFilter=false) {
+  const collection = 1 - Math.exp(-Math.max(0,t-delays[i])*(noFilter ? rates[i]*1.16 : rates[i])*0.24);
+  return Math.round(water*collection*(noFilter?1.11:1)*10)/10;
+}
+
 function buildSoils({ scene }, anatomy) {
   const dirtColors=[0xbd9357,0x856049,0x9c634d];
   const seepInk = ink(0x54bcec);
@@ -498,12 +505,9 @@ function buildSoils({ scene }, anatomy) {
     update(s) {
       const t=s.elapsed;
       const supply = s.unfair ? [s.water*0.29,s.water*1.23,s.water] : [s.water,s.water,s.water];
-      const rates=[0.94,0.61,0.36];
-      const delays=[0.49,0.80,1.18];
       const progress=smoothstep(t,0.10,0.95);
       const readings=stores.map(({soil,filter,input,liquid,sediment,drops},i) => {
-        const collection = 1 - Math.exp(-Math.max(0,t-delays[i])*(s.noFilter ? rates[i]*1.16 : rates[i])*0.24);
-        const reading=Math.round(supply[i]*collection*(s.noFilter?1.11:1)*10)/10;
+        const reading=soilReading(i,supply[i],t,s.noFilter);
         soil.scale.y=s.unfair&&i===0?1.23:1;
         filter.visible=!s.noFilter;
         liquid.material=s.noFilter?dirtyReading:cleanReading;

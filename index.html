@@ -9,6 +9,7 @@
   <script type="importmap">
   {
     "imports": {
+      "./data/measurement.js": "./data/measurement.js?v=demo-pro-v1",
       "three": "./vendor/three-r160/three.module.min.js",
       "three/addons/controls/OrbitControls.js": "./vendor/three-r160/OrbitControls.js",
       "./data/agent_planner.js": "./data/agent_planner.js?v=studio-batch4-fix1",
@@ -19,7 +20,7 @@
       "./data/studio_lessons.js": "./data/studio_lessons.js?v=studio-batch4",
       "./data/studio_final_lessons.js": "./data/studio_final_lessons.js?v=studio-batch4",
       "./scenes/buoyancy_structure.js": "./scenes/buoyancy_structure.js?v=studio-batch4",
-      "./scenes/life_micro.js": "./scenes/life_micro.js?v=studio-batch4",
+      "./scenes/life_micro.js": "./scenes/life_micro.js?v=demo-pro-v1",
       "./data/textbook_2022.js": "./data/textbook_2022.js?v=studio-batch4",
       "./scenes/circuit.js": "./scenes/circuit.js?v=studio-batch1",
       "./scenes/fault_physics.js": "./scenes/fault_physics.js?v=classroom-v20",
@@ -40,7 +41,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=studio-batch4" />
+  <link rel="stylesheet" href="./style.css?v=demo-pro-v1" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -280,6 +281,13 @@
 
       <!-- ================= 步骤三：3D 交互实验台 + AI 课堂协同（两栏大屏） ================= -->
       <section id="stepView3" class="step-view">
+        <section id="agentTrace" aria-label="智能体执行轨迹">
+          <ol id="traceSteps" tabindex="0" aria-label="备课流程"></ol>
+          <details class="trace-bar">
+            <summary>查看调用明细 <span id="traceLatestTag" class="trace-latest">待命</span></summary>
+            <div id="agentTraceList" class="trace-list"></div>
+          </details>
+        </section>
         <div class="lab-workspace">
           <!-- 左侧主舞台（66% 宽度） -->
           <div class="lab-stage-col card">
@@ -291,6 +299,7 @@
                 <button type="button" class="btn small secondary board-only" data-sound-toggle aria-pressed="false">🔊</button>
                 <button type="button" id="boardResetBtn" class="btn small secondary board-only">🎯 重置</button>
                 <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
+                <button type="button" class="btn small secondary" data-open-qr aria-haspopup="dialog">📱 扫码同步</button>
                 <button type="button" id="stageEmbedBtn" class="btn small secondary" aria-haspopup="dialog">📤 导出课件 / 教案</button>
                 <button type="button" id="stageWhiteboardBtn" class="btn small primary">🖥️ 进课中白板</button>
               </div>
@@ -358,7 +367,7 @@
             <div id="whiteboardDock" class="board-only">
               <section id="boardComparison" class="board-comparison hidden" aria-labelledby="boardComparisonTitle">
                 <header>
-                  <h3 id="boardComparisonTitle">实测对比</h3>
+                  <h3 id="boardComparisonTitle">实验记录</h3>
                   <button type="button" id="boardClearRecordsBtn" class="btn secondary small" disabled>清空</button>
                   <button type="button" id="boardCloseComparisonBtn" class="btn secondary small">收起</button>
                 </header>
@@ -379,7 +388,7 @@
                 <div id="boardPlaybookActPills" class="board-playbook-act-pills" role="group" aria-label="选择幕次"></div>
               </section>
               <div class="whiteboard-dock-actions">
-                <button type="button" id="boardComparisonBtn" class="btn secondary" aria-expanded="false" aria-controls="boardComparison" aria-live="polite">📊 实测对比 (0)</button>
+                <button type="button" id="boardComparisonBtn" class="btn secondary" aria-expanded="false" aria-controls="boardComparison" aria-live="polite">📋 实验记录 (0)</button>
                 <div id="boardPlaybookNav" class="board-playbook-nav hidden" role="group" aria-label="课堂剧本翻幕">
                   <button type="button" id="boardPlaybookPrevBtn" class="btn secondary" aria-label="上一幕">◀</button>
                   <button type="button" id="boardPlaybookCueBtn" class="btn secondary" aria-expanded="false" aria-controls="boardPlaybookCue">🎬 1/4 幕</button>
@@ -389,7 +398,22 @@
                 <button type="button" id="boardInkBtn" class="btn secondary" aria-pressed="false" aria-controls="boardInkTools">✏️ 批注</button>
                 <button type="button" id="toggleDockBtn" class="btn secondary" aria-expanded="true" aria-controls="whiteboardControls">🎛️ 收起面板</button>
               </div>
-              <div id="whiteboardControls" role="group" aria-label="白板实验操控"></div>
+              <div id="whiteboardControls" role="group" aria-label="白板实验操控">
+                <div class="class-tools">
+                  <button type="button" id="voiceBtn" class="btn secondary" aria-pressed="false">🎙️ 语音控台</button>
+                  <button type="button" class="btn secondary" data-open-measure aria-haspopup="dialog">📊 实测对比</button>
+                  <button type="button" class="btn secondary" data-open-qr aria-haspopup="dialog">📱 扫码同步</button>
+                </div>
+              </div>
+              <div id="voiceBubble" class="hidden">
+                <div id="voiceText" role="status"></div>
+                <form id="voiceForm" class="hidden">
+                  <div id="voiceChoices"></div>
+                  <input aria-label="输入实验口令" placeholder="输入实验口令" maxlength="150" required>
+                  <button class="btn primary">执行</button>
+                </form>
+                <button type="button" class="icon-close" aria-label="关闭语音控台">✕</button>
+              </div>
               <div id="boardInkTools" class="board-ink-tools hidden" role="group" aria-label="画笔工具">
                 <button type="button" class="btn small" data-ink="#ef4444" aria-pressed="true">红</button>
                 <button type="button" class="btn small" data-ink="#fde047" aria-pressed="false">黄</button>
@@ -425,15 +449,6 @@
                 <span id="copilotModeBadge" class="mini-badge">工具联动就绪</span>
               </div>
 
-              <!-- 紧凑型 Agent 执行轨迹日志条 -->
-              <div class="trace-bar" aria-label="Agent 执行轨迹">
-                <div class="trace-bar-head">
-                  <span>⚡ Agent 执行轨迹</span>
-                  <span id="traceLatestTag" class="trace-latest">待命</span>
-                </div>
-                <div id="agentTraceList" class="trace-list"></div>
-              </div>
-
               <div id="chatHistory" class="chat-history" role="log" aria-label="AI 课堂实验助教对话"></div>
 
               <div id="quickPromptsBar" class="quick-prompts"></div>
@@ -451,6 +466,7 @@
                   <p class="mini-sub">自动/手动收集实测数据行，支撑实证探究结论</p>
                 </div>
                 <div class="records-head-actions">
+                  <button type="button" class="btn tiny secondary" data-open-measure aria-haspopup="dialog">📊 实测对比</button>
                   <button type="button" id="clearRecordsBtn" class="btn tiny secondary">清空</button>
                   <button type="button" id="summarizeBtn" class="btn tiny accent">✨ AI 引导全班总结规律</button>
                 </div>
@@ -538,6 +554,49 @@
     </div>
   </div>
 
+  <dialog id="classQr" class="class-dialog" aria-labelledby="classQrTitle">
+    <header><h2 id="classQrTitle">📱 一课一码 · 扫码同步</h2><button class="icon-close" aria-label="关闭扫码同步">✕</button></header>
+    <strong id="qrLesson"></strong>
+    <canvas aria-label="本课白板二维码"></canvas>
+    <p>手机扫码即开同款 3D 实验台与 AI 苏格拉底助教（免安装）</p>
+    <div class="qr-switch">
+      <label><input type="radio" name="shareFault" checked> 同步当前错因状态</label>
+      <label><input type="radio" name="shareFault"> 纯净实验台</label>
+    </div>
+    <div class="qr-link">
+      <input aria-label="白板直达链接" readonly>
+      <button class="btn primary" aria-live="polite">复制直达链接</button>
+    </div>
+  </dialog>
+  <dialog id="measureDialog" class="class-dialog" aria-labelledby="measureTitle">
+    <header><h2 id="measureTitle">📊 实测对比</h2><button class="icon-close" aria-label="关闭实测对比">✕</button></header>
+    <div class="measure-layout">
+      <div>
+        <div class="measure-fields">
+          <label>实验指标<input id="measureName" maxlength="32"></label>
+          <label>3D 理想值<input id="idealValue" type="number" step="any"></label>
+          <label>单位<input id="measureUnit" maxlength="10"></label>
+        </div>
+        <p id="measureHint"></p>
+        <div class="measure-fields group-values">
+          <label>第 1 组<input type="number" step="any"></label>
+          <label>第 2 组<input type="number" step="any"></label>
+          <label>第 3 组<input type="number" step="any"></label>
+        </div>
+        <button id="fillSamples" class="btn secondary">⚡ 填入课堂示范数据</button>
+      </div>
+      <div>
+        <svg id="measureChart" viewBox="0 0 360 158" role="img" aria-label="小组测量偏差"></svg>
+        <p id="chartLegend"></p>
+      </div>
+    </div>
+    <div class="diagnosis-actions">
+      <button id="diagnose" class="btn primary">🧠 AI 诊断 · 生成《科学思维误差诊断》</button>
+      <span id="diagnosisStatus" role="status"></span>
+      <button id="syncDiagnosis" class="btn secondary hidden">同步进 A4 教案单</button>
+    </div>
+    <div id="diagnosisCards"></div>
+  </dialog>
   <dialog id="pptExportModal" class="modal-card ppt-export-modal" aria-labelledby="pptExportTitle">
     <div class="modal-head">
       <div>
@@ -594,6 +653,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=studio-batch4-fix1"></script>
+  <script type="module" src="./app.js?v=demo-pro-v1"></script>
 </body>
 </html>
