@@ -37,8 +37,8 @@ export function placeBar(mesh, from, to) {
   if (delta.lengthSq() > 0) mesh.quaternion.setFromUnitVectors(up, delta.normalize());
 }
 
-export function label(parent, text, position, scale = 0.95, dark = false) {
-  const badge = createBadgeSprite(text, { scale, bg: dark ? '#172438' : '#f2f8ff', border: '#5695bf', textColor: dark ? '#f8fafc' : '#163452' });
+export function label(parent, text, position, scale = 0.95, dark = false, fontSize) {
+  const badge = createBadgeSprite(text, { scale, fontSize, bg: dark ? '#172438' : '#f2f8ff', border: '#5695bf', textColor: dark ? '#f8fafc' : '#163452' });
   badge.position.set(...position);
   parent.add(badge);
   return badge;

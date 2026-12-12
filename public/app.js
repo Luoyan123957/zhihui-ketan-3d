@@ -25,7 +25,7 @@ import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './d
 import { planLessonWithAgent, getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS, decideHomeRoute, isScienceQuestion } from './data/agent_planner.js';
 import { bindBoardAnnotation } from './board_annotation.js?v=17';
 import { drawClassroomQr } from './data/classroom_qr.js';
-import { FEATURED_TEMPLATES } from './data/template_covers.js?v=studio-batch3';
+import { FEATURED_TEMPLATES } from './data/template_covers.js?v=studio-batch4';
 
 let soundFx;
 
@@ -36,7 +36,9 @@ const SCENE_LOADERS = {
   optics: () => import('./scenes/optics.js'),
   mechanics: () => import('./scenes/mechanics.js'),
   thermal_lab: () => import('./scenes/thermal_lab.js'),
-  magnet_sound: () => import('./scenes/magnet_sound.js')
+  magnet_sound: () => import('./scenes/magnet_sound.js'),
+  buoyancy_structure: () => import('./scenes/buoyancy_structure.js'),
+  life_micro: () => import('./scenes/life_micro.js')
 };
 
 const prepExamples = {
@@ -399,7 +401,7 @@ function renderTemplateGallery() {
     const title = escapeHtml(template.title || lesson.title);
     return `<article class="template-card" style="--reveal-delay:${Math.min(index, 5) * 35}ms" data-template-id="${id}" data-category="${category}" data-flagship="${Boolean(flagship)}">
       <div class="template-cover">
-        <img src="./assets/covers/${id}.webp?v=studio-batch2" alt="" width="1280" height="720" ${index > 2 ? 'loading="lazy"' : ''} decoding="async">
+        <img src="./assets/covers/${id}.webp?v=studio-batch4" alt="" width="1280" height="720" ${index > 2 ? 'loading="lazy"' : ''} decoding="async">
         <button type="button" class="cover-open" data-template-action="prep" aria-label="备课 · ${title}"></button>
         <span class="cover-badge">${badge}</span>
         <button type="button" class="cover-switch" data-template-action="directions" aria-label="换模板 · ${title}">换模板 ↗</button>
@@ -2271,7 +2273,7 @@ function showSandboxBlueprint(lesson, message = '') {
     ${message ? '<p role="status">' + escapeHtml(message) + '</p>' : ''}
     <div class="blueprint-actions">
       <button type="button" class="btn primary" id="blueprintApiBtn">⚙️ 配置 API 实时生成该 3D 实验</button>
-      <button type="button" class="btn secondary" id="blueprintBuiltInBtn">⚡ 一键跳转体验 8 大内置精雕 3D 实景</button>
+      <button type="button" class="btn secondary" id="blueprintBuiltInBtn">⚡ 浏览 61 节原生 3D 实验</button>
     </div></div>`;
   els.controlDeck.replaceChildren();
   document.getElementById('blueprintApiBtn').addEventListener('click', openApiModal);
@@ -3011,7 +3013,7 @@ function appendExperimentRecord(row) {
     promptDuringExperiment(state);
   }
   const mode = state?.mode;
-  const series = ['optics', 'mechanics', 'thermal_lab', 'magnet_sound'].includes(appState.activeEngine) ? mode : mode === 'test' ? 'test' : appState.activeEngine;
+  const series = (STUDIO_MODES[mode] || ['optics', 'mechanics'].includes(appState.activeEngine)) ? mode : mode === 'test' ? 'test' : appState.activeEngine;
   const fault = appState.inquiry?.mode === 'trial' ? currentFaults()[state?.faultType] : null;
   const condition = row.condition || '-';
   appState.records.push({
@@ -3134,7 +3136,7 @@ async function downloadLessonPlan(ctx = getCurrentContext(), worksheet = false) 
     })
   };
   try {
-    const { buildLessonHtml, buildStudentWorksheetHtml } = await import('./data/export_lesson_html.js?v=studio-batch3');
+    const { buildLessonHtml, buildStudentWorksheetHtml } = await import('./data/export_lesson_html.js?v=studio-batch4');
     const html = worksheet ? buildStudentWorksheetHtml(payload) : buildLessonHtml(payload);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     downloadFile(blob, `小科智教_${safeLessonTitle(lesson.title)}_${worksheet ? '学生实验单' : '备课教案'}.html`);
@@ -3874,7 +3876,7 @@ async function downloadPptDeck(context, embedUrl = getWhiteboardUrl(context.less
   const [images, { buildLessonDeckPptxBlob }, { studentQuestion }] = await Promise.all([
     captureActImages(context),
     import('./data/export_pptx.js?v=17'),
-    import('./data/export_lesson_html.js?v=studio-batch3')
+    import('./data/export_lesson_html.js?v=studio-batch4')
   ]);
   const acts = playbook.acts.map((act, index) => ({
     ...act,

@@ -64,6 +64,8 @@ const ENGINE_LESSONS = {
   mechanics: ['6a-u3-l2', '6a-u3-l3', '4a-u3-l1', '4a-u3-l2', '3b-u1-l3', '1b-u1-l2', '3b-u1-l1', '3b-u1-l2', '4a-u3-l3'],
   magnet_sound: ['2b-u1-l1', '2b-u1-l2', '2b-u1-l3', '4a-u1-l1', '4a-u1-l2', '4a-u1-l3'],
   thermal_lab: ['3a-u1-l1', '3a-u1-l2', '3a-u1-l3', '3a-u2-l1', '3a-u2-l2', '3a-u2-l3', '3a-u3-l2', '5b-u4-l1', '5b-u4-l2', '5b-u4-l3', '6b-u4-l2', '6b-u4-l3'],
+  buoyancy_structure: ['5b-u2-l1', '5b-u2-l2', '5b-u2-l3', '6b-u1-l2', '6b-u1-l3'],
+  life_micro: ['4a-u2-l1', '4a-u2-l3', '5a-u4-l1', '5a-u4-l2', '6a-u1-l2', '4b-u3-l3'],
   solar_sandbox: ['6b-u3-l1', '6b-u3-l2', '6b-u3-l3', '3b-u3-l2']
 };
 
@@ -103,7 +105,7 @@ async function testCurriculumData() {
     assert.equal(location.lesson, lesson);
     assert.ok(lesson.equipmentList.length && lesson.equipmentList.every((item) => typeof item === 'string' && item.trim()));
     assert.ok(lesson.interactionBlueprint.trim());
-    assert.equal(lesson.presetEngine, builtIn.get(lesson.id) || 'ai_sandbox');
+    assert.equal(lesson.presetEngine, builtIn.get(lesson.id));
     const coreConcept = getCoreConceptById(lesson.coreConceptId);
     assert.equal(coreConcept.id, lesson.coreConceptId);
     const gradeBand = GRADE_BANDS[location.volume.gradeBand];
@@ -117,8 +119,8 @@ async function testCurriculumData() {
     assert.ok(prompt.includes(lesson.interactionBlueprint));
     assert.ok(prompt.includes(lesson.equipmentList.join('、')));
   }
-  assert.equal(builtIn.size, 50);
-  assert.equal(Object.keys(STUDIO_LESSONS).length, 29);
+  assert.equal(builtIn.size, 61);
+  assert.equal(Object.keys(STUDIO_LESSONS).length, 40);
   for (const [id, studio] of Object.entries(STUDIO_LESSONS)) {
     const { lesson } = getLessonLocationById(id);
     assert.equal(studio.engine, lesson.presetEngine);
@@ -135,7 +137,7 @@ async function testCurriculumData() {
   }
   assert.ok([...builtIn.keys()].every((id) => getLessonLocationById(id)));
   assert.equal(createCustomLesson('探究纸桥承重能力', 13, '5-6').lesson.coreConceptId, 13);
-  console.log('✔ 精确删除 48 节，保留 11 册 / 26 单元 / 61 课，其中 50 课映射到八大内置引擎');
+  console.log('✔ 精确删除 48 节，保留 11 册 / 26 单元 / 61 课，且全部 61 课映射到十大内置引擎');
 }
 
 async function testJavaScriptSyntax(dir = __dirname) {
@@ -151,14 +153,14 @@ async function testJavaScriptSyntax(dir = __dirname) {
 }
 
 async function testTemplateGallery() {
-  const ids = ['5a-u3-l3', '4b-u2-l2', '5a-u1-l3', '6a-u3-l2', '5a-u1-l2', '4b-u2-l4', '4a-u3-l1', '6a-u3-l3', '5a-u2-l2', '6b-u3-l1', '3b-u3-l1', '6b-u3-l3', '6a-u4-l2', '6a-u2-l2', '6a-u1-l1', '3a-u1-l2', '5b-u4-l1', '6b-u4-l2', '2b-u1-l2', '4a-u1-l1', '4a-u1-l3'];
+  const ids = ['5a-u3-l3', '4b-u2-l2', '5a-u1-l3', '6a-u3-l2', '5a-u1-l2', '4b-u2-l4', '4a-u3-l1', '6a-u3-l3', '5a-u2-l2', '6b-u3-l1', '3b-u3-l1', '6b-u3-l3', '6a-u4-l2', '6a-u2-l2', '6a-u1-l1', '3a-u1-l2', '5b-u4-l1', '6b-u4-l2', '2b-u1-l2', '4a-u1-l1', '4a-u1-l3', '5b-u2-l2', '6b-u1-l3', '6a-u1-l2'];
   assert.deepEqual(FEATURED_TEMPLATES.map(({ id }) => id), ids);
-  assert.equal(FEATURED_TEMPLATES.filter(({ flagship }) => flagship).length, 14);
+  assert.equal(FEATURED_TEMPLATES.filter(({ flagship }) => flagship).length, 17);
   const engines = new Set();
   let coverBytes = 0;
   for (const { id, detail, category, badge } of FEATURED_TEMPLATES) {
     const { lesson } = getLessonLocationById(id);
-    assert.ok(detail && badge && ['forces', 'light', 'space', 'thermal', 'magnet-sound'].includes(category));
+    assert.ok(detail && badge && ['forces', 'light', 'space', 'thermal', 'magnet-sound', 'engineering-life'].includes(category));
     assert.notEqual(lesson.presetEngine, 'ai_sandbox');
     engines.add(lesson.presetEngine);
     const cover = await fs.readFile(path.join(__dirname, 'public/assets/covers', `${id}.webp`));
@@ -168,14 +170,14 @@ async function testTemplateGallery() {
     coverBytes += cover.length;
   }
   assert.deepEqual([...engines].sort(), Object.keys(ENGINE_LESSONS).sort());
-  assert.ok(coverBytes < 640 * 1024, '21 张首页封面应合计小于 640 KB');
+  assert.ok(coverBytes < 640 * 1024, '24 张首页封面应合计小于 640 KB');
   const html = await fs.readFile(path.join(__dirname, 'public/index.html'), 'utf8');
   for (const id of ['appSidebar', 'templateGallery', 'templateFilters', 'templateGrid', 'textbookCatalog', 'agentFloatingBar', 'agentGoalInput', 'agentRunPanel']) {
     assert.ok(html.includes(`id="${id}"`), `工作台缺少 ${id}`);
   }
   assert.match(html, /<textarea id="agentGoalInput"/);
   assert.equal((html.match(/data-agent-demo=/g) || []).length, 5);
-  console.log('✔ 实验广场21 张本地封面、八类内置引擎、筛选分类与首页 AI 入口校验通过');
+  console.log('✔ 实验广场24 张本地封面、十类内置引擎、筛选分类与首页 AI 入口校验通过');
 }
 
 async function testThreeScenesContract() {
@@ -213,7 +215,7 @@ async function testThreeScenesContract() {
   assert.match(app, /document\.addEventListener\('fullscreenchange'/);
   assert.match(app, /window\.dispatchEvent\(new Event\('resize'\)\)/);
   assert.doesNotMatch(app, /from '\.\/scenes\//, '场景必须在进入实验台后才加载');
-  const lightingByScene = { pendulum: 'daylight', mechanics: 'daylight', thermal_lab: 'daylight', magnet_sound: 'daylight', circuit: 'darklab', optics: 'darklab', earth: 'space' };
+  const lightingByScene = { pendulum: 'daylight', mechanics: 'daylight', thermal_lab: 'daylight', magnet_sound: 'daylight', buoyancy_structure: 'daylight', life_micro: 'daylight', circuit: 'darklab', optics: 'darklab', earth: 'space' };
   const studioScene = await read('scenes/studio_scene.js');
   for (const method of ['createExperimentStudio', 'createFaultVisuals', 'getState', 'applyControl', 'resetCamera', 'dispose',
     'recordCurrent', 'setAnatomyVisible', 'focusAnatomy', 'focusChallenge', 'focusFault', 'captureSnapshot']) {
@@ -222,7 +224,7 @@ async function testThreeScenesContract() {
   for (const name of SCENES) {
     const code = await read('scenes/' + name + '.js');
     assert.ok(app.includes(name + ": () => import('./scenes/" + name + ".js')"), name + ' 未接入路由');
-    if (['thermal_lab', 'magnet_sound'].includes(name)) {
+    if (['thermal_lab', 'magnet_sound', 'buoyancy_structure', 'life_micro'].includes(name)) {
       for (const method of ['createScene', 'createStudioLessonScene']) {
         assert.ok(code.includes(method), name + ' 缺少 ' + method);
       }
@@ -281,7 +283,7 @@ async function testThreeScenesContract() {
   assert.match(app, /if \(proposed === approvedReply\) reply = proposed/);
   assert.match(app, /resetFault: true,\s*revealVisuals: false,[\s\S]+?openMystery\(caseIndex, animateCamera = false\)[\s\S]+?activeScene\.resetCamera\(animateCamera\)/);
   assert.match(app, /await scene\.focusFault\(\);[\s\S]+?faultRepairCommand\(engine\)[\s\S]+?applyInquiryControl\(\{ \.\.\.control, revealVisuals: true \}\)/);
-  console.log('✔ 语法、八大引擎控制协议、单摆计数、蓝图与静态站点路由校验通过');
+  console.log('✔ 语法、十大引擎控制协议、单摆计数、蓝图与静态站点路由校验通过');
 }
 
 function testFaultInquiry() {
@@ -413,10 +415,10 @@ async function testAgentPlanner() {
     assert.equal(classifyHomeIntent(prep), 'prep', prep);
   }
   const rockRoute = await decideHomeRoute(rockGoal);
-  assert.equal(rockRoute.tool, 'generate_3d');
+  assert.equal(rockRoute.tool, 'prep_builtin');
   assert.equal(rockRoute.lessonId, '4b-u3-l3');
   const rockPlan = await planLessonWithAgent(rockGoal, {}, { route: rockRoute });
-  assert.equal(rockPlan.direction.engineType, 'ai_sandbox');
+  assert.equal(rockPlan.direction.engineType, 'life_micro');
   assert.equal(rockPlan.lesson.id, '4b-u3-l3');
   assert.equal((await decideHomeRoute(wireQuestion)).tool, 'student_inquiry');
   const remote = (reply) => async (request) => {
@@ -524,9 +526,9 @@ async function testAgentPlanner() {
   const soilPlan = await planLessonWithAgent('四下《比较不同的土壤》');
   assert.equal(soilPlan.isCustom, false);
   assert.equal(soilPlan.lesson.id, '4b-u3-l3');
-  assert.equal(soilPlan.lesson.presetEngine, 'ai_sandbox');
-  assert.equal(soilPlan.playbook.acts.length, 3);
-  assert.ok(soilPlan.playbook.acts.every((a) => a.inquiryMode === 'standard' && a.faultType === null));
+  assert.equal(soilPlan.lesson.presetEngine, 'life_micro');
+  assert.equal(soilPlan.playbook.acts.length, 4);
+  assert.deepEqual(soilPlan.playbook.acts.map((act) => act.inquiryMode), ['standard', 'trial', 'mystery', 'standard']);
   assertToolSteps(soilPlan);
 
   const customPlan = await planLessonWithAgent('探究降落伞下降快慢');
@@ -615,11 +617,11 @@ function testPrintableLesson() {
         : engine === 'optics' && direction.initialPreset.mode === 'straight' ? 1 : 2);
       assert.equal(notes.length, count, lesson.title);
       assert.ok(notes.every((note) => note.question.endsWith('？') && note.correction), lesson.title);
-      if (engine === 'magnet_sound') {
+      if (STUDIO_LESSONS[id]?.teacherTip) {
         const ctx = getLessonLocationById(id);
         const html = buildLessonHtml({ ...ctx, direction, coreConcept, gradeBand: GRADE_BANDS[ctx.volume.gradeBand] });
         assert.match(html, /<details class="teacher-background"><summary>💡 教师锦囊（备课拓展）<\/summary>/);
-        assert.match(html, /8 大通用 3D 实验引擎 · 驱动 50 节高频实验课/);
+        assert.match(html, /10 大通用 3D 实验引擎 · 驱动 61 节高频实验课/);
         assert.ok(html.includes(STUDIO_LESSONS[id].teacherTip));
       }
     }
@@ -667,7 +669,7 @@ function testPrintableLesson() {
   assert.match(worksheet, /@page \{ size: A4/);
   assert.match(worksheet, /学生实验单[\s\S]*保持不变的条件[\s\S]*观察现象或读数/);
   assert.match(worksheet, /whiteboard&amp;embed=1/);
-  console.log('✔ 50 节内置课的备课提示、A4 教案剧本表、XSS 转义与安全分享链接校验通过');
+  console.log('✔ 61 节内置课的备课提示、A4 教案剧本表、XSS 转义与安全分享链接校验通过');
 }
 
 async function testClassroomQrAndIcons() {
@@ -776,6 +778,9 @@ async function testServerHttpAndSecurity() {
       '/scenes/mechanics.js',
       '/scenes/magnet_sound.js',
       '/scenes/magnet_sound_props.js',
+      '/data/studio_final_lessons.js',
+      '/scenes/buoyancy_structure.js',
+      '/scenes/life_micro.js',
       '/scenes/thermal_lab.js',
       '/scenes/thermal_props.js',
       '/scenes/thermal_water_air.js',

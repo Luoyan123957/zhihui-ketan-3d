@@ -16,7 +16,7 @@ node server.mjs
 
 ## 二、API 配置说明
 
-**8 大通用 3D 实验引擎 · 驱动 50 节高频实验课**。有站点免费通道时，未配置自有 Key 的访客自动使用 DeepSeek；其他环境默认开启演示兜底。通过本地服务打开时，八个引擎均使用随项目附带的 Three.js。其余课例可浏览器材与交互蓝图，配置 API 后可生成该课的 3D 实验。
+**10 大通用 3D 实验引擎 · 驱动 61 节高频实验课**。有站点免费通道时，未配置自有 Key 的访客自动使用 DeepSeek；其他环境默认开启演示兜底。通过本地服务打开时，十个引擎均使用随项目附带的 Three.js。教材目录中的 61 节课均可使用离线实验台；自定义主题仍可通过 AI 沙盒生成。
 
 如需启用**「实时 AI 模式」**（实时生成任意课标的 3D 方向卡、AI 实时 3D 沙箱代码生成与报错自愈、自然语言直控 3D 参数）：
 1. **方式 A（推荐，无前端明文密钥）**：在启动前设置环境变量：
@@ -49,7 +49,7 @@ node server.mjs
      pages_commit=$(git commit-tree HEAD:public -p origin/gh-pages -m "Publish public")
      git push --atomic origin main "$pages_commit:refs/heads/gh-pages"
      ```
-   - **能力说明**：课表、八大内置 3D 引擎和课件导出可在静态站点使用。实时 AI 由浏览器直连支持 CORS 的模型接口，密钥仅保存在当前浏览器。
+   - **能力说明**：课表、十大内置 3D 引擎和课件导出可在静态站点使用。实时 AI 由浏览器直连支持 CORS 的模型接口，密钥仅保存在当前浏览器。
 2. **Cloudflare Pages（静态资源 + 可选 DeepSeek Functions）**：
    - 项目根目录使用仓库根，构建输出目录设为 `public`，无需构建命令。`functions/api/chat.js` 提供同源接口，`public/_routes.json` 将 Functions 用量限制在该路由。
    - 在 Cloudflare 的 D1 创建数据库，用 `functions/ai_quota.sql` 初始化表。进入 Pages 项目的 Settings → Bindings，为 Production 添加该数据库，变量名用 `AI_QUOTA`。

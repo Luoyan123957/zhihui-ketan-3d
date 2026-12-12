@@ -194,8 +194,10 @@ function buildPoles({ scene }, anatomy) {
         clips.forEach((clip, j) => {
           clip.visible = !s.onlyEnd || i > 0;
           const contact = 1.03 + (position[i] + clip.position.x) * Math.tan(angle) - 0.135 / Math.cos(angle) - 0.016;
-          clip.position.y = 0.158 + (j < count[i] && !s.onlyEnd ? (contact - 0.158) * pull : 0);
-          clip.rotation.z = j < count[i] && !s.onlyEnd ? angle * pull : 0;
+          const held = j < count[i] && !s.onlyEnd ? pull : 0;
+          const hang = smoothstep(held, 0.48, 1);
+          clip.position.y = lerp(0.158, contact, held) - 0.117 * hang;
+          clip.rotation.set(-1.45 * hang, 0, angle * held);
         });
       });
       const measured = pull >= 0.97;

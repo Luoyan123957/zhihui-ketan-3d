@@ -219,7 +219,7 @@ export function formatHudMetrics(...metrics) {
   return metrics.map(([value, unit = '', digits = 0]) => value.toFixed(digits) + unit).join(' · ');
 }
 
-export function createBadgeSprite(text, { bg = '#731b28', border = '#fb7185', textColor = '#fff', scale = 1.42 } = {}) {
+export function createBadgeSprite(text, { bg = '#731b28', border = '#fb7185', textColor = '#fff', scale = 1.42, fontSize = 37 } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
@@ -235,12 +235,13 @@ export function createBadgeSprite(text, { bg = '#731b28', border = '#fb7185', te
   ctx.stroke();
   ctx.shadowBlur = 0;
   ctx.fillStyle = textColor;
-  ctx.font = 'bold 37px "Microsoft YaHei", sans-serif';
+  ctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if (ctx.measureText(text).width <= 640) {
     ctx.fillText(text, 256, 65, 456);
   } else {
+    ctx.font = 'bold 37px "Microsoft YaHei", sans-serif';
     const characters = Array.from(text);
     const at = characters.findIndex((char, i) => i > characters.length / 3 && i < characters.length * 2 / 3 && /[，：+]/.test(char));
     const split = at >= 0 ? at + 1 : Math.ceil(characters.length / 2);

@@ -82,7 +82,8 @@ with sync_playwright() as pw:
         '3b-u3-l1':'optics','6b-u3-l3':'solar_sandbox',
         '6a-u4-l2':'circuit','6a-u2-l2':'earth','6a-u1-l1':'optics',
         '3a-u1-l2':'thermal_lab','5b-u4-l1':'thermal_lab','6b-u4-l2':'thermal_lab',
-        '2b-u1-l2':'magnet_sound','4a-u1-l1':'magnet_sound','4a-u1-l3':'magnet_sound'
+        '2b-u1-l2':'magnet_sound','4a-u1-l1':'magnet_sound','4a-u1-l3':'magnet_sound',
+        '5b-u2-l2':'buoyancy_structure','6b-u1-l3':'buoyancy_structure','6a-u1-l2':'life_micro'
     }
     expect(page.locator('#galleryNavBtn')).to_have_attribute('aria-current','page')
     expect(page.locator('#textbookCatalog')).to_be_hidden()
@@ -115,7 +116,7 @@ with sync_playwright() as pw:
           const tops = [...document.querySelectorAll('.template-card')].map(el => Math.round(el.getBoundingClientRect().top));
           const rows = [...new Set(tops)];
           return getComputedStyle(hero).position !== 'fixed'
-            && rows.length === 7 && rows.every(y => tops.filter(t => t === y).length === 3)
+            && rows.length === 8 && rows.every(y => tops.filter(t => t === y).length === 3)
             && Math.abs(composer.left + composer.width / 2 - (innerWidth + 216) / 2) < 1
             && document.documentElement.scrollHeight > innerHeight
             && document.documentElement.scrollWidth === innerWidth;
@@ -125,7 +126,7 @@ with sync_playwright() as pw:
         assert cover.evaluate('async (img) => { await img.decode(); return img.naturalWidth === 1280 && img.naturalHeight === 720; }')
     assert page.evaluate('window.scrollY > 0 && document.querySelector("#agentFloatingBar").getBoundingClientRect().bottom < 0')
     page.evaluate('scrollTo(0, 0)')
-    for category,count in [('flagship',14),('forces',7),('light',4),('space',4),('thermal',3),('magnet-sound',3),('all',21)]:
+    for category,count in [('flagship',17),('forces',7),('light',4),('space',4),('thermal',3),('magnet-sound',3),('engineering-life',3),('all',24)]:
         page.locator(f'[data-template-filter="{category}"]').click()
         expect(page.locator('.template-card:visible')).to_have_count(count)
         assert page.locator('.template-card:visible').evaluate_all(reveal_delays) == [f'{min(i, 5) * 35}ms' for i in range(count)]
@@ -258,7 +259,7 @@ with sync_playwright() as pw:
     direction.hover(position={'x':70,'y':40})
     page.wait_for_function("Math.abs(parseFloat(document.querySelector('.dir-card').style.getPropertyValue('--mx')) - 70) < 4")
     page.locator('#backToStep1Btn').click()
-    print('21 张 16:9 封面、三列布局、自然滚动、折叠侧栏、AI Hero与减弱动态效果通过',flush=True)
+    print('24 张 16:9 封面、三列布局、自然滚动、折叠侧栏、AI Hero与减弱动态效果通过',flush=True)
     page.locator('#catalogNavBtn').click()
     expect(page.locator('.lesson-flow')).to_have_count(0)
     expect(page.locator('.quick-demo-chips')).to_have_count(0)
@@ -407,7 +408,7 @@ with sync_playwright() as pw:
     whiteboard()
     page.locator('#whiteboardBtn').click()
     page.locator('#catalogNavBtn').click()
-    print('21 张封面直达实景、默认剧本、一键备课与直进白板通过',flush=True)
+    print('24 张封面直达实景、默认剧本、一键备课与直进白板通过',flush=True)
 
     page.locator('#galleryNavBtn').click()
     flagship=page.locator('[data-template-id="5a-u3-l3"]')
@@ -741,11 +742,17 @@ with sync_playwright() as pw:
     embed_page.keyboard.press('ArrowLeft')
     expect(embed_page.locator('#boardPlaybookCueBtn')).to_have_text('🎬 3/4 幕')
     embed_page.goto(BASE+'?lesson=4b-u3-l3&mode=whiteboard&embed=1')
+    whiteboard(embed_page,embed=True)
+    expect(embed_page.locator('#stageLessonTitle')).to_have_text('比较不同的土壤')
+    expect(embed_page.locator('#blueprintCard')).to_be_hidden()
+    embed_page.goto(BASE+'?lesson=6a-u3-l2')
+    embed_page.locator('#customTopicDetails summary').click()
+    embed_page.locator('#customTopicInput').fill('自定义降落伞实验')
+    embed_page.locator('#applyCustomTopicBtn').click()
     expect(embed_page.locator('#stepView1')).to_be_visible()
     expect(embed_page.locator('#whiteboardBtn')).to_be_disabled()
     expect(embed_page.locator('#whiteboardBtn')).to_have_attribute('title','该课需先生成 3D 实验再进入白板')
     expect(embed_page.locator('#lessonEmbedBtn')).to_be_hidden()
-    expect(embed_page.locator('#blueprintCard')).to_be_hidden()
     embed_page.goto(BASE+'?lesson=6a-u3-l2')
     expect(embed_page.locator('#inspectorLessonTitle')).to_have_text('斜面')
     expect(embed_page.locator('#stepView1')).to_be_visible()
@@ -1326,7 +1333,7 @@ with sync_playwright() as pw:
     if OFFLINE:
         assert all(url.startswith(BASE) for url in requested),requested
     assert not errors,errors
-    print('断网冷启动、错因案件及内置 WebGL 引擎通过' if OFFLINE else '错因案件、课例隔离及八个引擎交互，AI 请求的模拟防泄题和记录导出通过',flush=True)
+    print('断网冷启动、错因案件及内置 WebGL 引擎通过' if OFFLINE else '错因案件、课例隔离及十个引擎交互，AI 请求的模拟防泄题和记录导出通过',flush=True)
 
     def change_direction(letter):
         page.locator('[data-step-btn="2"]').click()
@@ -1546,7 +1553,7 @@ with sync_playwright() as pw:
     page.locator('#whiteboardBtn').click()
     expect(page.locator('.lab-copilot-col')).to_be_visible()
 
-    # e) Natural-language input for non-built-in lesson (ai_sandbox) and custom topic
+    # e) Natural-language input for newly native lessons and an open-ended custom topic
     page.set_viewport_size({'width':1366,'height':768})
     page.locator('#galleryNavBtn').click()
     expect(page.locator('#agentRunPanel')).to_be_hidden()
@@ -1573,9 +1580,9 @@ with sync_playwright() as pw:
     page.locator('#runAgentPrepBtn').click()
     expect(page.locator('#agentRunPanel .agent-run-step.done')).to_have_count(4,timeout=10000)
     expect(page.locator('#stepView3')).to_be_visible()
-    page.wait_for_function('() => qa.activeEngine === "ai_sandbox" && qa.labLesson?.title === "比较不同的土壤"')
+    page.wait_for_function('() => qa.activeEngine === "life_micro" && qa.labLesson?.title === "比较不同的土壤"')
     expect(page.locator('#stageLessonTitle')).to_have_text('比较不同的土壤')
-    expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(3)
+    expect(page.locator('#lessonPlaybookSection .playbook-act')).to_have_count(4)
 
     page.locator('[data-step-btn="1"]').click()
     page.locator('#agentGoalInput').fill('探究降落伞下降快慢')
@@ -1752,7 +1759,7 @@ with sync_playwright() as pw:
             goal=json.loads(data['messages'][1]['content'])['goal']
             route_calls.append(goal)
             if '岩石与土壤' in goal:
-                reply=json.dumps({'tool':'generate_3d','lessonId':'4b-u3-l3','reason':'识别为生成 3D 模型'})
+                reply=json.dumps({'tool':'prep_builtin','lessonId':'4b-u3-l3','reason':'匹配土壤原生实验'})
             elif '课堂剧本' in goal:
                 reply=json.dumps({'tool':'prep_builtin','lessonId':'4b-u2-l2','reason':'识别为备课'})
             else:
@@ -1791,11 +1798,11 @@ with sync_playwright() as pw:
     expect(agent.locator('#modeToggleText')).to_contain_text('今日余 30/30')
     agent.locator('#agentGoalInput').fill('帮我生成岩石与土壤的模型')
     agent.locator('#agentGoalInput').press('Enter')
-    expect(agent.locator('#agentRunPanel [data-agent-step=search_curriculum]')).to_contain_text('识别为生成 3D 模型')
+    expect(agent.locator('#agentRunPanel [data-agent-step=search_curriculum]')).to_contain_text('匹配土壤原生实验')
     expect(agent.locator('#stageLessonTitle')).to_have_text('比较不同的土壤')
-    expect(agent.frame_locator('#sandboxFrame').locator('#mockSandbox')).to_be_visible()
+    expect(agent.locator('#threeContainer canvas')).to_be_visible()
     expect(agent.locator('#homeInquiry')).to_be_hidden()
-    assert not free_calls and len(build_calls)==1 and '岩石与土壤' in build_calls[0]['messages'][1]['content']
+    assert not build_calls and route_calls==['帮我生成岩石与土壤的模型']
     agent.locator('#galleryNavBtn').click()
     agent.locator('#agentGoalInput').fill('直接告诉我电路怎么连才能亮')
     agent.locator('#agentGoalInput').press('Enter')
@@ -1805,7 +1812,7 @@ with sync_playwright() as pw:
     agent.locator('#agentGoalInput').fill('还有什么可以观察？')
     agent.locator('#runAgentPrepBtn').click()
     expect(agent.locator('#homeInquiryHistory .assistant')).to_have_count(2)
-    assert len(free_calls[1]['messages'])==4 and '苏格拉底' in free_calls[1]['messages'][0]['content']
+    assert len(free_calls[2]['messages'])==4 and '苏格拉底' in free_calls[2]['messages'][0]['content']
     expect(agent.locator('#modeToggleText')).to_contain_text('今日余 24/30')
     agent.locator('#agentGoalInput').fill('备一节《简易电路》，生成课堂剧本')
     agent.locator('#runAgentPrepBtn').click()
@@ -1827,7 +1834,7 @@ with sync_playwright() as pw:
     expect(agent.locator('#copilotModeBadge')).to_contain_text('今日余 21/30')
 
     agent.locator('#openSettingsBtn').click()
-    expect(agent.locator('#envKeyNotice')).to_contain_text('8 大通用 3D 实验引擎 · 驱动 50 节高频实验课')
+    expect(agent.locator('#envKeyNotice')).to_contain_text('10 大通用 3D 实验引擎 · 驱动 61 节高频实验课')
     agent.locator('#providerSelect').select_option('openai_compat')
     agent.locator('#baseUrlInput').fill('https://own-model.test/v1')
     agent.locator('#modelInput').fill('test-model')
@@ -1836,7 +1843,7 @@ with sync_playwright() as pw:
     agent.locator('#chatInput').fill('为什么短路时灯泡不亮？')
     agent.locator('#chatInput').press('Enter')
     expect(agent.locator('#chatHistory .assistant').last).to_contain_text('比一比两条回路')
-    assert len(free_calls)==4 and own_calls==['Bearer test-teacher-key']
+    assert len(free_calls)==5 and own_calls==['Bearer test-teacher-key']
     expect(agent.locator('#modeToggleText')).to_have_text('实时 AI 模式')
     agent.locator('#galleryNavBtn').click()
     agent.locator('.template-card[data-template-id="5a-u3-l3"] .cover-open').click()
@@ -1893,12 +1900,26 @@ with sync_playwright() as pw:
         'magnet_carts': ('s.elapsed>1.1 && s.separation===2.84', '!s.aligned && s.elapsed>1.3 && s.separation<1.4'),
         'sound_fork': ('s.elapsed>0.55 && !s.vibrating && !s.evidenceReached', 's.vibrating && s.toneHz===440 && !s.evidenceReached'),
         'sound_loudness': ('s.length===12 && s.toneHz===380 && s.peakAmplitudeMm>4', 's.elapsed>0.45 && s.vibrating && s.amplitudeMm<0.12'),
-        'sound_pitch': ('s.vibrating && s.samePitchReference && s.toneHz===169 && s.peakAmplitudeMm>4', 's.rattle && s.vibrating && s.looseMotion>0.3')
+        'sound_pitch': ('s.vibrating && s.samePitchReference && s.toneHz===169 && s.peakAmplitudeMm>4', 's.rattle && s.vibrating && s.looseMotion>0.3'),
+        'raft': ('s.scatter>0.85 && !s.floating && !s.cargoHeld', 's.tiltDegrees>85 && !s.floating && !s.cargoHeld'),
+        'clay_boat': ('s.faultType==="clay_solid" && s.solidSank && !s.floating', 's.flooding>0.92 && !s.floating'),
+        'powered_boat': ('s.tiltDegrees>85 && !s.cargoHeld', 's.heading>5 && s.distanceCm<10'),
+        'tower_build': ('!s.braceVisible && s.displacement>55 && !s.collapsed', 's.collapsed'),
+        'tower_eval': ('s.collapsed && s.score===0', 's.heightCm<30 && s.slide>0.55 && s.score===null'),
+        'breathing': ('s.diaphragmOffset>0.30 && s.lungScale<0.8', 's.diaphragmOffset< -0.38 && !s.sealed && s.lungScale<1.01'),
+        'digestion': ('s.activeOrgan==="小肠" && s.foodOrder[2]==="小肠"', 's.absorbing && s.activeOrgan==="胃" && s.absorptionOrgan==="胃"'),
+        'arm_motion': ('s.innerContraction===1 && s.outerContraction===1 && s.actualAngle<15', '!s.tendonConnected && s.actualAngle===0 && s.innerContraction>0.8'),
+        'circulation': ('s.clamped && s.beats===1 && !s.returning','!s.clamped && s.beats===1 && !s.returning && s.bulbCompression>0.9'),
+        'onion_cells': ('s.blur>14 && s.visibleFeatures.length===0', 's.cellLayers===3 && s.visibleFeatures.length===0'),
+        'soil_drainage': ('s.sampleVolumes[0]<s.sampleVolumes[1] && s.readings[1]>s.readings[0]', 's.sediment && s.readings[0]>0')
     }
-    magnet_sound = {id: spec for id, spec in batch.items() if spec['engine']=='magnet_sound'}
+    deep_studio = {id: spec for id, spec in batch.items() if spec['engine'] in ('magnet_sound','buoyancy_structure','life_micro')}
     apparatus = {
         'magnet_materials': 'bar-magnet', 'magnet_poles': 'pole-test-magnet', 'magnet_carts': 'right-cart',
-        'sound_fork': 'tuning-fork', 'sound_loudness': 'graduated-steel-ruler', 'sound_pitch': 'graduated-steel-ruler'
+        'sound_fork': 'tuning-fork', 'sound_loudness': 'graduated-steel-ruler', 'sound_pitch': 'graduated-steel-ruler',
+        'raft': 'watercraft', 'clay_boat': 'watercraft', 'powered_boat': 'watercraft', 'tower_build': 'tower-frame', 'tower_eval': 'tower-frame',
+        'breathing': 'bell-jar', 'digestion': 'digestive-model', 'arm_motion': 'arm-model', 'circulation': 'circulatory-pump',
+        'onion_cells': 'cell-view-monitor', 'soil_drainage': 'soil-station-1'
     }
     for lesson_id, spec in batch.items():
         page.goto(BASE+'?lesson='+lesson_id,wait_until='load')
@@ -1911,8 +1932,8 @@ with sync_playwright() as pw:
         assert page.evaluate("qa.playbook.acts.length===4 && qa.playbook.acts[1].faultType!==qa.playbook.acts[2].faultType")
         expect(page.locator('#inquiryModes')).to_be_visible()
         expect(page.locator('#captureSceneBtn')).to_be_visible()
-        is_magnet_sound = lesson_id in magnet_sound
-        if is_magnet_sound:
+        is_deep_studio = lesson_id in deep_studio
+        if is_deep_studio:
             expect(page.locator('#stepView3 .teacher-background summary')).to_have_text('💡 教师锦囊（备课拓展）')
             assert not page.locator('#stepView3 .teacher-background').evaluate('(e) => e.open')
             assert page.evaluate("labScenes.at(-1).children.filter(x=>x.isLight && x.castShadow).length===1")
@@ -1997,6 +2018,66 @@ with sync_playwright() as pw:
                     pitches.append(state()['toneHz'])
                 assert pitches[-3]>pitches[-2]>pitches[-1]
             page.wait_for_function('heardNotes.includes(262) && heardNotes.includes(95)')
+        if scene_mode=='raft':
+            initial=state()['draftCm']
+            run_studio()
+            waitstate('s.elapsed>2.3 && s.floating && s.cargoHeld===3')
+            assert state()['draftCm']>initial
+        elif scene_mode=='clay_boat':
+            run_studio()
+            waitstate('s.solidSank && s.floating && s.cargoHeld===3')
+        elif scene_mode=='powered_boat':
+            run_studio()
+            waitstate('s.elapsed>=3.8 && s.distanceCm>47 && s.heading===0 && s.cargoHeld===4')
+            set_studio('bow','flat')
+            run_studio()
+            waitstate('s.elapsed>=3.8 && s.distanceCm<47')
+        elif scene_mode=='tower_build':
+            run_studio()
+            waitstate('s.elapsed>2 && s.braceVisible && s.displacement<30 && !s.collapsed')
+        elif scene_mode=='tower_eval':
+            for test in ('wind','shake','load'):
+                set_studio('test',test)
+                run_studio()
+                waitstate(f's.test==="{test}" && s.elapsed>1 && s.score>65')
+            for test in ('wind','shake'):
+                set_studio('test',test)
+                run_studio()
+                waitstate('s.elapsed>1 && s.score>65')
+                steady=state()['displacement']
+                set_studio('brace','false')
+                run_studio()
+                waitstate(f's.elapsed>1 && s.displacement>{steady*2}')
+                set_studio('brace','true')
+        elif scene_mode=='breathing':
+            run_studio()
+            waitstate('s.diaphragmOffset< -0.4 && s.lungScale>1.24 && s.sealed')
+            set_studio('breath','out')
+            run_studio()
+            waitstate('s.diaphragmOffset>0.32 && s.lungScale<0.78')
+            assert page.evaluate("labScenes.at(-1).getObjectByName('left-balloon-lung').scale.y<0.40")
+        elif scene_mode=='digestion':
+            run_studio()
+            for organ in ('口腔','食道','胃','小肠','大肠'):
+                waitstate(f's.activeOrgan==="{organ}" && s.elapsed>0')
+            assert state()['absorptionOrgan']=='小肠'
+        elif scene_mode=='arm_motion':
+            for angle in (0,100):
+                page.locator('[data-studio-field="angle"]').fill(str(angle))
+                waitstate(f's.actualAngle==={angle} && '+('s.outerContraction>s.innerContraction' if angle==0 else 's.innerContraction>s.outerContraction'))
+        elif scene_mode=='circulation':
+            run_studio()
+            waitstate('s.pumping && s.bpm===66')
+            waitstate('s.returning && s.bpm===66')
+            set_studio('activity','active')
+            run_studio()
+            waitstate('s.returning && s.bpm===110')
+        elif scene_mode=='onion_cells':
+            assert state()['visibleFeatures']==['细胞壁','细胞核','液泡','细胞质']
+        elif scene_mode=='soil_drainage':
+            run_studio()
+            waitstate('s.readings[0]>0 && s.readings[1]===0')
+            waitstate('s.elapsedComparison>2 && s.readings[0]>s.readings[1] && s.readings[1]>s.readings[2] && s.readings[2]>0')
         if scene_mode=='day_night':
             waitstate('s.rotationDeg>2')
             page.locator('[data-studio-field="autoRotate"]').select_option('false')
@@ -2020,7 +2101,7 @@ with sync_playwright() as pw:
         page.wait_for_function("labScenes.at(-1).getObjectByName('fault-focus-ring').children[0].material.color.getHex()===0x36f29a")
         mode('mystery')
         expect(page.locator('#inquiryNotice')).not_to_contain_text(spec['faults'][0][1])
-        if is_magnet_sound:
+        if is_deep_studio:
             for i, [fault_id, label, *_] in enumerate(spec['faults']):
                 waitstate(f's.faultType==="{fault_id}"')
                 waitstate(evidence[scene_mode][i])
@@ -2037,7 +2118,7 @@ with sync_playwright() as pw:
         page.set_viewport_size({'width':1280,'height':720})
         page.locator('#stageWhiteboardBtn').click()
         whiteboard()
-        if is_magnet_sound:
+        if is_deep_studio:
             for width,height in [(1280,720),(1920,1080)]:
                 page.set_viewport_size({'width':width,'height':height})
                 whiteboard()
@@ -2074,7 +2155,7 @@ with sync_playwright() as pw:
     for ppt_lesson, ppt_mode, exp_faults in [
         ('6a-u4-l2', 'electromagnet', [(3,'magnet_wood_core'),(4,'magnet_open_turn')]),
         ('3a-u1-l2', 'boiling', [(3,'boil_touch_bottom'),(4,'boil_unsafe_lamp')]),
-        *((id,spec['mode'],[(3,spec['faults'][0][0]),(4,spec['faults'][1][0])]) for id,spec in magnet_sound.items())
+        *((id,spec['mode'],[(3,spec['faults'][0][0]),(4,spec['faults'][1][0])]) for id,spec in deep_studio.items())
     ]:
         page.goto(BASE+f'?lesson={ppt_lesson}',wait_until='domcontentloaded')
         page.locator('#generateDirectionsBtn').click()
@@ -2086,7 +2167,7 @@ with sync_playwright() as pw:
         with ZipFile(batch_pptx.value.path()) as archive:
             presentation=ElementTree.fromstring(archive.read('ppt/presentation.xml'))
             assert len(presentation.find('{*}sldIdLst'))==6 and archive.testzip() is None
-            if ppt_lesson in magnet_sound:
+            if ppt_lesson in deep_studio:
                 for num in range(2,6):
                     png=archive.read(f'ppt/media/image{num}.png')
                     assert int.from_bytes(png[16:20],'big')==1920 and int.from_bytes(png[20:24],'big')==1080
@@ -2094,13 +2175,29 @@ with sync_playwright() as pw:
                     target=next(el.get('Target') for el in rels if el.get('TargetMode')=='External')
                     query=parse_qs(urlparse(target).query)
                     assert query['lesson']==[ppt_lesson] and query['embed']==['1'] and query['act']==[str(num-1)]
-                print('磁与声六页课件与四张高清截图通过',ppt_lesson,flush=True)
+                print('六页课件与四张高清截图通过',ppt_lesson,flush=True)
             for num, expected_fault in exp_faults:
                 rels=ElementTree.fromstring(archive.read(f'ppt/slides/_rels/slide{num}.xml.rels'))
                 target=next(el.get('Target') for el in rels if el.get('TargetMode')=='External')
                 assert parse_qs(urlparse(target).query)['fault']==[expected_fault]
                 assert len(archive.read(f'ppt/media/image{num}.png'))>15000
     assert not errors,errors
+
+    # The studio loop covers the 40 expanded lessons. Also boot every legacy
+    # lesson from an embedded whiteboard link to catch catalog-to-engine drift.
+    entries=page.evaluate("async () => (await import('./data/textbook_2022.js')).TEXTBOOK_VOLUMES.flatMap(volume => volume.units.flatMap(unit => unit.lessons.map(lesson => [lesson.id, lesson.presetEngine])))")
+    assert len(entries)==61 and len({engine for _,engine in entries})==10 and all(engine!='ai_sandbox' for _,engine in entries)
+    for legacy, engine in entries:
+        if legacy in batch:
+            continue
+        page.goto(BASE+f'?lesson={legacy}&mode=whiteboard&embed=1',wait_until='domcontentloaded')
+        page.wait_for_function("([id,engine]) => qa.labLesson?.id===id && qa.activeEngine===engine && document.querySelector('.whiteboard-mode')",arg=[legacy,engine])
+        if engine=='solar_sandbox':
+            expect(page.frame_locator('#sandboxFrame').locator('canvas[data-engine]')).to_be_visible()
+        else:
+            expect(page.locator('#threeContainer canvas')).to_be_visible()
+    assert not errors,errors
+    print('61 课目录均启动原生离线实验入口，10 引擎 WebGL 挂载通过',flush=True)
 
     # Check the rendered review desk without approving or publishing any template.
     review=browser.new_page(ignore_https_errors=True)
