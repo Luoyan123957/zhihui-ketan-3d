@@ -9,6 +9,7 @@
   <script type="importmap">
   {
     "imports": {
+      "./data/family_quiz.js": "./data/family_quiz.js?v=home-school-v1",
       "./data/measurement.js": "./data/measurement.js?v=demo-pro-v1",
       "three": "./vendor/three-r160/three.module.min.js",
       "three/addons/controls/OrbitControls.js": "./vendor/three-r160/OrbitControls.js",
@@ -41,7 +42,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=demo-pro-v1" />
+  <link rel="stylesheet" href="./style.css?v=home-school-v1" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -102,6 +103,22 @@
 
     <!-- 主体视图区 -->
     <main class="main-stage">
+      <section id="quizPage" class="hidden" aria-labelledby="quizTitle">
+        <header class="family-hero card">
+          <div class="family-kicker">小科智教　/　课后 5 题巩固</div>
+          <h1 id="quizTitle"></h1>
+          <p id="quizStatus" role="status">观察现象，找出证据。答完 5 题，还能回到 3D 实验台验证你的想法。</p>
+          <div class="family-actions">
+            <button id="drawQuiz" class="btn primary">开始 5 题闯关</button>
+            <button id="copyScore" class="btn secondary hidden">📋 复制成绩单发家长群</button>
+            <a id="quizPreview" class="btn secondary">🌱 先去预习</a>
+          </div>
+        </header>
+        <form id="quizForm" class="hidden">
+          <div id="quizQuestions"></div>
+          <button id="gradeQuiz" class="btn primary full-width">提交答案 · 0 / 5</button>
+        </form>
+      </section>
       <section id="stepView1" class="step-view active">
         <section id="agentFloatingBar" class="agent-hero" aria-labelledby="agentHeroTitle">
           <h1 id="agentHeroTitle"><img src="./icon.svg?v=atom-loader" alt="" width="44" height="44">Hi，我是小科智教</h1>
@@ -281,6 +298,14 @@
 
       <!-- ================= 步骤三：3D 交互实验台 + AI 课堂协同（两栏大屏） ================= -->
       <section id="stepView3" class="step-view">
+        <header id="previewCard" class="family-hero card hidden">
+          <div class="family-kicker">🏠 课前动手预习卡</div>
+          <h1 id="previewTitle"></h1>
+          <p>家长小贴士 · 让孩子先猜再试，不急着告诉答案。只在屏幕里试错哦！</p>
+          <div id="previewTasks"></div>
+          <div id="reviewTip" role="status"></div>
+          <a class="btn secondary hidden" id="backToScore">← 返回成绩单</a>
+        </header>
         <section id="agentTrace" aria-label="智能体执行轨迹">
           <ol id="traceSteps" tabindex="0" aria-label="备课流程"></ol>
           <details class="trace-bar">
@@ -299,7 +324,7 @@
                 <button type="button" class="btn small secondary board-only" data-sound-toggle aria-pressed="false">🔊</button>
                 <button type="button" id="boardResetBtn" class="btn small secondary board-only">🎯 重置</button>
                 <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
-                <button type="button" class="btn small secondary" data-open-qr aria-haspopup="dialog">📱 扫码同步</button>
+                <button type="button" class="btn small secondary" data-open-qr aria-haspopup="dialog">📱 扫码同步 / 家校共育</button>
                 <button type="button" id="stageEmbedBtn" class="btn small secondary" aria-haspopup="dialog">📤 导出课件 / 教案</button>
                 <button type="button" id="stageWhiteboardBtn" class="btn small primary">🖥️ 进课中白板</button>
               </div>
@@ -437,6 +462,7 @@
             <section id="lessonPlanPanel" class="lesson-plan-card card" role="tabpanel" aria-labelledby="lessonPlanTab">
               <div id="lessonPlanContent" class="lesson-plan-content" tabindex="0" aria-label="本课备课教案"></div>
               <div class="lesson-plan-actions">
+                <a id="openFamilyQuiz" class="btn secondary small hidden" target="_blank" rel="noopener">📝 课后 5 题巩固</a>
                 <button type="button" id="prepExportBtn" class="btn secondary small">🖨️ 打印 A4 教案</button>
               </div>
             </section>
@@ -498,6 +524,16 @@
             </div>
           </aside>
         </div>
+        <section id="checkIn" class="card hidden" aria-label="预习打卡">
+          <label for="discovery">说说你的小发现（选填，不用写姓名）</label>
+          <input id="discovery" maxlength="100" placeholder="我发现了一个小秘密……">
+          <div class="family-actions">
+            <button class="btn primary" id="finishPreview">✅ 完成预习打卡</button>
+            <button class="btn secondary hidden" id="copyPreview">📋 复制打卡文字</button>
+            <a class="btn secondary" id="challengeQuiz">📝 挑战课后 5 道巩固题</a>
+          </div>
+          <p id="previewReceipt" role="status"></p>
+        </section>
       </section>
     </main>
     </div>
@@ -555,18 +591,24 @@
   </div>
 
   <dialog id="classQr" class="class-dialog" aria-labelledby="classQrTitle">
-    <header><h2 id="classQrTitle">📱 一课一码 · 扫码同步</h2><button class="icon-close" aria-label="关闭扫码同步">✕</button></header>
+    <header><h2 id="classQrTitle">📱 扫码同步 / 家校共育</h2><button class="icon-close" aria-label="关闭扫码同步">✕</button></header>
+    <div class="qr-modes" role="group" aria-label="分享模式">
+      <label><input type="radio" name="shareMode" value="board" checked>📺 课中同步</label>
+      <label><input type="radio" name="shareMode" value="preview">🌱 课前预习<small>发家长群</small></label>
+      <label><input type="radio" name="shareMode" value="quiz">📝 课后 5 题巩固<small>发家长群</small></label>
+    </div>
     <strong id="qrLesson"></strong>
-    <canvas aria-label="本课白板二维码"></canvas>
+    <canvas aria-label="本课直达二维码"></canvas>
     <p>手机扫码即开同款 3D 实验台与 AI 苏格拉底助教（免安装）</p>
     <div class="qr-switch">
       <label><input type="radio" name="shareFault" checked> 同步当前错因状态</label>
       <label><input type="radio" name="shareFault"> 纯净实验台</label>
     </div>
     <div class="qr-link">
-      <input aria-label="白板直达链接" readonly>
+      <input aria-label="本课直达链接" readonly>
       <button class="btn primary" aria-live="polite">复制直达链接</button>
     </div>
+    <button id="copyNotice" class="btn secondary full-width" aria-live="polite">📋 复制家长群通知文案</button>
   </dialog>
   <dialog id="measureDialog" class="class-dialog" aria-labelledby="measureTitle">
     <header><h2 id="measureTitle">📊 实测对比</h2><button class="icon-close" aria-label="关闭实测对比">✕</button></header>
@@ -653,6 +695,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=demo-pro-v1"></script>
+  <script type="module" src="./app.js?v=home-school-v1"></script>
 </body>
 </html>

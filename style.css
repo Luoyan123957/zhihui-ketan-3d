@@ -3381,3 +3381,83 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
   .whiteboard-mode #whiteboardControls .class-tools .btn { font-size: 12px; padding-inline: 6px; }
   #voiceForm, #voiceText { max-height: 25vh; overflow: auto; }
 }
+
+/* 家校共育 */
+.qr-modes {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  padding: 4px; margin-bottom: 10px; background: #e6edf8; border-radius: 16px;
+}
+.qr-modes label {
+  display: grid; align-content: center; position: relative; min-height: 48px;
+  border-radius: 12px; font-weight: 700; cursor: pointer;
+}
+.qr-modes input { position: absolute; opacity: 0; }
+.qr-modes label:focus-within { outline: 2px solid var(--primary); }
+.qr-modes label:has(:checked) { background: #fff; color: #184cb7; box-shadow: 0 2px 6px #22376018; }
+.qr-modes small { font-weight: 500; margin-top: 2px; }
+#copyNotice { margin-top: 10px; }
+#classQr canvas:not([hidden]) { width: clamp(240px, min(72vw, 34vh), 400px); }
+#classQr .qr-link input { min-width: 0; }
+#classQr header { padding-block: 10px; }
+#classQr p { margin-block: 6px; }
+
+.family-mode.app-shell { display: block; background: #f1f6fc; }
+.family-mode :is(.app-sidebar, .topbar, #agentTrace, .stage-topbar, #stageDirections, #captureSceneBtn,
+  .prep-tabs, #copilotModeBadge, [data-inquiry-mode=mystery], [data-inquiry-action=record],
+  [data-studio-record], #newSceneRecord, #pendRecordBtn, #earthRecordBtn, #circuitRecordBtn) { display: none !important; }
+.family-mode .workbench { max-width: 1300px; margin: auto; }
+.family-mode .main-stage { padding: clamp(10px, 2vw, 24px); }
+.family-mode .btn { min-height: 44px; text-decoration: none; font-size: 16px; white-space: normal; }
+.family-mode .seg-btn { min-height: 42px; white-space: normal; }
+.family-mode #stepView3 .lab-workspace { height: auto; min-height: 0; gap: 16px; }
+.family-mode #stepView3 .stage-viewport { min-height: clamp(340px, 50vh, 600px); --capture-clearance: 0px; }
+.family-mode #stepView3 .stage-controls { position: static; }
+.family-mode .lab-copilot-col { display: flex; }
+.family-mode #copilotPanel { width: 100%; height: clamp(380px, 70vh, 640px); }
+.family-mode #copilotPanel :is(.chat-msg, .prompt-pill, .mini-sub) { font-size: 15px; color: #354966; }
+.family-mode #copilotPanel .chat-msg.user { color: white; }
+.family-mode #chatInput { min-width: 0; font-size: 16px; }
+.family-hero, #checkIn, #quizQuestions fieldset {
+  padding: clamp(16px, 2vw, 26px); font-size: 16px; line-height: 1.6; overflow-wrap: anywhere;
+}
+.family-hero { background: linear-gradient(115deg, #fff 30%, #e2f8f3); }
+.family-hero h1 { font-size: clamp(23px, 3vw, 32px); margin: 4px 0 0 -.5em; line-height: 1.4; }
+.family-hero p { margin: 6px 0 12px; color: #405477; }
+.family-kicker, #quizQuestions legend span { color: #09695e; font-weight: 700; font-size: 15px; }
+.family-actions, #previewTasks { display: flex; flex-wrap: wrap; gap: 10px; }
+#previewTasks label {
+  display: flex; align-items: center; gap: 10px; flex: 1 1 370px; cursor: pointer;
+  background: #fff; border: 1px solid #c2dedc; border-radius: 12px; padding: 9px 12px;
+}
+#previewTasks input, #quizQuestions input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+#previewTasks label:has(:checked), #previewReceipt:not(:empty), #reviewTip:not(:empty) {
+  background: #dbf7ed; color: #065d55; border-radius: 12px; padding: 10px 12px;
+}
+#reviewTip:not(:empty) { margin-block: 12px; }
+#discovery {
+  display: block; width: 100%; padding: 12px; border: 1px solid #c2d0e4;
+  border-radius: 10px; font-size: 16px; margin: 10px 0 14px;
+}
+#previewReceipt:empty { display: none; }
+#quizPage { margin: 0 auto; width: min(100%, 760px); }
+#quizStatus { font-size: 18px; font-weight: 600; }
+#quizQuestions fieldset { min-width: 0; margin: 16px 0; }
+#quizQuestions legend { float: left; width: 100%; font-size: 20px; font-weight: 700; padding: 0 0 12px; }
+#quizQuestions legend span { display: block; margin-bottom: 5px; }
+#quizQuestions label {
+  clear: both; display: flex; align-items: center; gap: 10px; min-height: 52px;
+  margin-top: 8px; padding: 12px; border-radius: 12px; border: 1px solid #d6e1ee;
+  cursor: pointer; font-size: 17px;
+}
+#quizQuestions label:has(:checked) { background: #edf4ff; border-color: #477ae1; }
+#quizQuestions label.right { background: #dcfce7; color: #14532d; border-color: #52bd89; }
+#quizQuestions label.wrong { background: #fff2e7; color: #9a3412; border-color: #fb923c; }
+#gradeQuiz { min-height: 52px; box-shadow: 0 4px 18px #1d4ed833; }
+@media (max-width: 600px) {
+  #classQr { padding-inline: 12px; }
+  .qr-modes label { font-size: 13px; }
+  .family-mode .lab-stage-col { padding: 8px; }
+  .family-mode #stepView3 .stage-viewport { min-height: 365px; }
+  .family-mode .family-actions > * { flex: 1 1 100%; }
+  .family-mode .btn { padding-inline: 10px; }
+}
