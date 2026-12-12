@@ -28,7 +28,7 @@ with sync_playwright() as pw:
     page.on('response', lambda r: errors.append(f'{r.status} {r.url}') if r.status>=400 else None)
     requested=[]
     page.on('request', lambda r: requested.append(r.url))
-    def instrument(r):
+    def instrument_app(r):
         raw=r.fetch()
         r.fulfill(response=raw, body=raw.text()+'\nwindow.qa = appState;')
     def instrument_solar(r):
@@ -38,7 +38,7 @@ with sync_playwright() as pw:
     if OFFLINE:
         page.add_init_script("AbortSignal.timeout = AbortSignal.any = undefined")
         page.route('**/*',lambda route: route.continue_() if route.request.url.startswith(BASE) else route.abort())
-    page.route('**/app.js*',instrument)
+    page.route('**/app.js*',instrument_app)
     page.route('**/data/sandbox_presets.js*',instrument_solar)
     page.add_init_script('''(() => {
       window.viewTransitions = [];
@@ -632,7 +632,7 @@ with sync_playwright() as pw:
     expect(embed_page.locator('[data-inquiry-mode="standard"]')).to_have_attribute('aria-pressed','true')
     dock_fits(embed_page)
     comparison=embed_page.locator('#boardComparisonBtn')
-    expect(comparison).to_have_text('📊 实测对比 (0)')
+    expect(comparison).to_have_text('📋 实验记录 (0)')
     expect(embed_page.locator('#boardComparison')).to_be_hidden()
     comparison.click()
     expect(embed_page.locator('#boardComparisonEmpty')).to_be_visible()
@@ -642,17 +642,17 @@ with sync_playwright() as pw:
     embed_page.emulate_media(reduced_motion='no-preference')
     embed_page.locator('#pendSpeedBtn').click()
     embed_page.locator('#pendTimerBtn').click()
-    expect(comparison).to_have_text('📊 实测对比 (1)',timeout=20000)
+    expect(comparison).to_have_text('📋 实验记录 (1)',timeout=20000)
     expect(embed_page.locator('#boardComparisonRows tr')).to_have_count(1)
     expect(embed_page.locator('#boardComparisonRows')).to_contain_text('15 秒实测')
     whiteboard(embed_page,embed=True)
     dock_fits(embed_page)
     for _ in range(5):
         embed_page.locator('#pendRecordBtn').click()
-    expect(comparison).to_have_text('📊 实测对比 (6)')
+    expect(comparison).to_have_text('📋 实验记录 (6)')
     expect(embed_page.locator('#boardComparisonRows tr')).to_have_count(5)
     embed_page.locator('#boardClearRecordsBtn').click()
-    expect(comparison).to_have_text('📊 实测对比 (0)')
+    expect(comparison).to_have_text('📋 实验记录 (0)')
     expect(embed_page.locator('#boardComparisonEmpty')).to_be_visible()
     embed_page.locator('#boardCloseComparisonBtn').click()
     expect(comparison).to_be_focused()
@@ -1166,7 +1166,7 @@ with sync_playwright() as pw:
     page.locator('#clearRecordsBtn').click()
     page.locator('#stageWhiteboardBtn').click()
     page.locator('#mechanicsStart').click()
-    expect(page.locator('#boardComparisonBtn')).to_have_text('📊 实测对比 (1)')
+    expect(page.locator('#boardComparisonBtn')).to_have_text('📋 实验记录 (1)')
     page.locator('#boardComparisonBtn').click()
     expect(page.locator('#boardComparisonRows')).to_contain_text('斜面拉力')
     whiteboard()
@@ -1741,7 +1741,7 @@ with sync_playwright() as pw:
     agent.on('response',lambda r: errors.append(f'{r.status} {r.url}') if r.status>=400 else None)
     if OFFLINE:
         agent.route('**/*',lambda route: route.continue_() if route.request.url.startswith(BASE) else route.abort())
-    agent.route('**/app.js*',instrument)
+    agent.route('**/app.js*',instrument_app)
     agent.route('**/api/config-status',lambda route: route.fulfill(status=200,content_type='text/plain',body='static'))
     free_calls=[]
     route_calls=[]
@@ -1819,6 +1819,8 @@ with sync_playwright() as pw:
     agent.locator('#agentGoalInput').fill('备一节《简易电路》，生成课堂剧本')
     agent.locator('#runAgentPrepBtn').click()
     expect(agent.locator('#stageLessonTitle')).to_have_text('简易电路')
+    expect(agent.locator('#traceSteps li').first).to_contain_text('prep_builtin')
+    expect(agent.locator('#traceSteps li').first).to_contain_text('识别为备课')
     expect(agent.locator('#lessonPlaybookSection .playbook-act').first).to_contain_text('先预测灯泡状态')
     expect(agent.locator('#homeInquiry')).to_be_hidden()
 
@@ -2212,6 +2214,115 @@ with sync_playwright() as pw:
             expect(page.locator('#threeContainer canvas')).to_be_visible()
     assert not errors,errors
     print('61 课目录均启动原生离线实验入口，10 引擎 WebGL 挂载通过',flush=True)
+
+    # Classroom tools use the real scenes. Only the speech device and cloud replies are simulated.
+    demo=browser.new_page(viewport={'width':1280,'height':720},reduced_motion='reduce')
+    demo.on('pageerror',lambda e: errors.append(str(e)))
+    demo.on('console',lambda m: errors.append(m.text) if m.type=='error' else None)
+    demo.route('**/app.js*',instrument_app)
+    # Chrome rechecks the site icon after a connection change.
+    demo.route('**/icon.svg*',lambda route:route.fulfill(path='public/icon.svg'))
+    demo.add_init_script("""AbortSignal.timeout = AbortSignal.any = undefined;
+        window.SpeechRecognition = class {
+          start() { window.mic=this; }
+          abort() { this.onend(); }
+        };""")
+    posts=[]
+    def demo_chat(route):
+        if route.request.method=='GET':
+            route.fulfill(json={'provider':'deepseek','available':True,'dailyLimit':30})
+            return
+        data=route.request.post_data_json
+        posts.append(data)
+        answer=({'cause':'第二组读数偏低','fix':'统一浇水量并复测','ask':'三组计时一样吗？'}
+                if '疑似操作错因' in data['messages'][0]['content'] else {'reply':'已切换','control':{'faultType':'soil_unequal_water'}})
+        route.fulfill(json={'choices':[{'message':{'content':json.dumps(answer)}}]})
+    demo.route('**/api/chat',demo_chat)
+    demo.goto(BASE+'?lesson=4b-u3-l3&mode=whiteboard',wait_until='networkidle')
+    demo.wait_for_function('qa.activeScene?.getState().mode==="soil_drainage" && qa.liveMode')
+    if OFFLINE:
+        demo.context.set_offline(True)
+    for width,height in ((1280,720),(1920,1080)):
+        demo.set_viewport_size({'width':width,'height':height})
+        dock_fits(demo)
+        assert demo.evaluate("""() => [...document.querySelectorAll('.class-tools button,#whiteboardBtn')].every(b=>{
+          const r=b.getBoundingClientRect();
+          return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        })""")
+        demo.click('#whiteboardControls [data-open-measure]')
+        expect(demo.locator('#measureUnit')).to_have_value('mL')
+        demo.click('#fillSamples')
+        expect(demo.locator('#measureChart rect.measured')).to_have_count(3)
+        expect(demo.locator('#measureChart path')).to_have_attribute('stroke-dasharray','5 4')
+        demo.keyboard.press('Escape')
+        demo.click('#whiteboardControls [data-open-qr]')
+        assert demo.locator('#classQr canvas').evaluate("e=>e.width>=240 && e.clientWidth>=240")
+        demo.click('#classQr .icon-close')
+    demo.click('#voiceBtn')
+    assert demo.evaluate("mic.lang==='zh-CN' && mic.interimResults")
+    demo.evaluate("mic.onresult({results:[[{transcript:'模拟土壤'}]]})")
+    expect(demo.locator('#voiceText')).to_contain_text('模拟土壤')
+    demo.evaluate("mic.onresult({results:[Object.assign([{transcript:'模拟三组倒入的水量或土量不等'}],{isFinal:true})]})")
+    demo.wait_for_function('qa.activeScene.getState().unfair===true')
+    expect(demo.locator('#voiceText')).to_contain_text('已模拟')
+    demo.click('#whiteboardControls [data-open-qr]')
+    link=demo.locator('#classQr [readonly]').input_value()
+    params=parse_qs(urlparse(link).query)
+    assert link.startswith(BASE) and params['lesson']==['4b-u3-l3'] and params['act']==['1'] and params['fault']==['soil_unequal_water']
+    demo.locator('#classQr [name=shareFault]').last.check()
+    clean=demo.locator('#classQr [readonly]').input_value()
+    assert 'fault=none' in clean and 'inquiry=standard' in clean
+    demo.keyboard.press('Escape')
+    demo.click('#voiceBtn')
+    demo.evaluate("mic.onerror({error:'not-allowed'})")
+    expect(demo.locator('#voiceChoices button')).to_have_count(3)
+    demo.locator('#voiceChoices button').nth(1).click()
+    demo.wait_for_function('qa.activeScene.getState().faultType==="none" && !qa.inquiry.repairing')
+    demo.keyboard.press('Escape')
+    demo.evaluate('window.SpeechRecognition=window.webkitSpeechRecognition=undefined')
+    demo.click('#voiceBtn')
+    expect(demo.locator('#voiceForm')).to_be_visible()
+    demo.keyboard.press('Escape')
+    expect(demo.locator('#voiceBubble')).to_be_hidden()
+    demo.click('#whiteboardControls [data-open-measure]')
+    demo.click('#fillSamples')
+    demo.fill('#idealValue','50')
+    demo.locator('.group-values input').nth(1).fill('40')
+    expect(demo.locator('#measureChart')).to_contain_text('-20%')
+    demo.click('#diagnose')
+    expect(demo.locator('#diagnosisCards article')).to_have_count(3)
+    expect(demo.locator('#diagnosisStatus')).to_contain_text('本课规则' if OFFLINE else '实时 AI')
+    assert len(posts)==(0 if OFFLINE else 3),posts
+    demo.click('#syncDiagnosis')
+    demo.click('#measureDialog .icon-close')
+    demo.context.set_offline(False)
+    demo.click('#whiteboardBtn')
+    expect(demo.locator('#traceSteps .checked')).to_contain_text('已人工校验 · 已保存')
+    with demo.expect_download() as report:
+        demo.click('#prepExportBtn')
+    content=report.value.path().read_text(encoding='utf8')
+    assert '科学思维误差诊断' in content and '-20%' in content and '课堂示范' in content
+    demo.goto(link)
+    demo.wait_for_function('qa.activeScene?.getState().unfair===true')
+    demo.goto(clean)
+    demo.wait_for_function('qa.activeScene?.getState().faultType==="none"')
+    demo.goto(BASE+'?lesson=3a-u1-l2')
+    demo.click('#generateDirectionsBtn')
+    expect(demo.locator('#stepView2 #traceSteps li')).to_have_count(5)
+    demo.click('#buildLabBtn')
+    expect(demo.locator('#stepView3 #traceSteps .pending')).to_be_visible()
+    demo.locator('[data-playbook-card] details summary').first.click()
+    demo.locator('[data-act-field=teacherSay]').first.fill('沸腾时温度还会继续升高吗？')
+    expect(demo.locator('#traceSteps .checked')).to_contain_text('已人工校验 · 已保存')
+    demo.click('#recordsTab')
+    demo.click('#recordsPanel [data-open-measure]')
+    expect(demo.locator('#idealValue')).to_have_value('100')
+    demo.keyboard.press('Escape')
+    demo.set_viewport_size({'width':390,'height':844})
+    demo.wait_for_function('document.documentElement.scrollWidth===390 && traceSteps.scrollWidth>traceSteps.clientWidth',timeout=4000)
+    demo.close()
+    assert not errors,errors
+    print('白板语音及兜底、三组误差与诊断、A4 同步、扫码复现、五节点留痕通过',flush=True)
 
     # Check the rendered review desk without approving or publishing any template.
     review=browser.new_page(ignore_https_errors=True)

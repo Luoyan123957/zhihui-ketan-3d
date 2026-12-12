@@ -25,7 +25,7 @@ export { studentQuestion };
 
 export function buildLessonHtml({
   lesson, volume, unit, edition, coreConcept, crossConcept, gradeBand, direction, customNote,
-  playbook = null, records = [], inquiryTrials = [], inquiryCases = [], summaryText = '', whiteboardUrl, embedUrl
+  playbook = null, records = [], inquiryTrials = [], inquiryCases = [], summaryText = '', diagnosis = '', whiteboardUrl, embedUrl
 }) {
   const notes = buildLessonNotes(lesson, direction);
   const resolvedPlaybook = (playbook && Array.isArray(playbook.acts) && playbook.acts.length)
@@ -77,6 +77,7 @@ export function buildLessonHtml({
   ${rows ? `<table class="records"><thead><tr><th scope="col">序号</th><th scope="col">实验条件</th>
   <th scope="col">实测现象与读数</th><th scope="col">课堂记录结论</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>本轮尚无实测记录。</p>'}
   ${summaryText ? `<p class="summary">${text(summaryText)}</p>` : ''}</section>
+  ${diagnosis ? `<section><h2>科学思维误差诊断</h2><p class="summary">${text(diagnosis)}</p></section>` : ''}
   <section><h2>五、双向错因探究与破案复盘</h2>
   ${trials ? `<h3>正向试错</h3><ul>${trials}</ul>` : ''}
   ${cases ? `<h3>逆向溯源</h3><ul>${cases}</ul>` : ''}
