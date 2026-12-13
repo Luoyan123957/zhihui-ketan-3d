@@ -555,6 +555,21 @@ button, input, select, textarea {
   font-size: 14px;
   line-height: 1.55;
 }
+.prep-composer { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+.prep-composer #agentGoalInput { flex: 1 1 240px; min-width: 0; }
+#prepTags { display: contents; }
+.prep-tag, #agentFloatingBar .agent-demo-chip[aria-pressed="true"] {
+  border: 1px solid #93C5FD; color: #1D4ED8; background: #EFF6FF;
+}
+.prep-tag {
+  display: inline-flex; align-items: center; gap: 4px; border-radius: 10px;
+  padding: 2px 3px 2px 10px; font-size: 13px; font-weight: 500; white-space: nowrap;
+}
+.prep-tag button {
+  border: 0; border-radius: 7px; background: transparent; color: inherit;
+  width: 26px; height: 26px; padding: 0; font-size: 17px; cursor: pointer;
+}
+.prep-tag button:hover, .prep-tag button:focus-visible { background: #dbeafe; }
 #agentGoalInput:focus { outline: none; }
 #agentGoalInput::placeholder { color: #64748b; }
 .agent-input-tools, .agent-demo-chips, .agent-submit-tools { display: flex; align-items: center; gap: 8px; }
