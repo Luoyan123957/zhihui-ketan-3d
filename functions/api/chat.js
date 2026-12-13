@@ -1,20 +1,7 @@
-const DAILY_LIMIT = 30;
 const MAX_BODY_BYTES = 96 * 1024;
 const MAX_TOKENS = 8192;
 const UPSTREAM_TIMEOUT_MS = 30000;
-const DEFAULT_BASE = 'https://api.deepseek.com/v1';
-
-const CREATE_QUOTA_TABLE_SQL =
-  'CREATE TABLE IF NOT EXISTS ai_daily_quota (bucket TEXT PRIMARY KEY, day INTEGER NOT NULL, used INTEGER NOT NULL CHECK (used > 0))';
-const CREATE_QUOTA_INDEX_SQL =
-  'CREATE INDEX IF NOT EXISTS ai_daily_quota_day ON ai_daily_quota (day)';
-
-const INSERT_QUOTA_SQL = `
-      INSERT INTO ai_daily_quota (bucket, day, used) VALUES (?, ?, 1)
-      ON CONFLICT(bucket) DO UPDATE SET used = used + 1 WHERE used < ?
-      RETURNING used`;
-
-const memoryQuotas = new Map();
+const DEFAULT_BASE = 'https://api.deepseek.com';
 
 function cleanEnvString(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -58,132 +45,15 @@ function describeUpstreamStatus(status) {
   return map[status] || '上游接口返回异常';
 }
 
-function json(body, status = 200, remaining, reset, retryAfter, extraHeaders) {
-  const headers = new Headers({
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
   });
-  if (remaining !== undefined) headers.set('X-RateLimit-Remaining', String(remaining));
-  if (reset !== undefined) headers.set('X-RateLimit-Reset', String(reset));
-  if (retryAfter !== undefined) headers.set('Retry-After', String(retryAfter));
-  if (extraHeaders && typeof extraHeaders === 'object') {
-    for (const [k, v] of Object.entries(extraHeaders)) {
-      if (v !== undefined && v !== null) headers.set(k, String(v));
-    }
-  }
-  return new Response(JSON.stringify(body), { status, headers });
 }
 
-function clientIp(request) {
-  const ip = request?.headers?.get?.('CF-Connecting-IP');
-  return ip && /^[\da-f:.]{3,45}$/i.test(ip) ? ip.toLowerCase() : null;
-}
-
-const LOCAL_OFFSET_SECONDS = 8 * 3600;
-
-// The classroom quota follows midnight in UTC+8 on every edge.
-function quotaDay() {
-  return Math.floor((Date.now() / 1000 + LOCAL_OFFSET_SECONDS) / 86400);
-}
-
-function quotaReset(day) {
-  return (day + 1) * 86400 - LOCAL_OFFSET_SECONDS;
-}
-
-async function quotaBucket(ip, day) {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(day + ':' + ip));
-  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-async function ensureQuotaTable(db) {
-  if (!db) return false;
-  for (const sql of [CREATE_QUOTA_TABLE_SQL, CREATE_QUOTA_INDEX_SQL]) {
-    const stmt = typeof db.prepare === 'function' ? db.prepare(sql) : null;
-    if (stmt && typeof stmt.run === 'function') {
-      await stmt.run();
-    } else if (typeof db.exec === 'function') {
-      await db.exec(sql);
-    } else {
-      throw new Error('D1 schema initializer unavailable');
-    }
-  }
-  return true;
-}
-
-function consumeMemoryQuota(bucket, day) {
-  if (memoryQuotas.size > 2000) {
-    for (const [key, entry] of memoryQuotas.entries()) {
-      if (!entry || entry.day < day) memoryQuotas.delete(key);
-    }
-  }
-  const existing = memoryQuotas.get(bucket);
-  const current = existing && existing.day === day ? existing.used : 0;
-  if (current >= DAILY_LIMIT) return null;
-  const next = current + 1;
-  memoryQuotas.set(bucket, { day, used: next });
-  return { used: next };
-}
-
-function createTimeoutSignal(ms) {
-  try {
-    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-      const signal = AbortSignal.timeout(ms);
-      if (signal) return { signal, cleanup: () => {} };
-    }
-  } catch {
-    // Fallback to AbortController + setTimeout on runtimes without AbortSignal.timeout.
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => {
-    try {
-      controller.abort(new DOMException('TimeoutError', 'TimeoutError'));
-    } catch {
-      controller.abort();
-    }
-  }, ms);
-  return {
-    signal: controller.signal,
-    cleanup: () => clearTimeout(timer)
-  };
-}
-
-export async function onRequestGet(context) {
-  try {
-    const env = context?.env || {};
-    const request = context?.request;
-    const available = Boolean(cleanEnvString(env.DEEPSEEK_API_KEY));
-    const status = { available, provider: 'deepseek', dailyLimit: DAILY_LIMIT };
-    if (!available) return json(status);
-
-    const ip = clientIp(request);
-    if (env.AI_QUOTA && ip) {
-      try {
-        const day = quotaDay();
-        const bucket = await quotaBucket(ip, day);
-        const queryQuota = () =>
-          env.AI_QUOTA.prepare('SELECT used FROM ai_daily_quota WHERE bucket = ?').bind(bucket).first();
-        let row;
-        try {
-          row = await queryQuota();
-        } catch (err) {
-          if (/no such table/i.test(String(err?.message || err))) {
-            await ensureQuotaTable(env.AI_QUOTA);
-            row = await queryQuota();
-          } else {
-            throw err;
-          }
-        }
-        return json(status, 200, DAILY_LIMIT - (row?.used ?? 0), quotaReset(day));
-      } catch {
-        // Keep the probe silent when the quota store is unreachable.
-      }
-    }
-    return json(status, 200, undefined, undefined, undefined, { 'X-AI-Quota-Ready': '0' });
-  } catch {
-    return json({ available: false, provider: 'deepseek', dailyLimit: DAILY_LIMIT }, 200, undefined, undefined, undefined, {
-      'X-AI-Quota-Ready': '0'
-    });
-  }
+export function onRequestGet({ env }) {
+  return json({ available: Boolean(cleanEnvString(env?.DEEPSEEK_API_KEY)), provider: 'deepseek' });
 }
 
 async function readPayload(request) {
@@ -205,6 +75,17 @@ async function readPayload(request) {
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length))) ?? {};
 }
 
+// Only teacher conversations use the action protocol. Quiz and lesson tools keep their own formats.
+const TEACHER_TOOLS = `用自然中文回复。问候、科学问答、教法讨论、假设和否定请求都只回复正文，绝不调用工具。
+仅当明确要求备某课、打开或操作实验时，在正文末尾另起一行输出
+[[ACTION:{"type":"open_lesson","lessonId":"目录中的ID","mode":"standard","params":{}}]]
+mode 可为 standard 正常演示、trial 模拟做错、mystery 大家来找错。只调参数时可省略 mode。参数按提供的定义填写。
+例如“帮我备《摆的快慢》”用 5a-u3-l3 的 open_lesson；“打开简易电路演示电池反接”用 4b-u2-l2，mode 为 trial，params 为 {"faultType":"reverse_battery"}。
+仅索取材料时不要打开实验台，输出
+[[ACTION:{"type":"show_resource","lessonId":"目录中的ID","resources":["pptx","family"]}]]
+只列实际需要的资源。可用 pptx 六页课件、family 家校二维码、worksheet A4教案、playbook 四幕剧本、measure 实测、records 记录表、whiteboard 白板、exportMenu 截图。
+同时索取实验和资源可依次输出两行。结合上下文选择准确课程，无法确定时自然追问，不猜 ID。不把指令放进代码块，不声称已下载或发群。`;
+
 export async function onRequestPost(context) {
   const env = context?.env || {};
   const request = context?.request;
@@ -213,20 +94,15 @@ export async function onRequestPost(context) {
   const secrets = [rawKey, key].filter(Boolean);
 
   try {
-    if (!key) {
-      return json({ error: '免费 AI 通道尚未启用，可以在「API 设置」填写自有 Key。', stage: 'config' }, 503);
+    if (!key && !context.forwardChat) {
+      return json({ error: '对话服务尚未启用。', stage: 'config' }, 503);
     }
     if (/[\r\n\0]/.test(key)) {
-      return json({ error: '免费 AI 通道密钥配置包含非法换行符，请联系站点维护者。', stage: 'config' }, 503);
+      return json({ error: '对话服务密钥配置包含非法换行符，请联系站点维护者。', stage: 'config' }, 503);
     }
-    if (!env.AI_QUOTA) {
-      return json({ error: '免费 AI 额度服务暂不可用，请稍后再试或使用自有 Key。', stage: 'quota' }, 503);
-    }
-
     const origin = request?.headers?.get?.('Origin');
-    const ip = clientIp(request);
-    if (!ip || (origin && origin !== new URL(request.url).origin)) {
-      return json({ error: '请在小科智教站内使用免费 AI 通道。', stage: 'auth' }, 403);
+    if (origin && origin !== new URL(request.url).origin) {
+      return json({ error: '请在小科智教站内使用对话服务。', stage: 'auth' }, 403);
     }
     if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
       return json({ error: '请求格式应为 application/json。', stage: 'request' }, 415);
@@ -241,13 +117,20 @@ export async function onRequestPost(context) {
     if (body === null) return json({ error: '对话内容过长，请缩短后重试。', stage: 'request' }, 413);
 
     const { messages, temperature = 0.4, max_tokens = 1024, response_format } = body;
-    if (!Array.isArray(messages) || !messages.length || messages.length > 25 ||
+    if (!Array.isArray(messages) || !messages.length ||
       !messages.every((msg) => msg && ['system', 'user', 'assistant'].includes(msg.role) && typeof msg.content === 'string' && msg.content.trim()) ||
       !messages.some((msg) => msg.role === 'user') || !Number.isFinite(temperature) || temperature < 0 || temperature > 2 ||
       !Number.isInteger(max_tokens) || max_tokens < 1 || max_tokens > MAX_TOKENS ||
       (response_format !== undefined && !['text', 'json_object'].includes(response_format?.type))) {
       return json({ error: '对话消息或模型参数无效。', stage: 'request' }, 400);
     }
+
+    if (body.agent === 'teacher' && messages[0].role === 'system') {
+      messages[0].content = TEACHER_TOOLS + '\n' + messages[0].content;
+    }
+
+    // Local preview can relay the validated conversation to the hosted API.
+    if (context.forwardChat) return context.forwardChat(body);
 
     let endpoint;
     try {
@@ -256,73 +139,14 @@ export async function onRequestPost(context) {
       endpoint = base.href.replace(/\/+$/, '');
       if (!endpoint.endsWith('/chat/completions')) endpoint += '/chat/completions';
     } catch {
-      return json({ error: '免费 AI 通道配置有误，请联系站点维护者。', stage: 'config' }, 503);
+      return json({ error: '对话服务配置有误，请联系站点维护者。', stage: 'config' }, 503);
     }
 
-    let remaining;
-    let quotaFallback = false;
-    const day = quotaDay();
-    const reset = quotaReset(day);
-    try {
-      const bucket = await quotaBucket(ip, day);
-      const reserveQuota = () => env.AI_QUOTA.prepare(INSERT_QUOTA_SQL).bind(bucket, day, DAILY_LIMIT).first();
-      let row;
-      try {
-        row = await reserveQuota();
-      } catch {
-        try {
-          await ensureQuotaTable(env.AI_QUOTA);
-          row = await reserveQuota();
-        } catch {
-          quotaFallback = true;
-          row = consumeMemoryQuota(bucket, day);
-        }
-      }
-
-      const quotaHeaders = quotaFallback ? { 'X-AI-Quota-Mode': 'memory-fallback' } : undefined;
-      if (!row) {
-        const retryAfter = Math.max(1, Math.ceil(reset - Date.now() / 1000));
-        return json(
-          {
-            error: '今天的 30 轮免费 AI 已用完。明天可继续体验，也可以在「API 设置」填写自有 Key。',
-            stage: 'quota',
-            remaining: 0
-          },
-          429,
-          0,
-          reset,
-          retryAfter,
-          quotaHeaders
-        );
-      }
-      remaining = DAILY_LIMIT - row.used;
-      if (!quotaFallback && typeof context?.waitUntil === 'function' && row.used === 1 && Math.random() < 0.05) {
-        try {
-          context.waitUntil(
-            env.AI_QUOTA.prepare('DELETE FROM ai_daily_quota WHERE day < ?').bind(day - 1).run().catch(() => {})
-          );
-        } catch {
-          // Ignore waitUntil scheduling errors.
-        }
-      }
-    } catch (err) {
-      return json(
-        {
-          error: '免费 AI 额度服务暂不可用，请稍后再试或使用自有 Key。',
-          stage: 'quota',
-          detail: sanitizeText(err?.message || String(err), secrets)
-        },
-        503
-      );
-    }
-
-    const extraHeaders = quotaFallback ? { 'X-AI-Quota-Mode': 'memory-fallback' } : undefined;
     const model = cleanEnvString(env.DEEPSEEK_MODEL) || 'deepseek-chat';
-    let signal;
-    let cleanup = () => {};
-
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
     try {
-      ({ signal, cleanup } = createTimeoutSignal(UPSTREAM_TIMEOUT_MS));
       const upstream = await fetch(endpoint, {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
@@ -342,14 +166,9 @@ export async function onRequestPost(context) {
           {
             error: `上游 DeepSeek 返回异常重定向 (${upstream.status})，已拦截。`,
             stage: 'upstream',
-            upstreamStatus: upstream.status,
-            remaining
+            upstreamStatus: upstream.status
           },
-          502,
-          remaining,
-          reset,
-          undefined,
-          extraHeaders
+          502
         );
       }
 
@@ -360,17 +179,12 @@ export async function onRequestPost(context) {
           typeof rawCode === 'string' && /^[a-zA-Z0-9_.-]{1,48}$/.test(rawCode) ? rawCode : undefined;
         return json(
           {
-            error: `上游 DeepSeek 返回 ${upstream.status}（${describeUpstreamStatus(upstream.status)}），请稍后再试或改用自有 Key。`,
+            error: `上游 DeepSeek 返回 ${upstream.status}（${describeUpstreamStatus(upstream.status)}），请稍后再试。`,
             stage: 'upstream',
             upstreamStatus: upstream.status,
-            ...(safeCode ? { upstreamCode: safeCode } : {}),
-            remaining
+            ...(safeCode ? { upstreamCode: safeCode } : {})
           },
-          502,
-          remaining,
-          reset,
-          undefined,
-          extraHeaders
+          502
         );
       }
 
@@ -380,14 +194,9 @@ export async function onRequestPost(context) {
         return json(
           {
             error: 'DeepSeek 暂未生成有效回复，请稍后再试。',
-            stage: 'upstream',
-            remaining
+            stage: 'upstream'
           },
-          502,
-          remaining,
-          reset,
-          undefined,
-          extraHeaders
+          502
         );
       }
 
@@ -395,14 +204,9 @@ export async function onRequestPost(context) {
         {
           model,
           choices: [{ message: { role: 'assistant', content }, finish_reason: result.choices[0].finish_reason }],
-          usage: result.usage,
-          remaining
+          usage: result.usage
         },
-        200,
-        remaining,
-        reset,
-        undefined,
-        extraHeaders
+        200
       );
     } catch (err) {
       const timedOut = Boolean(
@@ -410,34 +214,25 @@ export async function onRequestPost(context) {
       );
       if (timedOut) {
         return json(
-          { error: 'DeepSeek 回复超时，请稍后再试。', stage: 'upstream', remaining },
-          504,
-          remaining,
-          reset,
-          undefined,
-          extraHeaders
+          { error: 'DeepSeek 回复超时，请稍后再试。', stage: 'upstream' },
+          504
         );
       }
       return json(
         {
           error: '暂时无法连接 DeepSeek，请稍后再试。',
           stage: 'upstream',
-          detail: sanitizeText(err?.message || String(err), secrets),
-          remaining
+          detail: sanitizeText(err?.message || String(err), secrets)
         },
-        502,
-        remaining,
-        reset,
-        undefined,
-        extraHeaders
+        502
       );
     } finally {
-      cleanup();
+      clearTimeout(timer);
     }
   } catch (err) {
     return json(
       {
-        error: '免费 AI 通道内部处理异常，请稍后再试。',
+        error: '对话服务内部处理异常，请稍后再试。',
         stage: 'internal',
         detail: sanitizeText(err?.message || String(err), secrets)
       },

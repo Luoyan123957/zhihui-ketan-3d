@@ -42,7 +42,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=studio-clean-v2" />
+  <link rel="stylesheet" href="./style.css?v=inquiry-v1" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -57,23 +57,41 @@
         <img class="brand-logo" src="./icon.svg?v=atom-loader" alt="" width="36" height="36">
         <div class="brand-text">
           <h1>小科智教</h1>
-          <p>科学 3D 工作台</p>
+
         </div>
       </div>
       <button type="button" id="sidebarToggleBtn" class="rail-toggle" aria-label="折叠侧栏" aria-expanded="true" aria-controls="sidebarNav">☰</button>
       </div>
-      <button type="button" id="newAgentPrepBtn" class="sidebar-new" aria-label="新建 AI 备课" title="新建 AI 备课">
-        <span aria-hidden="true">＋</span><span class="rail-label">新建 AI 备课</span>
+      <button type="button" id="newAgentPrepBtn" class="sidebar-new" aria-label="新建备课" title="新建备课">
+        <span aria-hidden="true">+</span><span class="rail-label">新建备课</span>
       </button>
       <nav id="sidebarNav" class="sidebar-nav" aria-label="实验与教材">
-        <button type="button" id="galleryNavBtn" data-home-view="gallery" class="rail-item" aria-current="page" aria-label="实验广场" title="实验广场"><span aria-hidden="true">🏠</span><span class="rail-label">实验广场</span></button>
-        <button type="button" id="catalogNavBtn" data-home-view="catalog" class="rail-item" aria-label="教材目录" title="教材目录"><span aria-hidden="true">📚</span><span class="rail-label">教材目录</span></button>
-        <button type="button" id="openSettingsBtn" class="rail-item" aria-label="API 与模式" title="API 与模式"><span aria-hidden="true">⚙️</span><span class="rail-label">API 与模式</span></button>
+        <span class="rail-label history-label">核心栏目</span>
+        <button type="button" class="rail-item" data-section="home" aria-current="page">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H9l-5 4V7a3 3 0 0 1 3-3 M8 9h8 M8 13h5"/></svg>
+          <span>智能备课</span>
+        </button>
+        <button type="button" class="rail-item" data-section="library">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5M12 12v10"/></svg>
+          <span>3D 实验广场</span>
+        </button>
+        <button type="button" class="rail-item" data-section="catalog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></svg>
+          <span>教材目录</span>
+        </button>
+        <button type="button" class="rail-item" data-section="materials">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 4h18v13H3z M12 17v4m-4 0h8M7 9h10M7 13h6"/></svg>
+          <span>课件与教案</span>
+        </button>
+        <button type="button" class="rail-item" data-section="family">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4m-7-2v2m7-7v.1"/></svg>
+          <span>家校共育</span>
+        </button>
+        <span class="rail-label history-label">历史备课</span>
+        <div id="recentPrep" class="recent-prep hidden" role="group" aria-label="继续上次备课"></div>
       </nav>
       <div class="sidebar-foot">
-        <button type="button" id="modeToggleBtn" class="rail-item mode-pill demo" aria-label="当前为演示模式，点击切换">
-          <span class="mode-dot" aria-hidden="true"></span><span id="modeToggleText" class="rail-label">10 大通用 3D 实验引擎 · 驱动 61 节高频实验课</span>
-        </button>
+        <button type="button" id="openSettingsBtn" class="rail-item" aria-label="自定义 API" title="自定义 API"><span aria-hidden="true">⚙</span><span class="rail-label">自定义 API</span></button>
       </div>
     </aside>
 
@@ -122,60 +140,91 @@
         </form>
       </section>
       <section id="stepView1" class="step-view active">
+        <header id="conversationHeader">
+          <h2>新备课对话</h2>
+          <span id="conversationState" role="status">连接中</span>
+          <button type="button" id="browseExperiments" aria-controls="templateGallery">打开 3D 实验库</button>
+        </header>
         <section id="agentFloatingBar" class="agent-hero" aria-labelledby="agentHeroTitle">
-          <h1 id="agentHeroTitle"><img src="./icon.svg?v=atom-loader" alt="" width="44" height="44">Hi，我是小科智教</h1>
+          <h1 id="agentHeroTitle">Hi, 我是小科智教</h1>
+          <div id="conversationHints" role="group" aria-label="试试这样问">
+            <button type="button">打开《摆的快慢》3D 实验</button>
+            <button type="button">演示《简易电路》常见错法</button>
+            <button type="button">帮我做一份五年级科学 PPT</button>
+          </div>
           <div class="agent-input-bar">
-            <textarea id="agentGoalInput" rows="3" placeholder="一句话备课 | 帮我生成五上《摆的快慢》3D 实验与 4 幕错因剧本，重点突破“半摆当一摆”……" aria-label="输入备课需求或科学问题"></textarea>
+            <textarea id="agentGoalInput" rows="3" placeholder="和小科聊聊，或试试“帮我备五上《摆的快慢》”" aria-label="输入备课需求或科学问题"></textarea>
             <div class="agent-input-tools">
-              <div class="agent-demo-chips" role="group" aria-label="试用备课能力">
-                <button type="button" class="agent-demo-chip" data-agent-demo="experiment">🧪 3D 交互实验</button>
-                <button type="button" class="agent-demo-chip" data-agent-demo="circuit">🔍 双向错因探究</button>
-                <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">🎬 4 幕课堂剧本</button>
-                <button type="button" class="agent-demo-chip" data-agent-demo="ppt">📊 整套 PPT 课件</button>
-                <button type="button" class="agent-demo-chip" data-agent-demo="worksheet">📄 A4 实验教案单</button>
-              </div>
               <div class="agent-submit-tools">
                 <button type="button" id="voicePrepBtn" class="btn secondary hidden" aria-label="语音备课" aria-pressed="false" title="语音备课">🎤</button>
                 <button type="button" id="runAgentPrepBtn" class="btn primary" aria-label="发送备课需求" title="发送备课需求">↑</button>
               </div>
             </div>
           </div>
+              <div class="agent-demo-chips" role="group" aria-label="试用备课能力">
+                <button type="button" class="agent-demo-chip" data-agent-demo="experiment">3D 交互实验</button>
+                <button type="button" class="agent-demo-chip" data-agent-demo="circuit">双向错因探究</button>
+                <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">4 幕课堂剧本</button>
+                <button type="button" class="agent-demo-chip" data-agent-demo="ppt">6 页 PPT</button>
+                <button type="button" class="agent-demo-chip" data-agent-demo="worksheet">A4 实验教案</button>
+              </div>
           <ul id="lessonSuggestions" class="lesson-suggestions hidden" aria-label="找课建议"></ul>
-          <section id="homeInquiry" class="home-inquiry hidden" aria-labelledby="homeInquiryTitle">
-            <header>
-              <h2 id="homeInquiryTitle">科学探究对话</h2>
-              <button type="button" id="closeHomeInquiry" class="icon-close" aria-label="关闭探究对话">✕</button>
-            </header>
-            <div id="homeInquiryHistory" class="home-inquiry-history" role="log" aria-label="探究对话记录"></div>
-            <p id="homeInquiryStatus" role="status" hidden></p>
-            <div class="home-inquiry-actions">
-              <button type="button" id="homeInquirySettings" class="btn secondary small hidden">⚙️ 打开 API 设置</button>
-              <button type="button" id="homeInquiryBuildBtn" class="btn secondary small">🧪 直接为这个主题生成 3D 实验</button>
-            </div>
-          </section>
-          <div id="agentRunPanel" class="agent-run-panel hidden" role="status" aria-live="polite"></div>
         </section>
-        <nav class="home-tabs" aria-label="首页视图">
-          <button type="button" data-home-view="gallery" aria-current="page">实验广场</button>
-          <button type="button" data-home-view="catalog">教材目录</button>
-        </nav>
-        <section id="templateGallery" class="template-gallery" aria-label="实验广场">
-          <div id="recentPrep" class="recent-prep hidden" role="group" aria-label="继续上次备课"></div>
+        <section id="featuredLessons" aria-label="精选实验">
+          <div class="hub-heading"><h2>精选 3D 实验</h2><button type="button" id="seeAllLessons">全部实验 →</button></div>
+          <div class="template-grid" id="featuredGrid"></div>
+        </section>
+        <section id="templateGallery" class="hub-page hidden" aria-label="3D 实验广场">
+          <div class="hub-heading"><h1>3D 实验广场 <small id="resultCount"></small></h1>
+            <input type="search" id="librarySearch" placeholder="搜索实验、年级或器材" aria-label="搜索实验">
+          </div>
           <div id="templateFilters" class="template-filters" role="group" aria-label="筛选实验模板">
-            <button type="button" data-template-filter="all" aria-pressed="true">全部模板</button>
-            <button type="button" data-template-filter="flagship" aria-pressed="false">🔥 双向错因旗舰</button>
-            <button type="button" data-template-filter="forces" aria-pressed="false">⚡ 电学与力学</button>
-            <button type="button" data-template-filter="light" aria-pressed="false">🔦 光学</button>
-            <button type="button" data-template-filter="space" aria-pressed="false">🌍 地球与宇宙</button>
-            <button type="button" data-template-filter="thermal" aria-pressed="false">🔥 热学与物质</button>
-            <button type="button" data-template-filter="magnet-sound" aria-pressed="false">🧲 磁与声</button>
-            <button type="button" data-template-filter="engineering-life" aria-pressed="false">🌱 工程与生命</button>
+            <button type="button" data-template-filter="all" aria-pressed="true">全部</button>
+            <button type="button" data-template-filter="flagship" aria-pressed="false">双向错因</button>
+            <button type="button" data-template-filter="forces" aria-pressed="false">电学与力学</button>
+            <button type="button" data-template-filter="light" aria-pressed="false">光学</button>
+            <button type="button" data-template-filter="space" aria-pressed="false">地球与宇宙</button>
+            <button type="button" data-template-filter="thermal" aria-pressed="false">热学与物质</button>
+            <button type="button" data-template-filter="magnet-sound" aria-pressed="false">磁与声</button>
+            <button type="button" data-template-filter="engineering-life" aria-pressed="false">工程与生命</button>
           </div>
           <div class="template-gallery-scroll">
             <div id="templateGrid" class="template-grid"></div>
           </div>
         </section>
 
+        <section class="hub-page hidden" id="gradeCatalog">
+          <h1>教材目录 <small>教科版 · 小学科学</small></h1>
+          <div class="hub-tabs" id="gradeTabs" role="group" aria-label="选择年级"></div>
+          <div id="unitGroups"></div>
+        </section>
+        <section class="hub-page hidden" id="teachingHub">
+          <h1 id="hubTitle"></h1>
+          <div class="hub-columns">
+            <aside class="course-picker">
+              <div class="hub-tabs" id="familyModes" role="group" aria-label="分享内容">
+                <button data-role="preview" aria-pressed="true">课前 3D 预习</button>
+                <button data-role="quiz" aria-pressed="false">课后 AI 闯关</button>
+              </div>
+              <input type="search" id="courseSearch" aria-label="搜索课程" placeholder="搜索课程或器材">
+              <div id="pickerGrades" class="hub-tabs" role="group" aria-label="年级筛选"></div>
+              <div id="pickerList" aria-label="课程列表"></div>
+            </aside>
+            <div id="resourcePreview"></div>
+            <section id="familyTask">
+              <div id="taskHeader"></div>
+              <div id="taskContent"></div>
+              <label for="familyNotice">微信家长群通知 <small>可直接编辑</small></label>
+              <textarea id="familyNotice" rows="5"></textarea>
+              <div class="hub-actions">
+                <button class="btn primary" id="copyFamilyNotice">复制群发通知与链接</button>
+                <a class="btn secondary" id="studentLink" target="_blank" rel="noopener">试玩学生端 ↗</a>
+                <button type="button" id="printFamilyQr">下载打印二维码</button>
+              </div>
+              <small id="localShareHint">本机预览链接和二维码仅供本机测试，群发请使用已部署的站点。</small>
+            </section>
+          </div>
+        </section>
         <div id="textbookCatalog" class="step1-layout hidden">
           <div class="cascade-panel card">
             <div class="panel-head">
@@ -310,16 +359,19 @@
         </header>
         <div class="stage-topbar">
           <div class="stage-title-wrap">
-            <button class="btn small secondary prep-only" id="changeLesson">← 换课</button>
-            <h2 id="stageLessonTitle">摆的快慢</h2>
+            <button type="button" class="prep-only desk-icon" id="deskMenu" aria-controls="appSidebar" aria-expanded="false" aria-label="展开侧栏">☰</button>
+            <button type="button" class="prep-only desk-icon" id="changeLesson" aria-label="返回首页" title="返回首页">← 首页</button>
+            <h2 id="stageLessonTitle">摆的快慢</h2><span id="stageGrade"></span>
+            <button type="button" id="collapseChat" aria-expanded="true" aria-controls="copilotPanel">◀ 收起对话</button>
           </div>
           <div class="stage-top-btns">
             <button type="button" class="btn small secondary board-only" data-sound-toggle aria-pressed="false">🔊</button>
             <button type="button" id="boardResetBtn" class="btn small secondary board-only">🎯 重置</button>
             <button type="button" id="whiteboardFullscreenBtn" class="btn small secondary board-only" aria-pressed="false">⛶ 全屏</button>
-            <button type="button" class="btn small secondary" data-open-qr aria-haspopup="dialog">👨‍👩‍👧 家校共育</button>
-            <button type="button" id="stageEmbedBtn" class="btn small secondary" aria-haspopup="dialog">📦 导出课件</button>
-            <button type="button" id="stageWhiteboardBtn" class="btn small primary">📺 进课中白板</button>
+            <button type="button" class="btn small secondary board-only" data-open-qr aria-haspopup="dialog">👨‍👩‍👧 家校共育</button>
+            <button type="button" id="stageEmbedBtn" hidden class="btn small secondary" aria-haspopup="dialog">↓ 导出课件</button>
+
+            <button type="button" id="stageWhiteboardBtn" class="btn small primary">▶ 进课中白板</button>
           </div>
         </div>
         <section id="agentTrace" class="agent-trace" aria-label="智能体执行轨迹">
@@ -339,12 +391,12 @@
           </div>
         </section>
         <div class="lab-workspace">
-          <!-- 左侧主舞台（70% 宽度） -->
+          <!-- 3D 主舞台 -->
           <div class="lab-stage-col card">
             <div id="inquiryModes" class="inquiry-modes hidden" role="group" aria-label="实验探究模式">
-              <button type="button" data-inquiry-mode="standard" data-whiteboard-label="✅ 动手做" class="seg-btn active" aria-pressed="true">✅ 正常演示</button>
-              <button type="button" data-inquiry-mode="trial" data-whiteboard-label="⚠️ 模拟做错" class="seg-btn" aria-pressed="false">⚠️ 模拟做错</button>
-              <button type="button" data-inquiry-mode="mystery" data-whiteboard-label="🔍 大家来找错" class="seg-btn" aria-pressed="false">🔍 大家来找错</button>
+              <button type="button" data-inquiry-mode="standard" data-whiteboard-label="✅ 动手做" class="seg-btn active" aria-pressed="true">正常演示</button>
+              <button type="button" data-inquiry-mode="trial" data-whiteboard-label="⚠️ 模拟做错" class="seg-btn" aria-pressed="false">模拟做错</button>
+              <button type="button" data-inquiry-mode="mystery" data-whiteboard-label="🔍 大家来找错" class="seg-btn" aria-pressed="false">大家来找错</button>
             </div>
             <div id="inquiryNotice" class="inquiry-notice hidden" role="status"></div>
 
@@ -361,11 +413,11 @@
               <section id="blueprintCard" class="blueprint-card hidden"></section>
               <canvas id="boardInk" class="board-only hidden" aria-hidden="true"></canvas>
               <div class="stage-camera-tools" role="group" aria-label="3D 视角工具">
-                <button type="button" class="btn small secondary prep-only" data-sound-toggle aria-pressed="false">🔊</button>
+                <button type="button" class="btn small secondary" id="quickCameraReset" aria-label="重置视角">重置</button>
                 <div id="stageHelpWrap" class="stage-help-wrap">
-                  <button type="button" id="stageHelpBtn" class="btn small secondary stage-help-btn" title="3D 交互提示" aria-label="3D 交互提示" aria-expanded="false" aria-controls="stageHelpPopover">?</button>
+                  <button type="button" id="stageHelpBtn" class="btn small secondary stage-help-btn" title="3D 交互提示" aria-label="3D 交互提示" aria-expanded="false" aria-controls="stageHelpPopover">3D 视角</button>
                   <div id="stageHelpPopover" class="stage-help-popover" role="group">
-                    <strong>3D 交互提示</strong>
+                    <strong>3D 交互提示</strong><button type="button" class="btn small secondary" data-sound-toggle aria-pressed="false">🔊</button>
                     <button type="button" id="resetCameraBtn" class="btn small secondary" title="重置视角" aria-label="重置视角">🎯</button>
                     <button type="button" class="seg-btn hidden" id="periscopeBtn">🔭 潜望镜</button>
                     <p id="stageHelpText">拖拽旋转视角，滚轮缩放，点击高亮器材可直接互动。</p>
@@ -388,15 +440,18 @@
 
             <!-- 底部实体感操作面板（随当前 3D 引擎动态切换） -->
             <div id="stageControls" class="stage-controls">
-              <div id="controlDeck" class="control-deck"></div>
-              <div class="stage-quick-actions">
-                <div id="viewTools">
-                  <button type="button" id="anatomyToggleBtn" class="btn small secondary hidden" title="原理标注" aria-label="原理标注" aria-pressed="false">🧩</button>
-                  <button type="button" id="faultCameraBtn" class="btn small secondary hidden" title="聚焦错误特写" aria-label="聚焦错误特写" aria-pressed="false">🎥</button>
+              <div id="deckPanel">
+                <div id="controlDeck" class="control-deck"></div>
+                <div class="stage-quick-actions">
+                  <div id="viewTools">
+                    <button type="button" id="anatomyToggleBtn" class="btn small secondary hidden" title="原理标注" aria-label="原理标注" aria-pressed="false">🧩</button>
+                    <button type="button" id="faultCameraBtn" class="btn small secondary hidden" title="聚焦错误特写" aria-label="聚焦错误特写" aria-pressed="false">🎥</button>
+                  </div>
+                  <button type="button" id="resetExperimentBtn" class="btn small secondary">↺ 重置实验</button>
+                  <button type="button" id="repairExperimentBtn" class="btn small secondary" disabled>✨ 一键修复对比</button>
                 </div>
-                <button type="button" id="resetExperimentBtn" class="btn small secondary">↺ 重置实验</button>
-                <button type="button" id="repairExperimentBtn" class="btn small secondary" disabled>✨ 一键修复对比</button>
               </div>
+              <button type="button" id="deckToggle" aria-controls="deckPanel" aria-expanded="false">调参 ▾</button>
             </div>
             <section id="inquiryPanel" class="inquiry-panel hidden" aria-label="双向错因探究操作"></section>
             <div id="whiteboardTop" class="board-only"><div id="whiteboardReadouts"></div></div>
@@ -471,23 +526,40 @@
             <strong>🤔 请先猜想实验现象</strong>
             <span>再按 B 键或点击画面揭晓结果</span>
           </button>
-          <!-- 右侧智能协同栏（34% 宽度） -->
           <aside class="lab-copilot-col">
-            <div class="prep-tabs" role="tablist" aria-label="课前备课工具">
-              <button type="button" id="lessonPlanTab" class="seg-btn" role="tab" aria-selected="true" aria-controls="lessonPlanPanel">📖 备课教案</button>
-              <button type="button" id="copilotTab" class="seg-btn" role="tab" aria-selected="false" aria-controls="copilotPanel" tabindex="-1">🤖 AI 助教</button>
-              <button type="button" id="recordsTab" class="seg-btn" role="tab" aria-selected="false" aria-controls="recordsPanel" tabindex="-1">📊 记录表<span id="recordsTabCount" class="records-tab-count">(0)</span></button>
+            <div id="resourceStore" hidden>
+              <section id="lessonPlanPanel" aria-label="本课备课教案">
+                <div id="lessonPlanContent" class="lesson-plan-content"></div>
+              </section>
             </div>
-            <section id="lessonPlanPanel" class="lesson-plan-card card" role="tabpanel" aria-labelledby="lessonPlanTab">
-              <div id="lessonPlanContent" class="lesson-plan-content" tabindex="0" aria-label="本课备课教案"></div>
-            </section>
-            <div id="copilotPanel" class="copilot-card card hidden" role="tabpanel" aria-labelledby="copilotTab">
+            <form id="inquiryEditor" hidden aria-label="编辑课堂探究">
+              <header><strong data-field="title"></strong><button type="button" data-field="cancel">取消</button></header>
+              <div class="editor-scroll">
+                <section><b>当前 3D 参数快照</b>
+                  <div data-field="snapshot"></div>
+                  <button type="button" data-field="load">使用切换前的现场</button>
+                  <button type="button" data-field="clear">解除预设错法</button>
+                  <button type="button" data-field="capture">↻ 重新捕获当前 3D 状态</button>
+                </section>
+                <button type="button" data-field="ai"></button>
+                <label><span data-field="promptLabel"></span><textarea data-field="prompt" rows="2" required></textarea></label>
+                <div class="editor-choices">
+                  <b>诊断选项 · 勾选正确答案</b>
+                  <div data-field="options"></div>
+                  <button type="button" data-field="add">＋ 添加选项</button>
+                </div>
+                <label><span data-field="guideLabel"></span><textarea data-field="guide" rows="3" required></textarea></label>
+              </div>
+              <footer><button type="button" data-field="remove">删除</button><small data-field="status" role="status"></small>
+                <button type="submit" class="btn primary">保存</button></footer>
+            </form>
+            <div id="copilotPanel" class="copilot-card card" aria-label="小科 AI 对话">
+              <div class="desk-assistant"><img src="./icon.svg?v=atom-loader" width="28" height="28" alt="">小科 AI · 备课助手</div>
               <div class="copilot-head">
                 <div>
                   <h3>🤖 AI 课堂实验助教</h3>
                   <p class="mini-sub">自然语言直控 3D 参数 · 支持课堂师生实时对话</p>
                 </div>
-                <span id="copilotModeBadge" class="mini-badge">工具联动就绪</span>
               </div>
 
               <div id="chatHistory" class="chat-history" role="log" aria-label="AI 课堂实验助教对话"></div>
@@ -495,15 +567,16 @@
               <div id="quickPromptsBar" class="quick-prompts"></div>
 
               <form id="chatForm" class="chat-input-row">
-                <input id="chatInput" type="text" placeholder="输入指令操控实验台，如：把摆长调到 20cm 并开始 15 秒实验" />
-                <button type="submit" id="sendChatBtn" class="btn primary">发送</button>
+                <input id="chatInput" type="text" placeholder="和小科聊教学、调实验或要课件…" />
+                <button type="button" id="chatMic" class="btn secondary" aria-label="语音输入" aria-pressed="false">🎙️</button>
+                <button type="submit" id="sendChatBtn" class="btn primary" aria-label="发送">↑</button>
               </form>
             </div>
 
-            <div id="recordsPanel" class="records-card card hidden" role="tabpanel" aria-labelledby="recordsTab">
+            <div id="recordsPanel" class="records-card card hidden" aria-label="实验记录表">
               <div class="records-head">
                 <div>
-                  <h3>📋 《小学科学实验记录表》</h3>
+                  <h3>📋 实验记录表 <span id="recordsTabCount">(0)</span></h3>
                   <p class="mini-sub">自动/手动收集实测数据行，支撑实证探究结论</p>
                 </div>
                 <div class="records-head-actions">
@@ -558,7 +631,7 @@
   <div id="apiModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <h3 id="apiModalTitle">⚙️ 大模型 API 连接设置</h3>
+        <h3 id="apiModalTitle">自定义 API</h3>
         <button type="button" id="closeApiModalBtn" class="icon-close" aria-label="关闭">✕</button>
       </div>
       <div class="modal-body">
@@ -581,7 +654,7 @@
 
         <div id="baseUrlRow" class="form-row hidden">
           <label for="baseUrlInput">Base URL</label>
-          <input id="baseUrlInput" type="url" placeholder="https://api.deepseek.com/v1" />
+          <input id="baseUrlInput" type="url" placeholder="https://api.deepseek.com" />
         </div>
 
         <div class="form-row">
@@ -590,15 +663,15 @@
         </div>
 
         <div class="form-row">
-          <label for="apiKeyInput">自有 API Key（仅保存在当前浏览器，优先于免费体验额度）</label>
-          <input id="apiKeyInput" type="password" placeholder="粘贴自有 Key，或留空使用站点可用的体验通道" autocomplete="off" />
+          <label for="apiKeyInput">自有 API Key（仅存本浏览器，自定义接口由浏览器直连）</label>
+          <input id="apiKeyInput" type="password" placeholder="粘贴自有 Key，或留空使用默认服务" autocomplete="off" />
         </div>
 
         <div id="testConnStatus" class="test-status hidden"></div>
       </div>
       <div class="modal-foot">
-        <button type="button" id="testConnBtn" class="btn secondary">🔌 测试连接</button>
-        <button type="button" id="saveApiBtn" class="btn primary">保存配置并启用实时 AI</button>
+        <button type="button" id="testConnBtn" class="btn secondary">测试连接</button>
+        <button type="button" id="saveApiBtn" class="btn primary">保存配置并启用</button>
       </div>
     </div>
   </div>
@@ -710,6 +783,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=studio-clean-v2"></script>
+  <script type="module" src="./app.js?v=inquiry-v1"></script>
 </body>
 </html>
