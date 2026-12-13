@@ -5,14 +5,15 @@ import { onRequestGet, onRequestPost } from './functions/api/chat.js';
 const local = new URL('./.env.local', import.meta.url);
 if (existsSync(local)) process.loadEnvFile(local);
 
-const key = process.env.DEEPSEEK_API_KEY?.trim();
-const direct = Boolean(key && !/^(请替换为你的key|你的key|your[_ -]?(api[_ -]?)?key)$/i.test(key));
-const base = (process.env.DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.com').replace(/\/+$/, '');
 const env = {
-  DEEPSEEK_API_KEY: direct ? key : '',
-  DEEPSEEK_BASE_URL: base.endsWith('/chat/completions') ? base : base + '/chat/completions',
-  DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL
+  DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
+  DEEPSEEK_BASE_URL: process.env.DEEPSEEK_BASE_URL,
+  DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL,
+  FALLBACK_API_KEY: process.env.FALLBACK_API_KEY,
+  FALLBACK_BASE_URL: process.env.FALLBACK_BASE_URL,
+  FALLBACK_MODEL: process.env.FALLBACK_MODEL
 };
+const { available: direct, provider } = await onRequestGet({ env }).json();
 const hosted = 'https://xiaoke3d.top/api/chat';
 
 async function relay(body) {
@@ -75,5 +76,5 @@ createServer(async (req, res) => {
     fail(['ENOENT', 'EISDIR', 'ENOTDIR'].includes(error.code) ? 404 : 500);
   }
 }).listen(8000, '127.0.0.1', () => {
-  console.log('http://localhost:8000', direct ? 'DeepSeek 直连模式' : '线上代理模式 → ' + hosted);
+  console.log('http://localhost:8000', direct ? (provider === 'fallback' ? '备用接口直连模式' : 'DeepSeek 直连模式') : '线上代理模式 → ' + hosted);
 });

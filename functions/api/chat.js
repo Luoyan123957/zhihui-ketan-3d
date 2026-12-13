@@ -1,7 +1,26 @@
 const MAX_BODY_BYTES = 96 * 1024;
 const MAX_TOKENS = 8192;
 const UPSTREAM_TIMEOUT_MS = 30000;
-const DEFAULT_BASE = 'https://api.deepseek.com';
+// Leave time for the second request inside the 30 s local proxy budget.
+const RETRY_LEG_MS = 14000;
+
+function providers(env = {}) {
+  return [
+    {
+      id: 'deepseek',
+      key: cleanEnvString(env.DEEPSEEK_API_KEY),
+      base: cleanEnvString(env.DEEPSEEK_BASE_URL) || 'https://api.deepseek.com',
+      model: cleanEnvString(env.DEEPSEEK_MODEL) || 'deepseek-chat'
+    },
+    {
+      id: 'fallback',
+      key: cleanEnvString(env.FALLBACK_API_KEY),
+      base: cleanEnvString(env.FALLBACK_BASE_URL) || 'https://open.bigmodel.cn/api/paas/v4',
+      model: cleanEnvString(env.FALLBACK_MODEL) || 'glm-4-flash-250414'
+    }
+  ].filter(({ key }) => key && !/[\r\n\0]/.test(key) &&
+    !/^(请替换为你的key|你的key|your[_ -]?(api[_ -]?)?key)$/i.test(key));
+}
 
 function cleanEnvString(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -53,7 +72,8 @@ function json(body, status = 200) {
 }
 
 export function onRequestGet({ env }) {
-  return json({ available: Boolean(cleanEnvString(env?.DEEPSEEK_API_KEY)), provider: 'deepseek' });
+  const [primary] = providers(env);
+  return json({ available: Boolean(primary), provider: primary?.id || 'deepseek' });
 }
 
 async function readPayload(request) {
@@ -89,16 +109,11 @@ mode 可为 standard 正常演示、trial 模拟做错、mystery 大家来找错
 export async function onRequestPost(context) {
   const env = context?.env || {};
   const request = context?.request;
-  const rawKey = typeof env.DEEPSEEK_API_KEY === 'string' ? env.DEEPSEEK_API_KEY : '';
-  const key = cleanEnvString(rawKey);
-  const secrets = [rawKey, key].filter(Boolean);
-
+  const targets = providers(env);
+  const secrets = targets.map(target => target.key);
   try {
-    if (!key && !context.forwardChat) {
+    if (!targets.length && !context.forwardChat) {
       return json({ error: '对话服务尚未启用。', stage: 'config' }, 503);
-    }
-    if (/[\r\n\0]/.test(key)) {
-      return json({ error: '对话服务密钥配置包含非法换行符，请联系站点维护者。', stage: 'config' }, 503);
     }
     const origin = request?.headers?.get?.('Origin');
     if (origin && origin !== new URL(request.url).origin) {
@@ -125,109 +140,22 @@ export async function onRequestPost(context) {
       return json({ error: '对话消息或模型参数无效。', stage: 'request' }, 400);
     }
 
+    // The hosted function applies the teacher protocol when local preview relays.
+    if (context.forwardChat) return context.forwardChat(body);
+
     if (body.agent === 'teacher' && messages[0].role === 'system') {
       messages[0].content = TEACHER_TOOLS + '\n' + messages[0].content;
     }
 
-    // Local preview can relay the validated conversation to the hosted API.
-    if (context.forwardChat) return context.forwardChat(body);
-
-    let endpoint;
-    try {
-      const base = new URL(cleanEnvString(env.DEEPSEEK_BASE_URL) || DEFAULT_BASE);
-      if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash) throw new Error();
-      endpoint = base.href.replace(/\/+$/, '');
-      if (!endpoint.endsWith('/chat/completions')) endpoint += '/chat/completions';
-    } catch {
-      return json({ error: '对话服务配置有误，请联系站点维护者。', stage: 'config' }, 503);
-    }
-
-    const model = cleanEnvString(env.DEEPSEEK_MODEL) || 'deepseek-chat';
-    const controller = new AbortController();
-    const signal = controller.signal;
-    const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
-    try {
-      const upstream = await fetch(endpoint, {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-        redirect: 'manual',
-        signal,
-        body: JSON.stringify({
-          model,
-          temperature,
-          max_tokens,
-          messages: messages.map(({ role, content }) => ({ role, content })),
-          ...(response_format && { response_format: { type: response_format.type } })
-        })
-      });
-
-      if (upstream.status >= 300 && upstream.status < 400) {
-        return json(
-          {
-            error: `上游 DeepSeek 返回异常重定向 (${upstream.status})，已拦截。`,
-            stage: 'upstream',
-            upstreamStatus: upstream.status
-          },
-          502
-        );
-      }
-
-      if (!upstream.ok) {
-        const errPayload = await upstream.json().catch(() => null);
-        const rawCode = errPayload?.error?.code ?? errPayload?.error?.type ?? errPayload?.code;
-        const safeCode =
-          typeof rawCode === 'string' && /^[a-zA-Z0-9_.-]{1,48}$/.test(rawCode) ? rawCode : undefined;
-        return json(
-          {
-            error: `上游 DeepSeek 返回 ${upstream.status}（${describeUpstreamStatus(upstream.status)}），请稍后再试。`,
-            stage: 'upstream',
-            upstreamStatus: upstream.status,
-            ...(safeCode ? { upstreamCode: safeCode } : {})
-          },
-          502
-        );
-      }
-
-      const result = await upstream.json();
-      const content = result?.choices?.[0]?.message?.content;
-      if (!content?.trim?.()) {
-        return json(
-          {
-            error: 'DeepSeek 暂未生成有效回复，请稍后再试。',
-            stage: 'upstream'
-          },
-          502
-        );
-      }
-
-      return json(
-        {
-          model,
-          choices: [{ message: { role: 'assistant', content }, finish_reason: result.choices[0].finish_reason }],
-          usage: result.usage
-        },
-        200
-      );
-    } catch (err) {
-      const timedOut = Boolean(
-        signal?.aborted || err?.name === 'TimeoutError' || err?.name === 'AbortError'
-      );
-      if (timedOut) {
-        return json(
-          { error: 'DeepSeek 回复超时，请稍后再试。', stage: 'upstream' },
-          504
-        );
-      }
-      return json(
-        {
-          error: '暂时无法连接 DeepSeek，请稍后再试。',
-          stage: 'upstream',
-          detail: sanitizeText(err?.message || String(err), secrets)
-        },
-        502
-      );
-    } finally {
-      clearTimeout(timer);
+    const payload = {
+      temperature, max_tokens,
+      messages: messages.map(({ role, content }) => ({ role, content })),
+      ...(response_format && { response_format: { type: response_format.type } })
+    };
+    const timeout = targets.length > 1 ? RETRY_LEG_MS : UPSTREAM_TIMEOUT_MS;
+    for (const target of targets) {
+      const response = await requestCompletion(target, payload, timeout, secrets);
+      if (response.ok || target === targets[targets.length - 1]) return response;
     }
   } catch (err) {
     return json(
@@ -238,5 +166,82 @@ export async function onRequestPost(context) {
       },
       500
     );
+  }
+}
+
+async function requestCompletion(target, payload, timeout, secrets) {
+  let endpoint;
+  try {
+    const base = new URL(target.base);
+    if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash) throw new Error();
+    endpoint = base.href.replace(/\/+$/, '');
+    if (!endpoint.endsWith('/chat/completions')) endpoint += '/chat/completions';
+  } catch {
+    return json({ error: '对话服务配置有误，请联系站点维护者。', stage: 'config' }, 503);
+  }
+
+  const { model, key } = target;
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const upstream = await fetch(endpoint, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      redirect: 'manual',
+      signal,
+      body: JSON.stringify({ model, ...payload })
+    });
+
+    if (!upstream.ok) {
+      // Do not forward provider error bodies or follow redirects with credentials.
+      upstream.body?.cancel().catch(() => {});
+      return json({
+        error: '上游接口返回 ' + upstream.status + '（' + describeUpstreamStatus(upstream.status) + '），请稍后再试。',
+        stage: 'upstream',
+        upstreamStatus: upstream.status
+      }, 502);
+    }
+
+    const result = await upstream.json();
+    const content = result?.choices?.[0]?.message?.content;
+    if (!content?.trim?.()) {
+      return json(
+        {
+          error: '对话服务暂未生成有效回复，请稍后再试。',
+          stage: 'upstream'
+        },
+        502
+      );
+    }
+
+    return json(
+      {
+        model,
+        choices: [{ message: { role: 'assistant', content }, finish_reason: result.choices[0].finish_reason }],
+        usage: result.usage
+      },
+      200
+    );
+  } catch (err) {
+    const timedOut = Boolean(
+      signal?.aborted || err?.name === 'TimeoutError' || err?.name === 'AbortError'
+    );
+    if (timedOut) {
+      return json(
+        { error: '对话服务回复超时，请稍后再试。', stage: 'upstream' },
+        504
+      );
+    }
+    return json(
+      {
+        error: '暂时无法连接对话服务，请稍后再试。',
+        stage: 'upstream',
+        detail: sanitizeText(err?.message || String(err), secrets)
+      },
+      502
+    );
+  } finally {
+    clearTimeout(timer);
   }
 }
