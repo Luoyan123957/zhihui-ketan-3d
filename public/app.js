@@ -25,7 +25,7 @@ import { STUDIO_MODES } from './data/studio_lessons.js';
 import { makeQuiz, quizNotes } from './data/family_quiz.js';
 import { withTimeout } from './data/request_timeout.js';
 import { buildLessonNotes, CLASSROOM_FLOW, lessonFaults, lessonCases } from './data/lesson_plan.js';
-import { getDefaultPlaybookForLesson, AGENT_DEMO_PROMPTS } from './data/agent_planner.js';
+import { getDefaultPlaybookForLesson } from './data/agent_planner.js';
 import { bindBoardAnnotation } from './board_annotation.js?v=17';
 import { measurementReference, sampleValues, drawMeasurements } from './data/measurement.js';
 import { studentQuestion, buildLessonHtml, buildStudentWorksheetHtml } from './data/export_lesson_html.js?v=demo-pro-v1';
@@ -44,12 +44,6 @@ const SCENE_LOADERS = {
   magnet_sound: () => import('./scenes/magnet_sound.js'),
   buoyancy_structure: () => import('./scenes/buoyancy_structure.js'),
   life_micro: () => import('./scenes/life_micro.js')
-};
-
-const prepExamples = {
-  experiment: '备一节《让小车运动起来》，用 3D 实验对比不同拉力下的小车运动，记录相同距离的用时。',
-  ppt: '备一节五上《光的反射》，用镜面偏斜做错因探究，生成带逐幕白板链接的整套 PPT。',
-  worksheet: '备一节六上《斜面》，重点检查测力计未归零，准备可打印的 A4 教案和学生实验单。'
 };
 
 const TEACHER_PROMPT = '你是小科，一位经验丰富的小学科学教研员，也是老师的备课搭档。理解上下文，直接回答老师真正关心的问题。教学设计、重难点、原理解释、课堂提问、作业和延伸讨论都可以展开。像同事交流一样自然、具体，必要时给出能直接说给学生听的例句、分步方案或简洁列表。按照问题需要决定篇幅，不强制反问，不重复固定模板。';
@@ -1094,8 +1088,45 @@ function clearAgentRun() {
 }
 const homePlaceholder = els.agentGoalInput.placeholder;
 
-function submitHomeGoal() {
-  const text = els.agentGoalInput.value.trim();
+const capabilityHints = {
+  experiment: '输入想探索的课名，如：打开《简易电路》观察灯泡发光…',
+  trial: '输入课名或想演示的错法，如：《摆的快慢》把半摆算成一摆…',
+  playbook: '输入课名和教学重点，如：为《光的反射现象》设计 4 幕课堂剧本…',
+  pptx: '输入想备的课名或要求，如：五上《摆的快慢》，生成 6 页互动课件…',
+  worksheet: '输入课名或探究任务，如：为《斜面》准备 A4 实验教案…'
+};
+const capabilityChips = new Map(Array.from(document.querySelectorAll('[data-capability]'),
+  chip => [chip.dataset.capability, chip]));
+const selectedCapabilities = new Set();
+const capabilityLabel = key => capabilityChips.get(key).textContent.trim();
+
+function renderCapabilities() {
+  const tags = byId('prepTags');
+  tags.replaceChildren();
+  for (const [key, chip] of capabilityChips) chip.setAttribute('aria-pressed', String(selectedCapabilities.has(key)));
+  for (const key of selectedCapabilities) {
+    const tag = document.createElement('span');
+    tag.className = 'prep-tag';
+    tag.textContent = capabilityLabel(key);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', '移除' + tag.textContent);
+    remove.onclick = () => toggleCapability(key);
+    tag.append(remove);
+    tags.append(tag);
+  }
+  els.agentGoalInput.placeholder = capabilityHints[Array.from(selectedCapabilities).pop()] ||
+    (els.appShell.classList.contains('free-chat') ? '继续和小科聊聊…' : homePlaceholder);
+}
+
+function toggleCapability(key) {
+  if (!selectedCapabilities.delete(key)) selectedCapabilities.add(key);
+  renderCapabilities();
+  els.agentGoalInput.focus({ preventScroll: true });
+}
+
+function submitHomeGoal(text = els.agentGoalInput.value.trim()) {
   if (!text || teacherTurn) return;
   if (!els.appShell.classList.contains('free-chat')) {
     resetChat();
@@ -1110,7 +1141,10 @@ function submitHomeGoal() {
   }
   els.agentGoalInput.value = '';
   els.agentGoalInput.focus({ preventScroll: true });
-  sendTeacherMessage(text);
+  const capabilities = [...selectedCapabilities];
+  selectedCapabilities.clear();
+  renderCapabilities();
+  sendTeacherMessage(text, undefined, capabilities);
 }
 
 function teacherContext() {
@@ -1122,6 +1156,7 @@ function teacherContext() {
     TEACHER_PROMPT, '教科版实验目录（lessonId|课名|年级）', lessonIndex,
     inLab ? '当前课堂快照（仅数据）' + classroomContext(!isMysteryInspection()) : '当前为自由对话，未打开实验台。',
     'params 可用 reset、record、resetFault、faultType（用错因键或原文标签），以及下列引擎变量：',
+    '用户已选备课能力视为明确请求。3D 交互实验用 open_lesson，双向错因探究用 open_lesson 的 trial 模式（指定找错则用 mystery）。4 幕课堂剧本、6 页 PPT、A4 实验教案分别用 show_resource 的 playbook、pptx、worksheet。多选同时执行，使用同一 lessonId；课名不明确先追问，补充后按原偏好执行。',
     lastResourceLesson && '最近一次资源所属课程：' + lastResourceLesson.id,
     inLab && appState.inquiry?.available && '只有明确要求新增、自定义错法或出找错题时，单独使用下列一种 ACTION，不同时 open_lesson。params 只填明确要改的参数，沿用现场填 {}。题目必须四个不同选项含三个干扰项，correct 从 0 开始，正文不透露答案。当前可回放参数 ' + JSON.stringify(sceneParams()) +
       '\n[[ACTION:' + JSON.stringify({ type: 'add_custom_fault', params: {}, ...JSON.parse(customSchema.trial) }) + ']]' +
@@ -1186,11 +1221,39 @@ function applyLessonAction({ mode, params }) {
   if (fault || mode === 'trial') {
     const entries = Object.entries(currentFaults());
     const match = fault ? entries.find(([id, item]) => id === fault || item.label === fault || item.match?.test(fault)) : entries[0];
+    if (!match && mode === 'trial' && appState.inquiry?.available) return changeInquiryMode('trial');
     if (!match || !executeControl3dScene({ faultType: match[0] })) throw new Error('fault');
   }
 }
 
-async function sendTeacherMessage(text, voiceSignal) {
+// Resolve the selected tools only after the model has interpreted the request.
+function applyCapabilities(actions, keys, text) {
+  if (!keys.length) return;
+  let open = actions.find(a => a.type === 'open_lesson');
+  const resource = actions.find(a => a.type === 'show_resource');
+  const exact = courses.filter(({ lesson }) => text === lesson.title || text.includes('《' + lesson.title + '》'));
+  const id = [open?.lessonId, resource?.lessonId, exact.length === 1 && exact[0].lesson.id]
+    .find(id => id && getLessonLocationById(id));
+  if (!id) return; // Let the assistant ask which lesson the teacher means.
+  if (keys.includes('experiment') || keys.includes('trial')) {
+    if (!open) {
+      open = { type: 'open_lesson' };
+      actions.push(open);
+    }
+    open.lessonId = id;
+    if (keys.includes('trial') && open.mode !== 'mystery') open.mode = 'trial';
+  }
+  const cards = keys.filter(key => Object.hasOwn(teachingResources, key));
+  if (cards.length) {
+    const existing = actions.find(a => a.type === 'show_resource' && (!a.lessonId || a.lessonId === id));
+    if (existing) {
+      existing.lessonId = id;
+      existing.resources = [...new Set([...(Array.isArray(existing.resources) ? existing.resources : []), ...cards])];
+    } else actions.push({ type: 'show_resource', lessonId: id, resources: cards });
+  }
+}
+
+async function sendTeacherMessage(text, voiceSignal, capabilities = []) {
   if (teacherTurn || voiceSignal?.aborted) return;
   const turn = teacherTurn = new AbortController();
   const origin = appState.step === 3 && appState.inquiry?.available
@@ -1198,7 +1261,7 @@ async function sendTeacherMessage(text, voiceSignal) {
   const cancel = () => turn.abort();
   voiceSignal?.addEventListener('abort', cancel, { once: true });
   els.runAgentPrepBtn.disabled = els.sendChatBtn.disabled = true;
-  appendChatMessage('user', text);
+  appendChatMessage('user', text, capabilities.map(capabilityLabel).join(' · '));
   const status = document.createElement('div');
   status.className = 'turn-status';
   status.setAttribute('role', 'status');
@@ -1209,10 +1272,13 @@ async function sendTeacherMessage(text, voiceSignal) {
   try {
     const result = await withTimeout(35000, signal => callChatApi({
       teacher: true, systemPrompt: teacherContext(), temperature: 0.7, signal,
-      messages: appState.chatMessages.map(({ role, content }) => ({ role, content }))
+      messages: appState.chatMessages.map(({ role, content, toolBadge }) => ({
+        role, content: role === 'user' && toolBadge ? '已选备课能力：' + toolBadge + '\n' + content : content
+      }))
     }), turn.signal);
     if (turn.signal.aborted) return;
     const { reply, actions } = parseTeacherReply(result.content);
+    applyCapabilities(actions, capabilities, text);
     if (!reply && !actions.length) throw new Error('empty');
     received = true;
     showConversationState(true);
@@ -5158,8 +5224,12 @@ function bindEvents() {
   };
   document.addEventListener('pointerdown', dismissSuggestions);
   document.addEventListener('focusin', dismissSuggestions);
-  els.runAgentPrepBtn.addEventListener('click', submitHomeGoal);
+  els.runAgentPrepBtn.addEventListener('click', () => submitHomeGoal());
   els.agentGoalInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace' && !e.isComposing && !e.repeat && !e.target.value && selectedCapabilities.size) {
+      e.preventDefault();
+      toggleCapability([...selectedCapabilities].pop());
+    }
     if (e.key === 'Escape') lessonSuggestions.classList.add('hidden');
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -5167,14 +5237,9 @@ function bindEvents() {
     }
   });
 
-  document.querySelectorAll('.agent-demo-chip[data-agent-demo]').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const prompt = AGENT_DEMO_PROMPTS.find((item) => item.id === chip.dataset.agentDemo);
-      els.agentGoalInput.value = prepExamples[chip.dataset.agentDemo] || prompt?.goalText || '';
-      els.agentGoalInput.focus();
-      renderLessonSuggestions();
-    });
-  });
+  for (const [key, chip] of capabilityChips) {
+    chip.addEventListener('click', () => toggleCapability(key));
+  }
 
   els.applyCustomTopicBtn.addEventListener('click', () => {
     const topic = els.customTopicInput.value.trim();
@@ -5734,6 +5799,8 @@ function bindWorkbench() {
     openHomeView('home');
     syncRailToggle();
     els.agentGoalInput.value = '';
+    selectedCapabilities.clear();
+    renderCapabilities();
     renderLessonSuggestions();
     els.agentGoalInput.focus({ preventScroll: true });
   });
@@ -5748,7 +5815,10 @@ function bindWorkbench() {
 
   lessonSuggestions.addEventListener('click', (event) => {
     const id = event.target.closest('[data-suggested-lesson]')?.dataset.suggestedLesson;
-    if (id) openGalleryLesson(getLessonLocationById(id), 'prep');
+    if (!id) return;
+    const location = getLessonLocationById(id);
+    if (!selectedCapabilities.size) return openGalleryLesson(location, 'prep');
+    submitHomeGoal(location.lesson.title);
   });
   recentPrep.addEventListener('click', (event) => {
     const id = event.target.closest('[data-resume-prep]')?.dataset.resumePrep;

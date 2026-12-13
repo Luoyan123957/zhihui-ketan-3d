@@ -42,7 +42,7 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=inquiry-v1" />
+  <link rel="stylesheet" href="./style.css?v=prep-tags-v1" />
 </head>
 <body>
 <div id="appLoader" role="status" aria-label="正在加载">
@@ -153,7 +153,10 @@
             <button type="button">帮我做一份五年级科学 PPT</button>
           </div>
           <div class="agent-input-bar">
-            <textarea id="agentGoalInput" rows="3" placeholder="和小科聊聊，或试试“帮我备五上《摆的快慢》”" aria-label="输入备课需求或科学问题"></textarea>
+            <div class="prep-composer">
+              <div id="prepTags" role="group" aria-label="已选备课能力"></div>
+              <textarea id="agentGoalInput" rows="3" placeholder="和小科聊聊，或试试“帮我备五上《摆的快慢》”" aria-label="输入备课需求或科学问题"></textarea>
+            </div>
             <div class="agent-input-tools">
               <div class="agent-submit-tools">
                 <button type="button" id="voicePrepBtn" class="btn secondary hidden" aria-label="语音备课" aria-pressed="false" title="语音备课">🎤</button>
@@ -162,11 +165,11 @@
             </div>
           </div>
               <div class="agent-demo-chips" role="group" aria-label="试用备课能力">
-                <button type="button" class="agent-demo-chip" data-agent-demo="experiment">3D 交互实验</button>
-                <button type="button" class="agent-demo-chip" data-agent-demo="circuit">双向错因探究</button>
-                <button type="button" class="agent-demo-chip" data-agent-demo="pendulum">4 幕课堂剧本</button>
-                <button type="button" class="agent-demo-chip" data-agent-demo="ppt">6 页 PPT</button>
-                <button type="button" class="agent-demo-chip" data-agent-demo="worksheet">A4 实验教案</button>
+                <button type="button" class="agent-demo-chip" aria-pressed="false" data-capability="experiment">3D 交互实验</button>
+                <button type="button" class="agent-demo-chip" aria-pressed="false" data-capability="trial">双向错因探究</button>
+                <button type="button" class="agent-demo-chip" aria-pressed="false" data-capability="playbook">4 幕课堂剧本</button>
+                <button type="button" class="agent-demo-chip" aria-pressed="false" data-capability="pptx">6 页 PPT</button>
+                <button type="button" class="agent-demo-chip" aria-pressed="false" data-capability="worksheet">A4 实验教案</button>
               </div>
           <ul id="lessonSuggestions" class="lesson-suggestions hidden" aria-label="找课建议"></ul>
         </section>
@@ -783,6 +786,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=inquiry-v1"></script>
+  <script type="module" src="./app.js?v=prep-tags-v1"></script>
 </body>
 </html>
