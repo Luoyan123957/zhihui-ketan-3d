@@ -30,7 +30,7 @@ import { bindBoardAnnotation } from './board_annotation.js?v=17';
 import { measurementReference, sampleValues, drawMeasurements } from './data/measurement.js';
 import { studentQuestion, buildLessonHtml, buildStudentWorksheetHtml } from './data/export_lesson_html.js?v=demo-pro-v1';
 import { drawClassroomQr } from './data/classroom_qr.js';
-import { FEATURED_TEMPLATES } from './data/template_covers.js?v=studio-batch4';
+import { FEATURED_TEMPLATES } from './data/template_covers.js?v=final-polish-v1';
 
 let soundFx;
 
@@ -499,14 +499,20 @@ for (const item of FEATURED_TEMPLATES) {
 }
 
 function courseCover(lesson) {
-  const own = coverMap.get(lesson.id);
-  const related = FEATURED_TEMPLATES.find(item => item.id.split('-l')[0] === lesson.id.split('-l')[0] &&
-    getLessonLocationById(item.id).lesson.presetEngine === lesson.presetEngine);
-  return own || related || engineCovers.get(lesson.presetEngine);
+  return `./assets/covers/${lesson.id}.webp?v=final-polish-v1`;
 }
 
+// Only substitute the engine cover if the requested image actually failed.
+document.addEventListener('error', event => {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement) || !img.dataset.coverEngine) return;
+  const fallback = engineCovers.get(img.dataset.coverEngine);
+  delete img.dataset.coverEngine;
+  if (fallback && img.getAttribute('src') !== courseCover(fallback)) img.src = courseCover(fallback);
+}, true);
+
 function courseCard({ volume, lesson }, index, featured = false) {
-  const cover = courseCover(lesson);
+  const cover = coverMap.get(lesson.id) || engineCovers.get(lesson.presetEngine);
   const mode = getFallbackDirections(lesson, getCoreConceptById(lesson.coreConceptId))[0].initialPreset?.mode;
   const faults = lessonFaults(lesson.presetEngine, mode);
   const flagship = lessonCases(lesson.presetEngine, mode).some(item => faults[item.fault]);
@@ -514,7 +520,7 @@ function courseCard({ volume, lesson }, index, featured = false) {
   return `<article class="template-card" style="--reveal-delay:${Math.min(index, 5) * 30}ms"
     data-template-id="${lesson.id}" data-category="${cover.category}" data-flagship="${flagship}">
     <div class="template-cover">
-      <img src="./assets/covers/${cover.id}.webp?v=studio-batch4" alt="" width="640" height="400" ${index > 3 ? 'loading="lazy"' : ''}>
+      <img src="${courseCover(lesson)}" data-cover-engine="${lesson.presetEngine}" alt="" width="640" height="400" ${index > 3 ? 'loading="lazy"' : ''}>
       <button type="button" class="cover-open" aria-label="进入 3D 备课 · ${title}"></button>
     </div>
     <div class="course-name"><h3>${title}</h3><small>${volume.label}</small></div>
@@ -1102,10 +1108,14 @@ const capabilityLabel = key => capabilityChips.get(key).textContent.trim();
 
 function renderCapabilities() {
   const tags = byId('prepTags');
-  tags.replaceChildren();
+  for (const tag of Array.from(tags.children)) {
+    if (!selectedCapabilities.has(tag.dataset.key)) tag.remove();
+  }
   for (const [key, chip] of capabilityChips) chip.setAttribute('aria-pressed', String(selectedCapabilities.has(key)));
   for (const key of selectedCapabilities) {
+    if (tags.querySelector('[data-key="' + key + '"]')) continue;
     const tag = document.createElement('span');
+    tag.dataset.key = key;
     tag.className = 'prep-tag';
     tag.textContent = capabilityLabel(key);
     const remove = document.createElement('button');
@@ -5667,7 +5677,7 @@ async function renderFamilyTask() {
   byId('studentLink').href = link;
   byId('localShareHint').classList.toggle('hidden', !['localhost', '127.0.0.1'].includes(location.hostname));
   byId('taskHeader').innerHTML = `
-    <img src="./assets/covers/${courseCover(lesson).id}.webp?v=studio-batch4" alt="">
+    <img src="${courseCover(lesson)}" data-cover-engine="${lesson.presetEngine}" alt="">
     <div><h2>${escapeHtml(lesson.title)}</h2><small>${escapeHtml(volume.label)}</small><span>${label}</span></div>`;
   const invite = preview
     ? '下节科学课我们将一起探究' + title + '。请孩子先猜一猜，再到 3D 实验台试一试，带着一个新发现来上课。'

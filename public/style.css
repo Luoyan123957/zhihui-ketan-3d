@@ -4144,3 +4144,103 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
   .agent-desk:not(.whiteboard-mode) #inquiryPanel { max-height: 18dvh; }
   .agent-desk:not(.whiteboard-mode) #stepView3.active .lab-stage-col:has(#inquiryPanel:not(.hidden)) .stage-viewport { min-height: 100px; }
 }
+
+/* final-polish-v1 · 沿用 :root 的 --ease-apple 和 --ease-spring */
+#appShell :is(.stage-camera-tools, #stageHud .hud-box:not(.danger), #stepView3 > .stage-topbar,
+  #stageControls.expanded #deckPanel) {
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: 0 4px 18px #0f172a0d, 0 1px 3px #0f172a08, inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+#appShell #stageHud .hud-box:not(.danger),
+#appShell #stageHud .hud-box.dark:not(.danger) .hud-metric { color: #1f2937; }
+#appShell .stage-camera-tools { border-radius: 12px; }
+
+#stageControls input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 24px;
+  background: transparent;
+  --thumb-shadow: 0 1px 3px #0f172a30, 0 2px 7px #0f172a18, 0 0 0 1px #0f172a0d;
+}
+#stageControls input[type="range"]:disabled { cursor: not-allowed; opacity: .55; }
+#stageControls input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px; background: #c7d8f4; border-radius: 99px;
+}
+#stageControls input[type="range"]::-moz-range-track {
+  height: 5px; background: #c7d8f4; border-radius: 99px;
+}
+#stageControls input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6.5px;
+  background: white; border-radius: 50%; box-shadow: var(--thumb-shadow);
+  transition: transform 220ms var(--ease-spring);
+}
+#stageControls input[type="range"]::-moz-range-thumb {
+  width: 18px; height: 18px; border: 0;
+  background: white; border-radius: 50%; box-shadow: var(--thumb-shadow);
+  transition: transform 220ms var(--ease-spring);
+}
+:root, #appShell * { scrollbar-width: thin; scrollbar-color: #64748b45 transparent; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-thumb { border-radius: 99px; background: #64748b45; }
+::-webkit-scrollbar-thumb:hover { background: #64748b80; }
+
+@keyframes workspace-rise {
+  from { opacity: 0; transform: translateY(8px) scale(0.994); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes capability-pop {
+  from { opacity: 0; transform: scale(.88); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(button, a, [role="button"], summary, input[type="submit"], .template-card),
+  #appShell :is(button, a, [role="button"], summary, .template-card) {
+    transition-property: transform, background-color, border-color, color, box-shadow, opacity, scale;
+    transition-duration: 220ms;
+    transition-timing-function: var(--ease-apple);
+  }
+  :is(button, a, [role="button"], summary, input[type="submit"]):active:not(:disabled),
+  #appShell :is(button, a, [role="button"], summary):active:not(:disabled) {
+    transform: scale(.97);
+  }
+  #appShell :is(#sendChatBtn, #runAgentPrepBtn):active:not(:disabled) { transform: scale(.93); }
+  #appShell:not(.agent-desk,.whiteboard-mode) { transition: grid-template-columns 280ms var(--ease-apple); }
+  #appSidebar { transition: width 280ms var(--ease-apple), padding 280ms var(--ease-apple); }
+  .agent-desk:not(.whiteboard-mode) #appSidebar {
+    transform: translate3d(-100%,0,0);
+    transition: transform 280ms var(--ease-apple), visibility 0s 280ms;
+  }
+  .agent-desk:not(.whiteboard-mode) #appSidebar.rail-open {
+    transform: translate3d(0,0,0); transition-delay: 0s;
+  }
+  #stepView1 .hub-page:not(.hidden), #featuredLessons:not(.hidden),
+  .free-chat #conversationHeader, .free-chat #chatHistory,
+  .agent-desk:not(.whiteboard-mode) #stepView3.active, #inquiryEditor:not([hidden]) {
+    animation: workspace-rise 260ms var(--ease-apple);
+  }
+  ::view-transition-new(root) { animation: workspace-rise 260ms var(--ease-apple); }
+  .prep-tag { animation: capability-pop 200ms var(--ease-spring); }
+  #chatHistory { scroll-behavior: smooth; }
+  #chatHistory .chat-msg { animation: workspace-rise 240ms var(--ease-apple); }
+  #stageControls input[type="range"]:enabled:is(:hover,:active)::-webkit-slider-thumb { transform: scale(1.14); }
+  #stageControls input[type="range"]:enabled:is(:hover,:active)::-moz-range-thumb { transform: scale(1.14); }
+  #stepView1 .template-cover { overflow: hidden; }
+  #appShell #appSidebar.rail-open { animation-duration: 280ms; }
+  .agent-desk #appSidebar.rail-open { animation-name: none; }
+  #stepView1 .template-cover img { transition: transform 360ms var(--ease-apple); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  #stepView1 .template-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 3px 7px #0f172a09, 0 12px 28px #1e40af18, 0 20px 42px #0f172a08;
+  }
+  #stepView1 .template-card:hover img { transform: scale(1.035); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #appShell * { scroll-behavior: auto; }
+  #stepView1 .template-card:is(:hover,:focus-within), #stepView1 .template-card img { transform: none; }
+  #stageControls input[type="range"]::-webkit-slider-thumb { transition: none; }
+  #stageControls input[type="range"]::-moz-range-thumb { transition: none; }
+}
