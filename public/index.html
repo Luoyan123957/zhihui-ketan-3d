@@ -42,9 +42,14 @@
   }
   </script>
   <link rel="icon" href="./icon.svg?v=atom-loader" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=final-polish-v1" />
+  <link rel="stylesheet" href="./style.css?v=guide-v1" />
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="guideBook" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14M5.5 9l3 .3M5.5 12l3 .3"/>
+    </symbol>
+  </svg>
 <div id="appLoader" role="status" aria-label="正在加载">
   <img src="./icon.svg?v=atom-loader" alt="">
   <div class="loader-bar"><i></i></div>
@@ -91,6 +96,9 @@
         <div id="recentPrep" class="recent-prep hidden" role="group" aria-label="继续上次备课"></div>
       </nav>
       <div class="sidebar-foot">
+        <button type="button" class="rail-item guide-entry" aria-label="使用指南" title="使用指南" aria-haspopup="dialog" aria-controls="usageGuide">
+          <svg width="18" height="18" aria-hidden="true"><use href="#guideBook"/></svg><span class="rail-label">使用指南</span>
+        </button>
         <button type="button" id="openSettingsBtn" class="rail-item" aria-label="自定义 API" title="自定义 API"><span aria-hidden="true">⚙</span><span class="rail-label">自定义 API</span></button>
       </div>
     </aside>
@@ -146,6 +154,9 @@
           <button type="button" id="browseExperiments" aria-controls="templateGallery">打开 3D 实验库</button>
         </header>
         <section id="agentFloatingBar" class="agent-hero" aria-labelledby="agentHeroTitle">
+          <button type="button" class="guide-entry" id="homeGuide" aria-haspopup="dialog" aria-controls="usageGuide">
+            <svg width="18" height="18" aria-hidden="true"><use href="#guideBook"/></svg>使用指南
+          </button>
           <h1 id="agentHeroTitle">Hi, 我是小科智教</h1>
           <div id="conversationHints" role="group" aria-label="试试这样问">
             <button type="button">打开《摆的快慢》3D 实验</button>
@@ -786,6 +797,96 @@
     </div>
   </dialog>
 
-  <script type="module" src="./app.js?v=final-polish-v1"></script>
+  <dialog id="usageGuide" aria-labelledby="guideTitle">
+    <header>
+      <h2 id="guideTitle"><svg width="23" height="23" aria-hidden="true"><use href="#guideBook"/></svg>使用指南</h2>
+      <button type="button" id="guideStart">🎯 站内带我走一遍（4步）</button>
+      <button type="button" class="guide-close" aria-label="关闭使用指南">×</button>
+    </header>
+    <div role="tablist" aria-label="使用场景">
+      <button role="tab" id="tabPrep" aria-controls="guidePrep" aria-selected="true">课前备课</button>
+      <button role="tab" id="tabClass" aria-controls="guideClass" aria-selected="false" tabindex="-1">课中演示</button>
+      <button role="tab" id="tabAuthor" aria-controls="guideAuthor" aria-selected="false" tabindex="-1">自定义出题</button>
+      <button role="tab" id="tabFamily" aria-controls="guideFamily" aria-selected="false" tabindex="-1">课后家校</button>
+    </div>
+    <div class="guide-body">
+      <section role="tabpanel" id="guidePrep" aria-labelledby="tabPrep" tabindex="0">
+        <h3>课前备课 · 1 分钟出全套</h3>
+        <ol>
+          <li><strong>说出你要备的课</strong>
+            <p>在首页输入“帮我备《摆的快慢》”。想同时准备实验和课件，就在输入框下方勾选 <kbd>3D 交互实验</kbd> 和 <kbd>6 页 PPT</kbd>，再点 <kbd>↑ 发送</kbd>。也可以直接输入课名和需求。</p>
+          </li>
+          <li><strong>左边试实验，右边聊教法</strong>
+            <p>小科识别到备课需求后会打开分屏。左边是 3D 实验台，右边是 AI 备课副驾。追问“这节课的重难点是什么？”会继续讨论教法，明确要求换课才会切换实验台。</p>
+          </li>
+          <li><strong>带走课件和实验单</strong>
+            <p>点 <kbd>☰</kbd> 展开左侧栏，选 <kbd>课件与教案</kbd> 和课名。点 <kbd>导出 .pptx</kbd> 下载 6 页课件，点 <kbd>下载实验单</kbd> 获取 A4 实验探究单。也可直接点工作台对话里的 <kbd>生成 6 页课件 PPT</kbd>。</p>
+          </li>
+        </ol>
+      </section>
+      <section role="tabpanel" id="guideClass" aria-labelledby="tabClass" tabindex="0" hidden>
+        <h3>课中演示与学生上台 · 防乱点攻略</h3>
+        <p>先在右侧点 <kbd>给我 4 幕剧本</kbd> 备好四幕教学剧本，再点 <kbd>▶ 进课中白板</kbd>，切到 16:9 课中白板大字投屏。点 <kbd>🎬 1/4 幕</kbd> 查看提示，用 <kbd>◀</kbd> <kbd>▶</kbd> 按导入 → 探究 → 纠错 → 总结推进。</p>
+        <ol>
+          <li><strong>先约好这轮只看一个现象</strong>
+            <p>顶部选 <kbd>模拟做错</kbd> 演示一种错法，或选 <kbd>大家来找错</kbd> 让学生先观察再回答。比如只看“为什么两次计数差了一倍？”</p>
+          </li>
+          <li><strong>用控制变量锁定，只让学生动一处</strong>
+            <p>以《摆的快慢》为例，回到 <kbd>正常演示</kbd>，在探究目标里选 <kbd>探究摆长</kbd>，摆锤质量就会锁定。选 <kbd>探究摆重</kbd> 则锁定摆长。让学生调整后点 <kbd>▶ 开始 15 秒计时</kbd>。</p>
+          </li>
+        </ol>
+        <blockquote>“这轮我们只动蓝色高亮的这一个滑杆，其他保持不变，点开始计时看 15 秒摆几次。”</blockquote>
+      </section>
+      <section role="tabpanel" id="guideAuthor" aria-labelledby="tabAuthor" tabindex="0" hidden>
+        <h3>自定义出题与 AI 帮写</h3>
+        <ol>
+          <li><strong>先布置一个错误现场</strong>
+            <p>在左侧 3D 实验台拖动滑杆或切换开关，调出想让学生观察的现象。更多控件在 <kbd>调参 ▾</kbd> 里。</p>
+          </li>
+          <li><strong>选好题型，检查右侧的参数快照</strong>
+            <p>在实验台顶部选 <kbd>模拟做错</kbd> → <kbd>+ 自定义错法</kbd>，或选 <kbd>大家来找错</kbd> → <kbd>+ 自由出题</kbd>。编辑卡会自动捕获现场。若切换时出现了预设题，点 <kbd>使用切换前的现场</kbd>。调整后可点 <kbd>↻ 重新捕获当前 3D 状态</kbd>。</p>
+          </li>
+          <li><strong>让 AI 起草，自己把关</strong>
+            <p>点 <kbd>✨ AI 帮写</kbd> 生成错因提示，或点 <kbd>✨ AI 帮拟题目与选项</kbd> 生成题干和干扰项。核对正确答案和纠偏解析，微调后点 <kbd>保存</kbd>。同一设备和浏览器里点 <kbd>▶ 进课中白板</kbd> 就能用这道题。</p>
+          </li>
+        </ol>
+      </section>
+      <section role="tabpanel" id="guideFamily" aria-labelledby="tabFamily" tabindex="0" hidden>
+        <h3>课后家校与常见问题</h3>
+        <p>在左侧 <kbd>家校共育</kbd> 选课，切换 <kbd>课前 3D 预习</kbd> 或 <kbd>课后 AI 闯关</kbd>。点 <kbd>试玩学生端 ↗</kbd> 提前看看，再点 <kbd>复制群发通知与链接</kbd> 粘贴到家长微信群。学生手机免登录就能做 3D 预习或 5 题闯关。</p>
+        <details open>
+          <summary>我们学校用的是湘教版或苏教版，怎么办？</summary>
+          <p>目前按教科版一至六年级编排了 61 节课。力学、电学、光学等 10 套 3D 实验引擎可跨版本使用。到 <kbd>3D 实验广场</kbd> 搜实验主题，如“杠杆”或“光的反射”。多版本教材目录映射已列入下一版更新。</p>
+        </details>
+        <details>
+          <summary>教案和 PPT 在哪里导出？</summary>
+          <p>在左侧 <kbd>课件与教案</kbd> 选课后点 <kbd>导出 .pptx</kbd> 或 <kbd>打印教案</kbd>。实验台右上角没有 <kbd>↓ 导出课件</kbd> 菜单时，向右侧小科索要 PPT 或教案，点回复中的 <kbd>生成 6 页课件 PPT</kbd> 或 <kbd>打印 A4 教案</kbd>。</p>
+        </details>
+        <details>
+          <summary>教室电脑没网或网络不稳定，能用吗？</summary>
+          <p>可以提前在教室电脑上准备好本地静态站点，核心 3D 实验能离线运行。云端对话需要联网，默认使用 DeepSeek。站点配置了智谱免费备用通道后，主通道失败时会自动切换。</p>
+        </details>
+      </section>
+    </div>
+    <footer>
+      <button type="button" class="btn secondary guide-close">我知道了</button>
+      <button type="button" class="btn primary" id="guideTry">立即体验《摆的快慢》</button>
+    </footer>
+  </dialog>
+  <dialog id="guideTour" aria-labelledby="tourTitle" aria-describedby="tourText">
+    <div id="tourFrame" aria-hidden="true"></div>
+    <div id="tourBubble">
+      <div aria-live="polite" aria-atomic="true">
+        <header><span id="tourCount"></span><h2 id="tourTitle"></h2></header>
+        <p id="tourText"></p>
+      </div>
+      <footer>
+        <button type="button" id="tourSkip">跳过引导</button>
+        <button type="button" class="btn secondary" id="tourPrev">上一步</button>
+        <button type="button" class="btn primary" id="tourNext" autofocus>下一步</button>
+      </footer>
+    </div>
+  </dialog>
+  <script type="module" src="./app.js?v=guide-v1"></script>
 </body>
 </html>
