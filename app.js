@@ -1,3 +1,4 @@
+import { bindUsageGuide } from './data/usage_guide.js?v=guide-v1';
 import { captureScene, customItem, customSchema, readItems, writeItems, judgeCustom, editItem } from './data/inquiry_editor.js?v=inquiry-v1';
 import {
   CORE_CONCEPTS,
@@ -5370,7 +5371,7 @@ function bindEvents() {
     document.getElementById('sidebarToggleBtn').focus();
   };
   document.addEventListener('click', event => {
-    if (!els.appShell.classList.contains('agent-desk')) return;
+    if (!els.appShell.classList.contains('agent-desk') || event.target.closest('#usageGuide, #guideTour')) return;
     if (!event.target.closest('#deskMenu, #appSidebar')) setDeskDrawer(false);
     if (!event.target.closest('#stageControls')) setDeckExpanded(false);
   }, true);
@@ -5779,6 +5780,7 @@ function bindLessonTools() {
 
 function bindWorkbench() {
   bindLessonTools();
+  bindUsageGuide(() => openGalleryLesson(getLessonLocationById('5a-u3-l3'), 'prep'));
   document.getElementById('browseExperiments').onclick = () =>
     document.querySelector('#sidebarNav [data-section="library"]').click();
   conversationHints.onclick = event => {

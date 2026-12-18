@@ -4244,3 +4244,151 @@ html:has(#appShell.whiteboard-mode), body:has(#appShell.whiteboard-mode) {
   #stageControls input[type="range"]::-webkit-slider-thumb { transition: none; }
   #stageControls input[type="range"]::-moz-range-thumb { transition: none; }
 }
+
+/* 教师使用指南 */
+#stepView1 { position: relative; }
+.guide-entry, #guideStart {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px;
+  color: var(--primary); background: var(--primary-soft); border: 1px solid #dbeafe;
+  border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.guide-entry:hover, #guideStart:hover { color: var(--primary-hover); border-color: #93c5fd; background: #e5efff; }
+#homeGuide { position: absolute; top: 16px; right: clamp(14px,3vw,42px); }
+#appSidebar .guide-entry { padding-inline: 8px; gap: 9px; }
+html:has(:is(#usageGuide,#guideTour)[open]) { overflow: hidden; }
+#usageGuide, #tourBubble {
+  border: 0; border-radius: 22px; color: var(--text); background: white; padding: 0;
+  box-shadow: 0 25px 80px #0f235239, 0 4px 18px #0f23520c;
+}
+#usageGuide {
+  --pad: 26px; width: min(680px, 94vw); max-width: none; margin: auto;
+  height: 590px; max-height: 92vh; max-height: 92dvh; overflow: hidden;
+}
+#usageGuide[open] { display: flex; flex-direction: column; }
+#usageGuide::backdrop { background: #10214366; backdrop-filter: blur(3px); }
+:is(#usageGuide,#tourBubble) :is(header,footer,h2) { display: flex; align-items: center; gap: 10px; margin: 0; }
+:is(#usageGuide,#tourBubble) :is(header,footer,[role=tablist]) { flex: none; }
+#usageGuide header { padding: 20px var(--pad) 16px; }
+#usageGuide h2 { font-size: 20px; }
+#usageGuide h2 svg { color: var(--primary); }
+#guideStart { margin-left: auto; font-size: 13px; padding: 7px 10px; }
+#usageGuide header .guide-close, #tourSkip {
+  cursor: pointer; color: #64748b; background: none; border: 0; padding: 0;
+}
+#usageGuide header .guide-close { width: 34px; height: 34px; font-size: 24px; border-radius: 50%; }
+#usageGuide header .guide-close:hover { background: #f1f5f9; }
+#usageGuide [role=tablist] {
+  display: grid; grid-template-columns: repeat(4, minmax(0,1fr));
+  margin: 0 var(--pad); border-radius: 12px; padding: 4px; background: #f1f5f9;
+}
+#usageGuide [role=tab] {
+  cursor: pointer; border: 0; color: #475569; background: transparent; font-size: 14px;
+  font-weight: 600; padding: 9px 0; border-radius: 9px;
+}
+#usageGuide [role=tab]:hover { color: var(--primary); }
+#usageGuide [role=tab][aria-selected=true] { color: var(--primary); background: white; box-shadow: 0 1px 5px #1834591c; }
+.guide-body { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 20px var(--pad) 24px; line-height: 1.8; }
+.guide-body h3 { margin: 0 0 10px; font-size: 18px; }
+.guide-body p { margin: 3px 0 0; color: #475569; }
+.guide-body kbd, #tourCount {
+  display: inline-block; font: inherit; font-size: .94em; color: var(--primary-hover);
+  padding: 1px 8px; line-height: 1.55; font-weight: 550; border-radius: 999px; background: var(--primary-soft);
+}
+.guide-body ol { list-style: none; counter-reset: guide; margin: 10px 0 0; padding: 0; }
+.guide-body li { counter-increment: guide; position: relative; padding-left: 36px; }
+.guide-body li + li { margin-top: 16px; }
+.guide-body li::before {
+  position: absolute; left: 0; top: 1px; content: counter(guide); width: 25px; height: 25px;
+  color: white; font-size: 13px; text-align: center; font-weight: 650; line-height: 25px;
+  background: var(--primary); border-radius: 50%;
+}
+.guide-body strong { font-size: 15px; }
+.guide-body blockquote {
+  margin: 16px 0 0; padding: 10px 14px; border-left: 3px solid #60a5fa; border-radius: 0 9px 9px 0;
+  background: #f6faff; color: #1e40af;
+}
+.guide-body details { margin-top: 10px; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+.guide-body summary { font-weight: 600; cursor: pointer; }
+.guide-body summary::marker { color: var(--primary); }
+#usageGuide footer { justify-content: flex-end; padding: 16px var(--pad); border-top: 1px solid var(--border); }
+:is(#usageGuide,#guideTour) .btn.secondary:hover { background: #f8fafc; }
+
+/* 临时显示真实首页和导航，不走换页逻辑，保留实验、对话和草稿。 */
+#appShell[data-guide-step] #stepView1 {
+  position: fixed; inset: 0 0 0 210px; z-index: 70; display: flex; flex-direction: column;
+  padding: 0 clamp(14px,3vw,42px); overflow: hidden; background: white;
+}
+#appShell[data-guide-step] #stepView1 > :not(#agentFloatingBar,#featuredLessons),
+#appShell[data-guide-step] #agentFloatingBar :is(#conversationHints,#lessonSuggestions) { display: none !important; }
+#appShell[data-guide-step] #agentFloatingBar {
+  display: grid !important; flex: none; max-width: 920px; padding: clamp(34px,7vh,88px) 0 28px; animation: none;
+}
+#appShell[data-guide-step] #agentFloatingBar :is(.agent-demo-chips,#agentHeroTitle) { display: flex !important; }
+#appShell[data-guide-step] #featuredLessons { display: block !important; animation: none; }
+#appShell[data-guide-step] #appSidebar {
+  position: fixed; inset: 0 auto 0 0; width: 210px; z-index: 71; visibility: visible;
+  animation: none; transform: none; transition: none; padding: 16px;
+}
+#appShell[data-guide-step] .sidebar-brand { flex-direction: row; }
+#appShell[data-guide-step] :is(.rail-label,.brand-text) { display: block; }
+#appShell[data-guide-step] .rail-item { justify-content: start; padding-inline: 8px; }
+#appShell[data-guide-step] #sidebarNav { display: flex; }
+#guideTour {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; background: transparent; border: 0; overflow: hidden; padding: 0;
+}
+#guideTour::backdrop { background: transparent; }
+#tourFrame {
+  position: absolute; border-radius: 15px; pointer-events: none; border: 2px solid var(--primary);
+  box-shadow: 0 0 0 4px #93c5fd66, 0 0 0 120vmax #0b183593;
+}
+#tourBubble {
+  position: absolute; width: min(344px, 100% - 24px); padding: 18px; border-radius: 17px;
+  max-height: calc(100% - 20px); overflow: auto; overscroll-behavior: contain;
+}
+#tourBubble h2 { font-size: 16px; }
+#tourCount { font-weight: 650; }
+#tourBubble p { margin: 10px 0 16px; line-height: 1.7; color: #475569; }
+#tourBubble .btn { padding-inline: 12px; }
+#tourSkip { margin-right: auto; min-height: 40px; }
+#tourSkip:hover { color: var(--primary); }
+@media (prefers-reduced-motion: no-preference) {
+  #usageGuide[open], #usageGuide [role=tabpanel]:not([hidden]), #guideTour[open] #tourBubble {
+    animation: workspace-rise 220ms var(--ease-apple);
+  }
+}
+@media (max-width: 760px) {
+  #homeGuide { top: 10px; }
+  #appShell:not(.free-chat) #stepView1 #agentFloatingBar, #appShell[data-guide-step] #agentFloatingBar { padding-top: 60px; }
+  #appShell[data-guide-step] #stepView1 { left: 0; }
+  #appShell[data-guide-step="1"] #appSidebar { visibility: hidden; }
+}
+@media (max-width: 560px) {
+  #usageGuide { --pad: 14px; height: 694px; border-radius: 18px; }
+  #usageGuide header { gap: 3px; padding-block: 12px 10px; }
+  #usageGuide h2 { font-size: 16px; gap: 5px; }
+  #usageGuide h2 svg { display: none; }
+  #guideStart { font-size: 12px; padding: 7px 5px; }
+  #usageGuide [role=tab] { font-size: 12px; min-height: 38px; }
+  .guide-body { padding-block: 14px; }
+  .guide-body h3 { font-size: 16px; }
+  .guide-body li { padding-left: 30px; }
+  .guide-body li::before { width: 22px; height: 22px; line-height: 22px; }
+  #usageGuide footer { padding-block: 12px; gap: 6px; }
+  #usageGuide .btn { padding-inline: 9px; min-height: 42px; }
+  #guideTry { flex: 1; }
+}
+@media (max-height: 520px) {
+  #appShell[data-guide-step] #appSidebar { gap: 8px; padding-block: 8px; }
+  #appShell[data-guide-step] #appSidebar .sidebar-foot { display: none; }
+  #appShell[data-guide-step] #stepView1 #agentFloatingBar { padding-top: 10px; gap: 6px; }
+  #appShell[data-guide-step] #agentFloatingBar :is(#agentHeroTitle,#homeGuide) { display: none !important; }
+  #appShell[data-guide-step] #agentFloatingBar .agent-input-bar { padding: 8px 12px; }
+  #appShell[data-guide-step] .prep-composer { flex-wrap: nowrap; overflow: hidden; }
+  #appShell[data-guide-step] #prepTags { display: flex; min-width: 0; overflow: hidden; gap: 4px; }
+  #appShell[data-guide-step] #prepTags:empty { display: none; }
+  #appShell[data-guide-step] #agentGoalInput { height: 48px; min-height: 44px; }
+  #appShell[data-guide-step] .agent-demo-chips { flex-wrap: nowrap; overflow-x: auto; }
+  #tourBubble { padding: 12px; }
+  #tourBubble p { margin: 6px 0; }
+}
